@@ -1,0 +1,444 @@
+# SET-MAKER for the FM-1
+
+The whole of [Set-maker](https://www.set-maker.eu/) on an M-VAVE FM-1: you make a set of bell rings by one of four
+ways, read what it leaves out, hear it on the keys, collect four sets in an exhibition, play the four together (and what
+they left out) as the tracks of a multitrack, send a set to the site and back as a code, leave it playing on its own in a
+room, and shape the sound with four effects. The site is the demo. This firmware is the instrument.
+
+It is a fork of [Dinghy](https://github.com/zvenson/dinghy) (GPL-3.0): the update path, the USB rescue, MIDI, USB audio,
+the panel and the screen driver are Dinghy's. The app on top (`firmware/src/dinghy.c` and the headers it includes) is new.
+
+## The idea, as the instrument carries it
+
+**A set is what it leaves out.** Of the 200 rings in the pool (60 measured on the Lurie Carillon, 140 synthetic), a set
+keeps some and leaves the rest. Pitch is the given: a ring is never transposed, a key never bends it. What you work is
+the tone, and what you choose is where the boundary falls. The four ways draw it differently:
+
+| Way | The boundary is drawn by | Keeps (as it starts) |
+| --- | --- | --- |
+| Control | a target pitch and a tolerance in cents | 12 rings |
+| Correction | the same, and the rings outside it are cut (retuned toward the target) rather than dropped | 40 rings, 34 of them cut |
+| Gathering | sixteen chips: origin, register, length, overtones, section | 60 rings |
+| Ordering | a ladder: order, scale, origin, register, ring length, duplicates, gap | 200 rings in order |
+
+Everything on the screen is derived from the set you made, never typed in: the counts, the spread in cents, the seven
+lines of the label (Quotes, Fixed, Risked, Given, Chosen, Pays, Remainder), and what the set leaves out at three scales
+(the rings, the sources the pool was drawn from, the bowls a maker made).
+
+## The panel
+
+| Control | What it does |
+| --- | --- |
+| Keys | Play the members of the current list, lowest to highest, 27 to a bank. Key 1 from the left is the bank's first member. A key never transposes. |
+| OCT- / OCT+ | The previous or next bank of keys (a set of 200 rings is 8 banks). Both together: back to the first bank. |
+| PRESETS | The way: Control, Correction, Gathering, Ordering. Going back to a way keeps what you made there. |
+| HOME | MAKE: the page of the way. Press it again for the PITCH MAP, and again for the KEYBOARD (see The tools). It acts when it is let go. Held, with SELECT turned: the page picker (see Symbols, and what is hidden). |
+| SAVE | LABEL: the set's label, field by field. |
+| EDIT | TONE: one ring's tone. Press it again to turn through the ring's pictures: BOWL, FADE, SPECTRUM, SAND, SCOPE (the wave and the tuner), then the bars again. Held for 0.7 s: the scope at once (held again, back to the bars). |
+| SEQ | EXHIBITION: the four collected sets. Press it again for TRACKS: the four and the rings they left out as a multitrack, and again for LANES: the loops side by side. Held for 0.7 s: the lanes at once (held again, back to the exhibition). |
+| GLO | GLOBAL: MIDI channel, sync, tempo, click, VIBE LINK, and exhibition mode (ENV). Again: back to MAKE. |
+| LFO | HELP (toggle): four cards, SELECT or ALGORITHM turns them: the panel, the hidden chords, the symbols, about. |
+| ARP | Hear what the set left out: the keys play the left-out rings instead. |
+| REC | Collect the current set into the exhibition's slot for its way. On GLOBAL it is tap tempo. |
+| PLAY | Play the set (again to stop). On GLOBAL it starts and stops the transport. On EXHIBITION it plays all four together. On TRACKS it starts and stops the loops (and the transport with them). |
+| ENV | Play the set as one (all rings at once). On EXHIBITION it edits the selected way's collected set in the workshop. On TRACKS and LANES it solos the track. On the SCOPE it freezes the trace (again, to let it run). On GLOBAL it switches exhibition mode on or off. |
+| FX | A short press opens the FX page (again to go back to where you were). **Held for 0.7 s it resets the page you are on**, as FX did before: Control to its default target, Correction clears its cuts, Gathering and Ordering to their defaults; on TONE the tone; on EXHIBITION it clears the slot; on TRACKS the levels, mutes and solos; on FX every effect off. |
+| SEL | Per page: Correction cuts all, Gathering toggles the chip under the cursor, Ordering flips the direction, TONE, PITCH MAP and SCOPE strike the ring under the cursor, KEYBOARD strikes what the key under the cursor reaches, EXHIBITION plays that slot's set, TRACKS and LANES mute the track, FX bypasses every effect, GLOBAL cycles VIBE LINK. On TONE, PITCH MAP and KEYBOARD it acts when it is let go, because held it means something else (see Symbols, and what is hidden). |
+
+On the MAKE pages SELECT moves (the target to the next ring's pitch in Control and Correction, the cursor in Gathering
+and Ordering), ALGORITHM changes the value under it (the target in cents, an Ordering row), KNOB 1 is the tolerance
+(Control 0 to 300 cents, Correction 5 to 200, Ordering the duplicate width), KNOB 2 the range (Correction, 40 to 400
+cents) or the gap (Ordering), KNOB 3 the level. On TONE: SELECT the ring, KNOB 1 partials heard (1 to 8), KNOB 2 the decay
+(x0.25 to x4), KNOB 3 the level, KNOB 4 the damp. These work in every view. On LABEL: SELECT picks the item (11), ALGORITHM scrolls it. On
+EXHIBITION: SELECT the way, ALGORITHM or KNOB 1 the listening mode: play concert, all as one, layered, in sequence, in
+dialogue. The gate on that page counts the sets made ("n of 4"); the modes that need all four say so until they are.
+
+Settings (the four ways' state, the collected sets, the tone, the tracks, the effects, the MIDI settings) are saved to
+flash two seconds after a change, when nothing is sounding and the loops and the transport are stopped.
+
+## Tracks
+
+The four collected sets are four tracks, one each (Control, Correction, Gathering, Ordering), played together the way the
+lines of a multitrack are, and from 2.6 there is a fifth: **the rings none of them kept**. Collect the ways you want (REC on
+each), press SEQ for the exhibition and SEQ again for TRACKS. A track sounds when its way is collected, it has rings, its
+level is above 0, it is not muted, and, if any track is soloed, one that has rings is among them (a solo on an empty track
+silences nothing).
+
+**The left-out track.** Every ring that none of the collected sets kept, lowest to highest, played as it was measured: no
+Correction cut is applied to them, because nothing kept them to cut. It exists once at least one way is collected, it has its
+own level, mute and solo and its own lane, and the keys and the loops play it like the others (on tracks, one key strikes
+one ring of it as well). It is empty when the collected sets between them keep all 200 rings, as Ordering does as it starts
+(200 of 200 kept); thin Ordering (steps 8, 12, 20 or 40) or collect it with a filter and the track fills. It is counted
+in the "together again in n steps" of the lanes, which can read 99999 or more with five lengths; mute it to leave it out.
+
+| Control on TRACKS | What it does |
+| --- | --- |
+| SELECT | The track under the cursor (five). |
+| ALGORITHM or KNOB 1 | Its level, 0 to 8, about 3 dB a step (6 as it starts, so that four together are no louder than one). |
+| SEL / ENV | Mute / solo the track. |
+| KNOB 2 | The loops' step: a sixteenth, an eighth, a quarter of the clock. |
+| KNOB 4 | What the keys play: the working set (as before), or every track that sounds. |
+| PLAY | Start and stop the loops. |
+| held FX | Levels back to 6, nothing muted or soloed. |
+
+**Played from the keys** (KNOB 4 on tracks, MIDI in the same): one key strikes the matching ring of every track that
+sounds, each at its own level. Key 1 of a bank is member 1 of each track's set, lowest to highest, so a short track falls
+silent past its last ring while the longer ones carry on, and the banks run to the longest track that sounds (200 rings:
+8 banks). A key held keeps its own rings, so changing the bank, a mute or the mode under a held key still lets it go.
+
+**Played as loops**: each track steps through its own set, lowest to highest, one ring a step, and round again. The steps
+follow the clock (our tempo or a MIDI master's; GLOBAL has the tempo and the sync), so the loops start the transport if it is
+stopped and wait for it if it is stopped from GLOBAL. The sets are of 12, 40, 60 and 200 rings (and the fifth, whatever they left out), so the tracks drift against one
+another and are together again only after their common multiple: 600 steps, 75 seconds at an eighth note and 120 BPM for the
+default sets. A ring is struck and left to ring out. A loop sounds each ring's first four partials, so that four tracks fit the voices
+(24) and the partial budget (64), five of them too (the tracks' tests run 96 steps of five tracks inside 17 voices); the keys sound as many as TONE says. PLAY on any other page stops the loops, and a plan
+(PLAY on MAKE, the listening modes) stops them too: the two do not play together.
+
+## The tools
+
+Four more pages show the set, and the panel's lights follow the sound. They add no buttons: every one of the FM-1's fourteen
+buttons already had a job, so each tool sits behind "press again" on a button that already steps through views (HOME, SEQ
+and EDIT, the way EDIT already turns through a ring's pictures). Every number on them is worked out from the set, the
+voices or the sound itself; none is typed in.
+
+| Page | How to reach it | What it shows | Controls |
+| --- | --- | --- | --- |
+| PITCH MAP | HOME on MAKE | Every ring of the way on one pitch scale, C4 to C7, as columns of dots: teal for a ring in the set, ink for one sounding now, grey for one left out. In Control and Correction the tolerance band is tinted behind them. The ring under the cursor is boxed; below the scale are the octaves and the bank's keys as ticks. Lines: its name and pitch, its nearest note and how many cents off (and "in tolerance" or "outside"), the bank's range. | SELECT a ring, ALGORITHM ten rings, SEL strikes it. |
+| KEYBOARD | HOME again | The 27 keys drawn as a keyboard: white with a teal dot, the key has a ring; grey, it has none; teal, its ring sounds now. A fan of lines runs from each key down to the pitch of its ring, with the whole pool, the set and the bank on a strip below. With the keys on tracks (KNOB 4) a key shows its four rings, one a track. | SELECT a key, ALGORITHM nine keys, SEL strikes what the key reaches. |
+| LANES | SEQ on TRACKS | The five tracks as five lanes: name, M and S flags, "head of n", the contour of the track's set (one column a ring, height by pitch, the part already played in teal) and, while looping, a playhead. Lines: "together again in n steps" (or "all together now"), the length of the cycle in minutes and seconds at the tempo. | SEL mute, ENV solo, SEQ back to the exhibition; levels, step and keys as on TRACKS. |
+| SCOPE and TUNER | EDIT, the sixth view | 20 ms of the output as a wave, taken from the audio itself (a rising zero crossing holds it still; with none it runs free on the newest samples), with its peak in dB under full scale. Under it a gauge: the loudest sounding ring (or the cursor's, when nothing sounds) against its nearest note, plus or minus 50 cents; in Control and Correction against the way's target, plus or minus 100 cents, with the tolerance tinted and "in tolerance" or "outside". Gathering and Ordering have no target, so the nearest note is the mark. | SEL strikes the ring; the keys play. |
+
+**The lights.** A key's light is dim when the key has a ring (on tracks, in any of the four tracks) and full while a ring
+it reaches sounds: held, ringing out, or struck by a loop or the exhibition. Before 2.4 it was full when the key had a ring
+and off while held. SEL and ENV, which had no light, now show a state of the page: on TONE, PITCH MAP and KEYBOARD, SEL is
+lit while the ring under the cursor (or the key's ring) sounds; on TRACKS and LANES SEL is lit when the selected track is
+muted and ENV when it is soloed; on the exhibition both are lit when the selected way is made; on FX SEL is lit while the effects are
+bypassed; otherwise ENV is lit while "all as one" plays. HOME is lit on MAKE, PITCH MAP and KEYBOARD, SEQ on the
+exhibition, TRACKS and LANES. The SMK-37's keys have no dim layer (they are lit only while their ring sounds); its pads show
+all three levels.
+
+**The beat.** With a ring pinned, the pitch map and the keyboard say, besides the interval, the beat between the ring under the
+cursor and the pinned one: how many times a second the two rings' nearest loud partials wobble against each other, in Hz to a
+tenth (a symbol of a swelling wave and "16.2"). It is worked out from the two rings' own partials, as they sound (a Correction
+cut included): of each ring the partials at least an eighth as loud as its loudest, the pair of them that is loudest together
+and within 20 Hz of each other. When there is no such pair the symbol is drawn grey with no number, because there is nothing to
+hear. It uses integers only (a 64-bit multiply and a shift, no division); `tests/beat_test.c` compares it with a floating-point
+calculation for 120,000 ordered pairs of rings at three cut ratios (the worst difference is 0.0010 Hz, 148,270 checks).
+
+The tuner's pitch is the voice's own (a Correction cut moves it, so the tuner reads the pitch that sounds, not the ring's
+catalogue pitch). The scope averages four samples into one (11,025 Hz stored, 46 ms deep), so a partial above about 5.5 kHz
+is weakened or folded down in the trace; the peak and the tuner do not depend on it. The tools cost 1.3 KB of RAM (the
+scope's store, 1 KB, is the largest) and, on a computer's compiler at its small setting, about 16 KB of code.
+
+## Symbols, and what is hidden
+
+**The screen speaks in symbols.** From 2.5 every page of the FM-1 is drawn as pictures and numbers; a value is a symbol
+and a figure, and a word appears only where a symbol would be ambiguous (the way's name, the ring's name, "Omni"). Units
+stay (Hz, ms, dB, cents, %, BPM). The set has 65 symbols of 16 by 16 pixels, drawn with the same plain shapes as the site's
+marks (`tools/gen_glyphs.py` is their one source and writes `firmware/gen/glyph_data.h`; `python3 tools/gen_glyphs.py --sheet
+out.png` draws them all) and a tiny 3 by 5 type for ratios and button names. Every page has the same frame: a row of seven
+tabs (MAKE and the pitch map and keyboard, LABEL, TONE, the exhibition and tracks and lanes, FX, GLOBAL, HELP), the page's
+own symbol and name, what it counts at the right, and a status row (the bank n of m, the MIDI channel, whether a loop is
+playing, and the audio's load). Above the status row six small chips show what K1 to K4, SEL and ENV do on this page, each
+a symbol; a chip is left out when the page has nothing there. A notice is two words at most and a tick.
+
+The LABEL page is the exception: it is the text of the set's label, word for word as the site writes it, so it stays text
+(the exhibition keeps its title and summary as text for the same reason).
+
+**What is hidden.** Nothing here needs a new button; each is a chord, a long press, or two keys, and none moves a pitch.
+
+| Do | What happens |
+| --- | --- |
+| Hold HOME, turn SELECT | The page picker: all eleven pages as icons, SELECT walks them, letting go of HOME goes to the one lit. |
+| Hold SEL, press a key | The cursor goes to that key's ring (on TONE, PITCH MAP and KEYBOARD). The key sounds as well. |
+| Hold SEL for 0.7 s | Pins the ring under the cursor (again, lets it go). The pitch map and the keyboard bracket the cursor's ring to the pinned one and say the interval as a ratio when there is a simple one (3:2, 5:4, an octave and a fifth), else in cents, and the beat between the two in Hz; the scope's tuner measures against the pinned ring, plus or minus 10 cents. The pin is not saved. |
+| OCT- and OCT+ together | Back to the first bank. |
+| The lowest and the highest key together (F3 and G5) | Silence: every ring, loop and the transport stop. |
+| Hold EDIT or SEQ for 0.7 s | The scope, or the lanes, at once; held again, back to the bars or the exhibition. |
+| ENV on the scope | Freezes the trace to read it; leaving the page lets it run again. |
+| FX held | Resets the page, as before. |
+
+Because HOME, EDIT, SEQ and (on the pages that strike a ring) SEL can now be held for something else, a plain press of them
+acts when the button is let go instead of when it goes down. That is a few tens of milliseconds later; the keys, the knobs
+and every other button act at once. The chords are in `firmware/src/setchord.h`, pure logic with no hardware in it, and
+`tests/chord_test.c` drives it with made-up passes (1,250 checks, including that a plain tap still does what it did, that a
+long press fires once and its release does nothing, that a key held before SEL does not pick, and that the intervals name
+3:2 at 702 cents and no ratio at 250).
+
+## Set codes
+
+A set code is one way's settings as a few bytes, the same on the FM-1 and on the site, so a set made on one can be made on
+the other: the rings are the same on both, and what Set-maker makes is decided by the settings alone. It carries a target,
+a tolerance, a range and the cuts (Correction), the chips (Gathering), the order rows (Ordering). It carries no pitch of
+its own and never moves a ring. What a code does not name stays as it was on the other side: the FM-1's other three ways,
+and the site's sources, sets, places, kinds and excluded rings.
+
+The bytes: a version (1), the way, the way's settings (10 to 88 bytes in all: Control 10, Gathering 9, Ordering 16,
+Correction 13 and three bits a ring up to the last one that is cut), and a CRC-16 of the rest. As text it is "SM1-" and the
+bytes in base32, five letters to a group (for Control at 1866.4 Hz and 25 cents: `SM1-AEAAA-HD2UA-ABT3O-G`); case, spaces
+and dashes do not matter. A letter changed, a length that is wrong, a number out of range, a version that is not 1: refused,
+and nothing changes (200,000 runs of noise through the reader: none accepted).
+
+Over USB MIDI the FM-1 speaks a few system messages (`F0 7D 'S' 'M' cmd ... F7`, seven bits to the byte): HELLO (is there a
+set-code FM-1, and the longest code it takes), GET (the working way's code) and PUT (a code in). A PUT makes that way the
+working way, with the bank back at the first, saves the settings as it does for any change, and says "Code in" for two
+seconds; a GET says "Code out". Any other system message goes where it did (the updater). The C is `firmware/src/setcode.h`
+(the format) and `kit_setcode.h` (the messages, in the main loop). Its twin for the site is `docs/setcode/setcode.ts`, with
+the text form, the messages, and the two conversions between the site's settings objects and the FM-1's (what does not fit,
+such as a tolerance of 400 cents in Control, becomes the nearest the FM-1 takes and is said in a note).
+On the site it is a "Set code" section on each Make page: Copy, Paste a code, and, in Chrome or Edge, Send to and Get from the FM-1.
+
+## Exhibition mode
+
+Left alone, the FM-1 plays the collected sets by itself. GLOBAL has the switch (ENV; off as it starts; it is saved with the
+other settings). When it is on, and nothing has touched the FM-1 for a minute (no key, button or knob, no MIDI message other
+than the clock, no set code, and the VIBE link's panel not in use), it plays what is collected in the exhibition's own
+listening modes, one piece after another, in the sand view of TONE, with the notice "Exhibition". The first piece is in the mode
+chosen on the EXHIBITION page; the next ones turn through all five (concert, all as one, layered, in sequence, in dialogue),
+with six seconds of silence between them. It works with one, two, three or all four ways collected (the concert and the others
+make a piece from whatever is there; with nothing collected it never begins).
+
+**The first touch stops it.** Any key, button, knob, MIDI message or set code ends the piece (what rings fades out on its own),
+gives the page back that you were on (and the TONE view), and says "Stopped". That touch only wakes the FM-1: a button or a knob
+turned then does nothing else, so a press meant for something does not start a different piece; a key still sounds, and the
+next touch acts as it always does. It never begins over something you started: a set you play, the loops, the transport
+running, or a note still ringing holds the minute back, the same as a touch does. It never writes to flash. The clock of it is
+`firmware/src/setdemo.h` (no hardware in it); `tests/demo_test.c` has 46 checks: the minute to the millisecond, the touch,
+the silence between pieces, the five modes in turn, what holds it back, the switch, the clock's turn at 2^32 ms (49 days),
+a simulated day of random touches, set plays, loops and switch changes against the rules (170 pieces began; none early,
+none over something else), and that the exhibition's plans can be made from each of the 15 ways a few sets can be
+collected in each of the five modes (75 plans, the longest 29.9 s).
+
+## Every button, page by page
+
+`docs/FM1-BUTTONS.md` says what every button, knob and key does on every page, with the page's screen and, beside each control,
+the symbol its chip carries there (17 cards, as pictures in `docs/fm1-buttons/`). It is made by `tools/gen_buttons.py` and not
+edited by hand. Its chips are checked against the screens' code: `--check` finds the six chips of each card (K1 to K4, SEL, ENV)
+in a `ui_hint(...)` call in `setui.h` or `settools.h`, and finds every symbol it names in `tools/gen_glyphs.py`. The sentences
+are not checked by a machine: they come from reading `dinghy.c`, and none of it has been run on an FM-1. A tap of HOME, EDIT,
+SEQ and, on TONE, PITCH MAP and KEYBOARD, SEL acts when it is let go, because held, each means something else. The pitch rule
+holds on every page: a key never transposes or bends a ring, and the one control that retunes a ring is the Correction cut,
+which is that way's whole point.
+
+## FX
+
+Four effects, on the FX page (a short press of FX). Pitch is given, so none of them moves a pitch: there is no chorus, no
+vibrato, no pitch shift. They work on what a ring leaves out or leaves behind.
+
+| Effect | What it does | Settings |
+| --- | --- | --- |
+| BOUNDARY | A filter that leaves out everything above, or below, a pitch. Two poles, 12 dB an octave, 6 dB down at the pitch itself. The way's boundary, heard. | Off, leaves out above, leaves out below; the pitch in 32 steps from 100 Hz to 16 kHz (KNOB 1). |
+| DRIVE | Pushes the sound into the soft ceiling the device always had, then brings the level back. It adds harmonics of the same pitches. | 0 to 7 (KNOB 2); 0 is the sound as it was. |
+| ECHO | What a ring leaves behind: it comes back after a number of sixteenth notes at the tempo, each repeat softer and a little darker. | Mix 0 to 8 (KNOB 3), time 1 to 4 sixteenths, repeats 0 to 8. The line holds 371 ms, so at 120 BPM the times are 125, 250 and then 371 ms twice; the page shows the milliseconds it really is. |
+| ROOM | A small room around the rings: four combs and two allpass filters. | Mix 0 to 8 (KNOB 4), size 0 to 8. |
+
+SELECT picks a setting and ALGORITHM changes it; the four knobs are the four effects' main amounts. SEL bypasses all four (the
+sound is then exactly what it was), and held FX switches them all off. The chain is boundary, drive, the soft ceiling, then
+echo and room added. Echo and room run at 22.05 kHz, so they are a little dark above 11 kHz, which suits bells. With every
+effect off the sound is sample for sample what it was before FX existed (`tests/setfx_test.c` checks that). KNOB 3 is the echo here, not the
+level; the level is on every other page.
+
+## The screens for the website
+
+`docs/fm1-screens/` holds six PNGs of the FM-1's own screen (480 by 480: Make, Label, Bowl, Exhibition, Tracks, FX; redrawn for 2.5 in symbols), drawn by
+`tests/setui_check.py` from the same code that runs on the device, with all four sets made as they start. The screens
+follow the website's look: white paper, ink text (#151515), teal (#4c8b8c) for what is kept and what sounds, grey for what
+is left out, the pitch field as stacked dots with dotted octave lines, and a "Set-maker" wordmark at the top. Teal text and
+chips use a deeper teal (#3a7071) because the site's teal is 3.9 to 1 on white, too weak for small text. The FM-1 has one
+bitmap font in one weight and one width, so the headings are drawn twice, one pixel apart, to read as semibold, and the
+text is folded to sentence case when it is drawn (the panel's words, such as SEL and FX, stay in capitals). It is not Inter
+Tight or IBM Plex Mono. The system screens that the template draws (update, recovery, crash) stay black. They carry no
+version and no CPU figure, because neither has been measured on an FM-1. `docs/FM1-BUTTONS.md` (with its pictures in
+`docs/fm1-buttons/`) says what every control does on every screen.
+
+## Pictures
+
+Press EDIT on the TONE page, and again, to see the ring you are on in four ways, once more for the sand, and once more for the scope and tuner. The same four pictures are drawn on the
+site, and the two draw them with the same method: a picture is a make function (a ring to a few integers) and a px function (the colour
+of one pixel), in integer maths only. `firmware/src/setviz.h` is the FM-1's, `tools/ringviz.js` the site's.
+
+| View | What it draws | Where the numbers come from |
+| --- | --- | --- |
+| TONE | The partials as bars on a frequency axis (as before). | The ring's partials. |
+| BOWL | A bowl in section, and next to it a round plate moving in the ring's partials. | Width by the plate rule (one over the square root of the pitch) against the 200 rings; depth from the decay time against the 200. |
+| FADE | The partials fading over the ring's own decay time, one row each, lowest at the bottom. | Each partial's level every few blocks, 0 to -60 dB under the strongest. KNOB 2 (the decay scale) changes how fast each row dims. |
+| SPECTRUM | What sounds now, live, 20 times a second, with a peak that falls. | The voices' own partials (`rs_v`), 8 octaves from 100 Hz over 66 dB. SEL strikes the ring. |
+| SAND | A round plate with 480 grains of sand on it, shaken by what sounds now. | The same plate as BOWL's, built from the live partials of every voice (so a chord, or the four tracks looping, is one plate shaken by all of them), 20 frames a second. SEL strikes the ring. |
+| SCOPE | The wave of the output, 20 ms across, and a tuner gauge. | The samples the audio interrupt just wrote (every fourth one is kept), and the pitch of the loudest voice (see The tools). Drawn on the FM-1 only. SEL strikes the ring. |
+
+The plate in BOWL is a drawing in the style of a Chladni figure: each partial heard, lowest first, drives one mode of a
+free round plate, weighted by its level, and sand lies where the surface rests. It is not a simulation of the bell, and
+the page on the site says so.
+
+**The sand** (`firmware/src/setsand.h`) is that plate in motion. Each frame, a grain hops with a chance, and over a distance,
+that grow with how far the plate moves under it and how loud the loudest partial is, and it lands only where the plate moves
+less (or not much more) than where it was. Grains leave the parts that move and pile up on the rest lines, so the figure of a
+ring forms in a second or two, changes as its high partials fade, and stays when the sound has gone. It is deterministic
+(the same sound in the same order gives the same sand), integers only, and drawn on the FM-1 only: the site has no twin of it,
+so unlike the four pictures it is not covered by the pixel parity test.
+
+The pictures cost 2.7 KB of RAM (`vz_fade` is the largest) and the sand 0.9 KB more (480 grains). On a computer the plate, the biggest, takes 0.35 ms; on the FM-1
+it has not been measured. The spectrum redraws only its own 224 by 80 pixels, from the main loop, never from the audio
+interrupt.
+
+## What this firmware leaves out
+
+The FM-1 is a small machine, so the instrument has a boundary of its own. It keeps the pitch and the tone of each ring.
+It leaves out:
+
+- **Transposition, pitch bend and vibrato.** Pitch is given, and bend messages are ignored. MIDI notes in play the same
+  members as the keys: note 53 is the first member of the bank.
+- **Pan.** The site spreads a concert in space; the FM-1 has one stereo mix. FX has a small room, but nothing is placed in it.
+- **Partials beyond the 8 each ring keeps** (the share of the ring's energy those 8 carry is on the TONE page).
+- **Rings beyond what the voices allow.** 24 rings sound at once, within a budget of 64 partials. When more are asked
+  for (a chord of a whole set, the concert's densest moments), the oldest fade first and the plans thin the rest evenly
+  over the pitches. The main loop lowers the budget when the audio block takes more than 80% of its time and raises it
+  again under 45%, so the instrument slows its density down before it crackles.
+- **The recorded Norwegian bells.** They are CC BY-NC-SA and not in the pool.
+
+## Build it (no toolchain on your computer needed)
+
+The chip's compiler is built by GitHub from your repository.
+
+1. On GitHub, open `zvenson/dinghy` and press **Use this template**. Name it, for example, `set-maker-fm1`.
+2. Clone your new repository and copy the files of this folder over it (overwrite everything, including the hidden
+   `.github` folder):
+   ```
+   git clone https://github.com/YOUR-NAME/set-maker-fm1.git
+   cd set-maker-fm1
+   # copy this folder's contents in, then:
+   git add -A
+   git commit -m "Set-maker on the FM-1"
+   git push
+   git tag v2.0
+   git push origin v2.0
+   ```
+3. On GitHub, open **Actions**. The `release` run builds the firmware, runs the checks listed below and, on the tag,
+   publishes a release with `dinghy-2.0.fwsc` attached. If the build step fails, the message says what rule it
+   broke (docs/RULES.md explains each one).
+4. Download `dinghy-2.0.fwsc` (the file keeps Dinghy's name for now).
+
+The repository can be private. GitHub signs a build attestation (the proof the Firmware Hub reads for "Built from source") for
+public repositories on every plan, and for private ones only on Enterprise Cloud, so in a private repository that one step is
+skipped. The build, the checks and the release are the same; the package is simply not attested. To download from a private
+release, use the GitHub CLI while signed in: `gh release download v2.5 --pattern "dinghy-*.fwsc"`.
+
+## Put it on the FM-1
+
+1. First save what you want to keep on the FM-1. The way back to the official firmware is always there: the
+   Firmware Hub's **Back to official V15**, or hold **OCT-** while switching on (USB rescue: no sound, only the updater).
+2. Install over USB with Dinghy's installer, which asks before it writes:
+   ```
+   pip3 install mido python-rtmidi
+   python3 tools/fm1_install.py dinghy-2.0.fwsc
+   ```
+   `python3 tools/fm1_install.py --info` says what runs on the connected FM-1.
+3. Look at the first screen: Control, 12 rings kept, with the spread of the set in cents. Play the first key, then press
+   `ARP` and play it again: it should be a left-out ring, one of 188. Press PLAY, then HOME and PRESETS through the four ways, then SAVE for the label.
+4. At the right of the bottom row is a bar of eight segments: how much of each 5.8 ms audio block the sound takes, about 12%
+   a segment (it turns dark at seven). Four segments or fewer, under 50%, is comfortable. Press PLAY on Ordering (all 200 rings, 65 seconds) and EXHIBITION's concert and note how many segments
+   light and whether anything crackles. That is the one thing not measured here.
+
+## The ring data
+
+All 200 rings are carried, from the live site's rings.json (built 2026-12-08, CRC-32 of the packed file `83dad570`).
+`tools/data/rings_packed.bin` is that file packed to 72 bytes a ring; `python3 tools/rings2c.py` makes
+`firmware/gen/rings_data.h` from it (`--rings rings.json` packs a newer export first, `--check` prints the summary). The
+sets are made on the device, so there is no longer a set to choose at build time. A newer rings.json that changes a
+ring's id, pitch or partials changes the sets, so `tests/data/setlogic_expected.txt` has to be made again with
+`tests/site_oracle.js` (see its header) before `tests/setlogic_check.py` can pass.
+
+## What has and has not been checked
+
+On a computer (each is a script in `tests/`; the release workflow runs them):
+
+- **The set logic equals the site's.** `tests/setlogic_check.py`: 368 sets (the four ways, random settings, the same
+  draws in the site's own code and in the C port), each compared on the rings kept and left out, the counts, and all
+  seven label lines word for word: 0 differ. The pitch maths (cents and cuts) stays within 0.00044 cent of floating point
+  over 20000 values.
+- **The ring voice.** `tests/ringsynth_check.py`, 26 checks: partial frequencies within 0.1 Hz, decays within about
+  0.1 dB of the data, cuts exact to the cent, the partials heard, the decay scale, damping, twelve rings at once within
+  the budget, no aliasing, and all 200 rings sound alone without clipping.
+- **The app's logic.** `tests/setapp_test.c`, 113 checks: banks and the note under each key, every control on every
+  page, the exhibition's slots, the tracks (which sound, mute, solo, level, the keys' reach, the loops' steps and the 600
+  steps before 12, 40, 60 and 200 come together; the fifth track: made from what none of the four kept, empty when they keep all 200,
+  and a solo on an empty track silences nothing), settings read back from flash that cannot be right (all 0xFF, noise),
+  and the order and length of every listening plan.
+- **The tracks with the real voice.** `tests/tracks_test.c`, 36 checks: one key strikes one ring in every track that
+  sounds, each with a voice tag of its own, each at its track's level (the amplitude measured against the ring struck alone);
+  releasing the key releases all four, even after the bank or the mode changed; the same ring in two tracks sounds twice; a loop never
+  touches a ring a key holds; 64 steps of four tracks and 96 steps of five stay inside 24 voices and 64 partials; the event queue holds six steps.
+- **The effects.** `tests/setfx_test.c`, 43 checks: with everything off, and with the bypass on, each sample is exactly what it was;
+  the boundary is 6 dB down at its own pitch and 30 dB down three octaves away, both ways; drive never passes the ceiling and adds
+  harmonics of the same pitch; the echo comes back at 250 ms at 120 BPM and softer each time; the room dies away and never grows;
+  every effect at its most, on full-scale noise for 4 seconds, stays inside 16 bits; and a sine in through all four is a sine at
+  the same pitch out (95 % or more of its level in its own bin).
+- **The sand.** `tests/sand_test.c`, with real voices: the figure it builds from one struck ring is the one VIBRATE draws (99.6 % of pixels agree); for six rings the plate moves less under the grains than on average after a second; no grain ever leaves the plate; the same sound gives the same sand; the sand lies still in silence; a chord of three rings (one with a tag that names no ring) works; and the worst case, all the voices the budget allows with 8 partials each, takes 0.02 ms a frame on a computer (on the FM-1 it has not been measured).
+- **The tools.** `tests/tools_test.c`: the tuner agrees with a floating-point calculation of the nearest note and the cents for all 200 rings (198 are tested; two sit on a half-cent boundary), and reads note names and octaves right; the scope, fed sines, holds a 440 Hz wave still at 8 waves in 20 ms with the right peak and dB (and a faint 220 Hz wave at the right level), locks on a tone with a tenth partial, shows no trace in silence, and does not notice the store's counter wrapping; the tuner takes the loudest ring of real struck voices, ignores a quieter one and follows a Correction cut; the key lights are checked against real voices (a key's ring, a loop's ring, a ring ringing out after its key is let go and going out after the damp, bank 2, the keys on tracks); SEL and ENV on every page; the lanes' cycle against a brute-force least common multiple, with mutes and solos; HOME and SEQ through every page; the four help cards; and that the longest label item still fits the store of wrapped lines (47 of 127).
+- **The beat, the set code and exhibition mode.** `tests/beat_test.c` (148,270 checks against floating point, a ring against itself,
+  symmetry, made-up rings with a known beat); `python3 tests/setcode_check.py` (the C, 52 checks, under the address and undefined-behaviour
+  sanitizers: the checksum, 4,000 random settings a way, every boundary of the ranges, every flipped bit refused, 200,000 runs of noise,
+  the system messages; then 31 checks of the TypeScript twin in Node against what the C made: the same bytes both ways, the site's
+  settings to the FM-1's and back, what does not fit said, and the four codes documented there); `tests/demo_test.c` (46 checks,
+  see Exhibition mode).
+- **The chords.** `tests/chord_test.c`, 1,250 checks: the picker (HOME held, SELECT turned, HOME let go), SEL as a tap, a pick and a pin, the two octave buttons, the lowest and highest key, EDIT and SEQ held, and the interval names; and `tools/gen_glyphs.py --check`, which finds the symbol table in the firmware the generator's own.
+- **The screens.** `tests/setui_check.py` draws 148 screens with the real font and symbols into `build/ui/` (the page picker at all eleven places, with the tab row following the pick, a pinned ring on the map, the keyboard and the scope, a frozen scope, the four help cards, all fifteen notices with their real two-word texts, eleven states of GLOBAL; the TONE views, with the the TONE views, with the
+  spectrum, the sand and the scope from rings really struck; the pitch map, the keyboard and the lanes, sounding and silent, in each way and with the keys on tracks; TRACKS muted, soloed, looping and waiting; every state of FX; and the six that the site's FM-1 page shows, with no version and no CPU figure); none runs past the 240 pixel
+  width, touches the screen's edge, or goes over the title and status lines.
+- **The button reference.** `python3 tools/gen_buttons.py --check`: every card's K1 to K4, SEL and ENV chips are the
+  ones a `ui_hint(...)` call in the source draws (a wrong chip is caught: tried by changing one), every symbol named exists, and
+  `docs/FM1-BUTTONS.md` is what the generator makes. The 17 pictures are 480 by 480 and every symbol has a word. What no machine checks: that the sentences say
+  what `dinghy.c` does (they were written from reading it).
+- **The pictures on the site are the pictures on the FM-1.** `tests/viz_parity.py` draws 23 cases (bowl, plate, fade, spectrum,
+  many rings and settings) in C and in JavaScript and compares every pixel: 356,622 pixels, 0 pictures differ. It also
+  strikes seven rings in the C voice, runs N blocks, and compares each partial's pitch and level with the JavaScript voice
+  model that drives the site's live spectrum: 0 differ. (A deliberately changed threshold in the JavaScript made 7
+  pictures differ, so the comparison does catch a difference.)
+- **The chip's rules.** `tests/chip_rules.py` compiles the new code for a 32-bit soft-float target and finds no float
+  or 64-bit division helper. Compiled as the real app (without the hardware headers' chip-only instructions), RAM
+  `.data` + `.bss` comes to about 94 KB of the 96 KB budget (93,964 bytes at 2.6, 1,736 more than at 2.5's 92,228: the fifth track's list, a table of notes by five, the set code's reply; 84 more at 2.5 than at 2.4; about 67 KB before FX and the tracks, which add 23 KB, 22 of
+  them the effects' lines, and 1.3 KB for the tools; the symbols are constants in flash, about 2 KB); the screen strip is in the pool. It is tight. If the real build runs out, `FX_EN` in `setfx.h`
+  is the echo's line: 6144 saves 4 KB and shortens the longest echo to 278 ms.
+
+Not checked:
+
+- **The set code and exhibition mode on an FM-1.** The messages are tested as bytes against the handler, not over a USB cable: that the
+  browser's MIDI and the FM-1's USB agree on a system message (and that Chrome finds the FM-1's port) is unknown until one is
+  plugged in. The site's side of it is separate. Exhibition mode's clock is tested; its wiring in the main
+  loop (the touch, the page it takes and gives back, the notices) was compiled for both boards but has never run, and neither the
+  minute nor how a visitor's first touch feels has been tried on the machine.
+- **The real build's figures.** The release workflow builds the package with JieLi's compiler and SDK on GitHub, and it passed
+  its build rules. The RAM figure above is from a host compile of the same rules; the real RAM and flash figures are in that build's log.
+- **The app's main loop has never run.** It was only compiled. The template's host harness (`tests/run_host.sh`) runs it
+  on a computer with a fake FM-1; `tests/scripts/setmaker.txt` and `tracks_fx.txt` are written for it. The template's other host scripts
+  (`basics.txt`, `midi.txt`) expect the old sine synth with pitch bend and sustain, and will fail on the changes above.
+- **The symbols and the held buttons on the FM-1.** The symbols are drawn on a computer at the screen's size, 240 by 240, and
+  the colours they use measure 3.9 to 1 or more on white (the empty steps of a meter are lighter and decorative: the figure beside
+  them says the value), but how they read on the panel's own screen, and how a button that acts when let
+  go feels under the hand, are not known until it is on an FM-1.
+- **The pictures on hardware.** How long the plate takes to draw on the FM-1, and how the spectrum's 20 redraws a second
+  sit beside USB and MIDI in the main loop. The sound on the site's page is the browser's rendering of the voice model, not
+  a recording of the FM-1.
+- **The left-out track by ear.** It is a list of rings played as they are measured; with Ordering collected whole it is empty, and with
+  a thinned Ordering it can hold well over a hundred, which the voices' budget thins as it does for any chord. Not listened to.
+- **Sound and CPU on hardware.** Whether 24 voices fit the audio block, how the saturator sounds on a full set, whether
+  the keys, knobs and screen feel right. The effects add a few dozen integer operations to each sample (the room is the
+  most) on top of the voices' partials: not measured, and the CPU figure on the screen is where it would show.
+- **The tools and the lights on an FM-1.** The pages are drawn and tested on a computer; how long each takes to draw beside
+  the audio and USB in the main loop is not measured, and neither is how the dim key light looks beside the full one (the glow
+  layer is about a twenty-fourth of full brightness by the HAL's own note, and could be too faint or too bright in a lit room).
+  The scope's trace is the audio as it left the synth, not a recording of the speaker.
+- **The effects and the loops by ear.** They are checked as signals (levels, delays, pitch), not listened to. How four tracks of
+  loops sound with the voices' budget at 64 partials (the oldest rings make way), and whether the room and the echo suit
+  the bells, wants an FM-1 and an hour.
+- **The FX button's held press and the loops against a real clock.** The 0.7 s hold, the transport the loops start, and a MIDI
+  master leading them are in the main loop, which has never run. `tests/scripts/tracks_fx.txt` is written for the host harness.
+- **The plans against the site's audio.** The ring picks and timings follow the site's code (a concert of the four default
+  sets is 82 events over 29.9 seconds), but they have not been listened to side by side.
+
+The first install should be treated as a test.
+
+## Licences
+
+GPL-3.0-only, as Dinghy: whoever gets this firmware gets its source. Keep `LICENSING.md`. The ring data credit
+(Lurie Carillon, CC BY 4.0) is in it.

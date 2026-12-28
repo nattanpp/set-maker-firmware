@@ -1,0 +1,362 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+"""What every button and knob does, page by page: docs/FM1-BUTTONS.md, and one picture card per page in docs/fm1-buttons/ (the
+page's screen as the device draws it, and beside it each control with the symbol its chip carries).
+
+  python3 tools/gen_buttons.py            writes docs/FM1-BUTTONS.md and the cards (needs build/ui from tests/setui_check.py, and Pillow)
+  python3 tools/gen_buttons.py --check    checks docs/FM1-BUTTONS.md is what this makes, and that every card's chips (K1 to K4, SEL, ENV)
+                                          are the ones firmware/src draws with ui_hint(): the words come from reading firmware/src/dinghy.c,
+                                          the chips are checked against the screens' code
+"""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import gen_glyphs  # noqa: E402  (importing it writes nothing)
+
+MD = ROOT / "docs" / "FM1-BUTTONS.md"
+CARDS_DIR = ROOT / "docs" / "fm1-buttons"
+UI = ROOT / "build" / "ui"
+
+# the plain words for each symbol (the help card's legend says the same on the device)
+WORD = {
+    "make": "make", "label": "label", "tone": "tone", "exhib": "exhibition", "fx": "effects", "global": "global", "help": "help",
+    "map": "pitch map", "keys": "keyboard", "lanes": "lanes", "tracks": "tracks", "play": "play", "stop": "stop", "collect": "collect",
+    "strike": "strike", "asone": "as one", "mute": "mute", "solo": "solo", "pin": "pin", "freeze": "freeze", "bypass": "bypass",
+    "up": "up", "down": "down", "check": "tick", "tol": "tolerance", "range": "range", "cut": "cut", "level": "level", "damp": "damping",
+    "bank": "bank", "midi": "MIDI", "sync": "sync", "tempo": "tempo", "click": "click", "link": "link", "pitch": "boundary pitch",
+    "drive": "drive", "echo": "echo", "room": "room", "dup": "duplicates", "gap": "gap", "parts": "partials", "fade": "decay",
+    "left": "left out", "all": "all", "scope": "scope", "beat": "beat", "demo": "exhibition mode",
+}
+
+# A card: slug, title, the title's symbol, the screen it shows (a name in build/ui), what is lit, the rows.
+# A row: the control, the symbol on its chip (or the panel's), and what it does.
+# Where a page has the six chips (K1 to K4, SEL, ENV), the card's rows carry them, and --check finds the same six in the source.
+H = "held 0.7 s"
+CARDS = [
+    ("everywhere-pages", "Every page: moving about", "make", "picker-4", None, [
+        ("HOME", "make", "MAKE. Again: PITCH MAP, again: KEYBOARD. It acts when it is let go. Held, with SELECT turned: the page picker, and letting go goes to the page shown."),
+        ("SAVE", "label", "LABEL."),
+        ("EDIT", "tone", "TONE. Again: the next picture (bars, bowl, decay, spectrum, sand, scope). Held 0.7 s: the scope; held again: back to the bars."),
+        ("SEQ", "exhib", "EXHIBITION. Again: TRACKS, again: LANES. Held 0.7 s: LANES; held again: back to EXHIBITION."),
+        ("FX", "fx", "Tap: EFFECTS, and back to where you were. Held 0.7 s: reset the page you are on (each card says what that does)."),
+        ("LFO", "help", "HELP, four cards: the panel, what is hidden, the symbols, about. SELECT or ALGORITHM turns them. Again: back to MAKE."),
+        ("GLO", "global", "GLOBAL. Again: back to MAKE."),
+        ("PRESETS", None, "The way: Control, Correction, Gathering, Ordering. On GLOBAL it also returns to MAKE."),
+    ], "HOME lit on MAKE, PITCH MAP and KEYBOARD; SAVE on LABEL; EDIT on TONE; SEQ on EXHIBITION, TRACKS and LANES; FX on its page and while any effect is on; LFO on HELP; GLO on GLOBAL."),
+    ("everywhere-sound", "Every page: the sound", "play", "make-playing", None, [
+        ("Keys", None, "Each key plays its ring. SEL held and a key: the cursor goes to that ring (TONE, PITCH MAP, KEYBOARD)."),
+        ("F3 + G5", "stop", "The lowest and the highest key together: silence. Every ring, loop and the clock stop."),
+        ("OCT- OCT+", "bank", "The bank of 27 keys, down or up: the keys play the next 27 rings. Both together: the first bank."),
+        ("PLAY", "play", "Play the set, or stop. EXHIBITION: all four sets together. TRACKS and LANES: the loops. GLOBAL: the clock."),
+        ("ARP", "left", "Hear the rings the set left out; again: back to the set. Not on GLOBAL."),
+        ("REC", "collect", "Collect this way's set in the exhibition. On GLOBAL: tap the tempo."),
+        ("K3", "level", "The level, on every page except FX (echo) and GLOBAL (tempo)."),
+    ], "OCT- and OCT+ lit while there is a bank that way; ARP lit while you hear what the set left out; REC lit when this way's set is collected; PLAY lit while sound plays and blinking on the beat while the clock runs; each key glows where it has a ring and brightly while that ring sounds."),
+
+    ("make-control", "MAKE: Control", "control", "make-0", "ENV lit while the set plays as one.", [
+        ("SELECT", None, "The target, from ring to ring."),
+        ("ALGORITHM", None, "The target, in cents."),
+        ("K1", "tol", "Tolerance, in cents (0 to 300): how far from the target a ring may be and stay."),
+        ("K3", "level", "Level."),
+        ("ENV", "asone", "Play the set as one, all rings at once; again: stop."),
+        ("FX", None, "Held: the way back to where it started."),
+    ]),
+    ("make-correction", "MAKE: Correction", "correction", "make-1", "ENV lit while the set plays as one.", [
+        ("SELECT", None, "The target, from ring to ring."),
+        ("ALGORITHM", None, "The target, in cents."),
+        ("K1", "tol", "Tolerance, in cents (5 to 200)."),
+        ("K2", "range", "Range, in cents (40 to 400): how far a ring may be cut to reach the target."),
+        ("K3", "level", "Level."),
+        ("SEL", "cut", "Cut every ring that needs it."),
+        ("ENV", "asone", "Play the set as one, all rings at once; again: stop."),
+        ("FX", None, "Held: take every cut back."),
+    ]),
+    ("make-gathering", "MAKE: Gathering", "gathering", "make-2", "ENV lit while the set plays as one.", [
+        ("SELECT", None, "The cursor, over the sixteen chips."),
+        ("ALGORITHM", None, "The cursor, as SELECT."),
+        ("K3", "level", "Level."),
+        ("SEL", "check", "Switch the chip under the cursor on or off."),
+        ("ENV", "asone", "Play the set as one, all rings at once; again: stop."),
+        ("FX", None, "Held: every chip back to where it started."),
+    ]),
+    ("make-ordering", "MAKE: Ordering", "ordering", "make-3", "ENV lit while the set plays as one.", [
+        ("SELECT", None, "The cursor, over the nine rows."),
+        ("ALGORITHM", None, "The value of the row under the cursor."),
+        ("K1", "tol", "Duplicate width, in cents (0 to 100): rings this close count as duplicates."),
+        ("K2", "gap", "Gap, in cents (50 to 400): a jump wider than this is a gap."),
+        ("K3", "level", "Level."),
+        ("SEL", "up", "Flip the direction of the order."),
+        ("ENV", "asone", "Play the set as one, all rings at once; again: stop."),
+        ("FX", None, "Held: the order back to where it started."),
+    ]),
+
+    ("map", "PITCH MAP", "map", "map-pinned", "SEL lit while the ring under the cursor sounds.", [
+        ("SELECT", None, "The cursor: the next ring, or the one before."),
+        ("ALGORITHM", None, "The cursor, ten rings at a time."),
+        ("K3", "level", "Level."),
+        ("SEL", "strike", "Tap: strike the ring under the cursor. Held with a key: the cursor goes to that key's ring. Held 0.7 s: pin the ring (again: let it go); the map then says, for the ring under the cursor, its interval to the pinned one and the beat between the two (in Hz: how often a second their nearest loud partials wobble against each other; the symbol goes grey when none are within 20 Hz)."),
+        ("ENV", "asone", "Play the set as one, all rings at once; again: stop."),
+    ]),
+    ("keys", "KEYBOARD", "keys", "keys-pinned", "SEL lit while the key's ring sounds.", [
+        ("SELECT", None, "The cursor: the next key, or the one before."),
+        ("ALGORITHM", None, "The cursor, nine keys at a time."),
+        ("K3", "level", "Level."),
+        ("SEL", "strike", "Tap: strike what the key under the cursor reaches. Held 0.7 s: pin that ring (again: let it go); the key under the cursor then shows its interval to it and the beat between the two, in Hz."),
+        ("ENV", "asone", "Play the set as one, all rings at once; again: stop."),
+    ]),
+    ("label", "LABEL", "label", "label-03", None, [
+        ("SELECT", None, "The field of the label (eleven of them)."),
+        ("ALGORITHM", None, "Scroll a long field."),
+        ("K3", "level", "Level (no chip: the label has none)."),
+        ("ENV", None, "Play the set as one, all rings at once; again: stop (no chip)."),
+    ]),
+
+    ("tone", "TONE", "tone", "tone", "SEL lit while the ring under the cursor sounds; ENV lit while the set plays as one.", [
+        ("SELECT", None, "The ring: next, or before."),
+        ("ALGORITHM", None, "The ring, ten at a time."),
+        ("K1", "parts", "Partials heard (1 to 8)."),
+        ("K2", "fade", "Decay: how long the ring is left to fade (x0.25 to x4)."),
+        ("K3", "level", "Level."),
+        ("K4", "damp", "Damping, on or off."),
+        ("SEL", "strike", "Tap: strike the ring. Held with a key: the cursor goes to that ring. Held 0.7 s: pin it (again: let it go)."),
+        ("ENV", "asone", "Play the set as one; again: stop."),
+        ("EDIT", "tone", "Again: the next picture. Held 0.7 s: the scope."),
+        ("FX", None, "Held: partials, decay, level and damping back to where they started."),
+    ]),
+    ("scope", "TONE: scope and tuner", "scope", "scope-pinned-target", "SEL lit while the ring sounds; ENV lit while the trace is frozen.", [
+        ("SELECT", None, "The ring: next, or before."),
+        ("K1", "parts", "Partials heard (1 to 8)."),
+        ("K2", "fade", "Decay (x0.25 to x4)."),
+        ("K3", "level", "Level."),
+        ("K4", "damp", "Damping, on or off."),
+        ("SEL", "strike", "Strike the ring (held 0.7 s: pin it). A pinned ring is what the tuner measures against, within 10 cents; without a pin it is the way's target."),
+        ("ENV", "freeze", "Freeze the trace to read it; again: let it run. Leaving the page lets it run."),
+        ("EDIT", "scope", "Held 0.7 s: back to the bars."),
+    ]),
+
+    ("exhibition", "EXHIBITION", "exhib", "exhib-four-sel3", "SEL and ENV lit when the selected way's set is made.", [
+        ("SELECT", None, "The way (four rows)."),
+        ("ALGORITHM", None, "The listening mode: concert, all as one, layered, in sequence, in dialogue."),
+        ("K1", "exhib", "The listening mode, as ALGORITHM."),
+        ("K3", "level", "Level."),
+        ("SEL", "play", "Play the selected way's set; again: stop. Not made yet: a notice says so."),
+        ("ENV", "make", "Edit that set in the workshop: it opens on MAKE."),
+        ("PLAY", "play", "All four sets together, in the chosen mode. Until all four are made, a notice counts them (n of 4)."),
+        ("FX", None, "Held: clear the selected set."),
+    ]),
+    ("tracks", "TRACKS", "tracks", "mix-five", "SEL lit while the track is muted; ENV lit while it is soloed.", [
+        ("SELECT", None, "The track (five: the four sets and, last, the rings none of them kept, played as they were measured; it sounds once a set is collected, and is empty when the sets between them keep all 200)."),
+        ("ALGORITHM", None, "The selected track's level."),
+        ("K1", "level", "The selected track's level."),
+        ("K2", "tempo", "The loops' speed (three steps)."),
+        ("K3", "level", "The level of everything."),
+        ("K4", "keys", "What the keys play: the working set, or every track that sounds (one key strikes that ring on each track)."),
+        ("SEL", "mute", "Mute the track, or let it play."),
+        ("ENV", "solo", "Solo the track, or let the others play."),
+        ("PLAY", "play", "Start the loops, or stop them."),
+        ("FX", None, "Held: levels, mutes and solos back to where they started."),
+    ]),
+    ("lanes", "LANES", "lanes", "lanes-five", "SEL lit while the track is muted; ENV lit while it is soloed.", [
+        ("SELECT", None, "The track (five, the last one the rings none of the four sets kept)."),
+        ("ALGORITHM", None, "The selected track's level."),
+        ("K1", "level", "The selected track's level."),
+        ("K2", "tempo", "The loops' speed (three steps)."),
+        ("K3", "level", "The level of everything."),
+        ("K4", "keys", "What the keys play: the working set, or every track that sounds (one key strikes that ring on each track)."),
+        ("SEL", "mute", "Mute the track, or let it play."),
+        ("ENV", "solo", "Solo the track, or let the others play."),
+        ("PLAY", "play", "Start the loops, or stop them."),
+        ("FX", None, "Held: levels, mutes and solos back to where they started."),
+    ]),
+
+    ("fx", "EFFECTS", "fx", "fx-on", "SEL lit while the effects are bypassed.", [
+        ("SELECT", None, "The row (eight): the boundary (off, leaves out above, leaves out below), its pitch, drive, echo mix, echo time, repeats, room mix, size."),
+        ("ALGORITHM", None, "The value of the row under the cursor."),
+        ("K1", "pitch", "The boundary's pitch, from 100 Hz to 16 kHz."),
+        ("K2", "drive", "Drive (0 to 7)."),
+        ("K3", "echo", "Echo mix (0 to 8). Here, not the level."),
+        ("K4", "room", "Room mix (0 to 8)."),
+        ("SEL", "bypass", "Bypass all four effects, or bring them back."),
+        ("PLAY", "play", "Play the set, to hear them."),
+        ("FX", None, "Tap: back to the page you came from. Held: every effect off."),
+    ]),
+    ("global", "GLOBAL", "global", "global-everything", None, [
+        ("K1", "midi", "The MIDI channel: Omni (all sixteen), then 1 to 16."),
+        ("K2", "sync", "Tempo from here (INT), or from the clock that comes in (AUTO)."),
+        ("K3", "tempo", "The tempo, 40 to 240 BPM. Here, not the level."),
+        ("K4", "click", "The click, on or off."),
+        ("SEL", "link", "The VIBE FM link: off; on (the FM-1 sounds and its panel also goes out as controls); control (only a controller for the VIBE FM, no sound of its own; OCT- and OCT+ held for a second come back)."),
+        ("ENV", "demo", "Exhibition mode, on or off. On: left alone for a minute (no key, button, knob or MIDI), the FM-1 plays the collected sets, piece after piece, each in the next way of listening, with the sand on the screen. Any touch stops it, and that touch only wakes it; the page you were on comes back."),
+        ("REC", "tempo", "Tap the tempo."),
+        ("PLAY", "play", "Start or stop the clock."),
+        ("PRESETS", None, "The way, and back to MAKE."),
+    ]),
+    ("help", "HELP", "help", "help-hidden", None, [
+        ("SELECT", None, "The next card, or the one before: the panel, what is hidden, the symbols, about."),
+        ("ALGORITHM", None, "The same."),
+        ("LFO", "help", "Back to MAKE."),
+    ]),
+]
+
+# the chips each card draws: K1 to K4, SEL, ENV in that order (N: none); where a page draws a different last chip for a view, a source pattern follows
+HINT_SRC_ENV = {"scope": "ui_tone_view == 5u ? GL_FREEZE : GL_ASONE"}
+CHIP_CARDS = {"make-control", "make-correction", "make-gathering", "make-ordering", "map", "keys", "tone", "scope", "exhibition",
+              "tracks", "lanes", "fx", "global"}
+CHIP_ORDER = ("K1", "K2", "K3", "K4", "SEL", "ENV")
+
+
+def chips_of(card):
+    slug, rows = card[0], card[5]
+    got = {c: g for c, g, _ in rows if c in CHIP_ORDER}
+    return [got.get(c) for c in CHIP_ORDER]
+
+
+def glyph_word(g):
+    return WORD.get(g, g)
+
+
+def markdown():
+    L = []
+    L.append("# The FM-1 panel, page by page\n")
+    L.append("Every button, knob and key, on every page, as the SET-MAKER firmware 2.6 does it. Each card is the page's screen as the device")
+    L.append("draws it, and beside it each control with the symbol its chip carries on that screen. The chips are checked against the screens'")
+    L.append("code (`python3 tools/gen_buttons.py --check`); the sentences come from reading `firmware/src/dinghy.c`, and none of it has been")
+    L.append("run on an FM-1 yet. Made by `tools/gen_buttons.py`; do not edit this file by hand.\n")
+    L.append("A tap of HOME, EDIT, SEQ, and (on TONE, PITCH MAP and KEYBOARD) SEL acts when the button is let go, because held, each means")
+    L.append("something else. Held means 0.7 seconds. The pitch rule holds on every page: a key never transposes or bends a ring. The one")
+    L.append("control that retunes a ring is the Correction cut (SEL on MAKE: Correction), which is that way's whole point, and the page shows it in cents.\n")
+    L.append("The symbols are the ones in the help's third card, and in `tools/gen_glyphs.py --sheet`.\n")
+    for c in CARDS:
+        slug, title, tg, screen, lit, rows = c[0], c[1], c[2], c[3], c[4], c[5]
+        extra = c[6] if len(c) > 6 else None
+        L.append("## %s\n" % title)
+        L.append("![%s: the screen, and what each control does](fm1-buttons/%s.png)\n" % (title, slug))
+        L.append("| Control | Symbol | What it does |")
+        L.append("| --- | --- | --- |")
+        for ctrl, g, text in rows:
+            L.append("| %s | %s | %s |" % (ctrl, glyph_word(g) if g else "", text))
+        L.append("")
+        if lit:
+            L.append("Lights: %s\n" % lit)
+        if extra:
+            L.append("Lights: %s\n" % extra)
+    return "\n".join(L) + "\n"
+
+
+def sources():
+    t = ""
+    for f in ("setui.h", "settools.h"):
+        t += (ROOT / "firmware" / "src" / f).read_text()
+    return t
+
+
+def check():
+    ok = True
+    src = sources()
+    for c in CARDS:
+        slug = c[0]
+        if slug not in CHIP_CARDS:
+            continue
+        ch = chips_of(c)
+        names = ["GL_" + (x.upper() if x else "N") for x in ch]
+        if slug in HINT_SRC_ENV:
+            names[5] = HINT_SRC_ENV[slug]
+        call = "ui_hint(" + ", ".join(names) + ")"
+        if call not in src:
+            print("gen_buttons: card %s: the chips %s are not drawn by any ui_hint() in firmware/src" % (slug, call))
+            ok = False
+    for c in CARDS:
+        for _, g, _ in c[5]:
+            if g and g not in gen_glyphs.NAMES:
+                print("gen_buttons: card %s names a symbol that does not exist: %s" % (c[0], g))
+                ok = False
+    if not MD.exists() or MD.read_text() != markdown():
+        print("gen_buttons: docs/FM1-BUTTONS.md is not what tools/gen_buttons.py makes: run it")
+        ok = False
+    if ok:
+        print("gen_buttons: %d cards, every chip is drawn by the screens' code, the guide matches" % len(CARDS))
+    return ok
+
+
+# ---- the pictures
+INK, TEAL, MID, OFF, BAR, PLATE = (21, 21, 21), (58, 112, 113), (82, 81, 78), (118, 116, 110), (230, 230, 228), (244, 244, 242)
+
+
+def cards():
+    from PIL import Image, ImageDraw, ImageFont
+    out, _ = gen_glyphs.build()
+    G = {n: r for n, r in zip(gen_glyphs.NAMES, out)}
+
+    def font(name, size):
+        for p in ("/usr/share/fonts/opentype/inter/%s.otf" % name, "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
+            if Path(p).exists():
+                return ImageFont.truetype(p, size)
+        return ImageFont.load_default()
+
+    fb, fr, fs = font("Inter-Bold", 30), font("Inter-Regular", 19), font("Inter-Regular", 16)
+    fm = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf", 17)
+
+    def glyph(d, name, x, y, s, col):
+        r = G[name]
+        for j in range(16):
+            for i in range(16):
+                if r[j] >> (15 - i) & 1:
+                    d.rectangle([x + i * s, y + j * s, x + i * s + s - 1, y + j * s + s - 1], fill=col)
+
+    def wrap(text, fnt, width):                 # by measuring, so no line runs past the card
+        out, cur = [], ""
+        for w in text.split():
+            t = (cur + " " + w).strip()
+            if cur and fnt.getlength(t) > width:
+                out.append(cur)
+                cur = w
+            else:
+                cur = t
+        return out + ([cur] if cur else [])
+
+    CARDS_DIR.mkdir(parents=True, exist_ok=True)
+    for c in CARDS:
+        slug, title, tg, screen, lit, rows = c[0], c[1], c[2], c[3], c[4], c[5]
+        extra = c[6] if len(c) > 6 else None
+        pics = sorted(UI.glob("ui-*-%s.png" % screen))
+        if not pics:
+            sys.exit("gen_buttons: no screen named %s in build/ui: run python3 tests/setui_check.py first" % screen)
+        scr = Image.open(pics[0]).convert("RGB")
+        W, X0 = 1120, 540
+        # the height of the rows
+        lines = [wrap(t, fr, W - 24 - (X0 + 176)) for _, _, t in rows]
+        rh = [max(46, 14 + 25 * len(l)) for l in lines]
+        note = wrap("Lights: " + ((lit or "") + (" " + extra if extra else "")).strip(), fs, W - 24 - X0) if (lit or extra) else []
+        H = max(70 + 480 + 24, 70 + sum(rh) + (22 * len(note) + 20 if note else 0) + 24)
+        im = Image.new("RGB", (W, H), (255, 255, 255))
+        d = ImageDraw.Draw(im)
+        glyph(d, tg, 24, 12, 3, TEAL)
+        d.text((84, 18), title, font=fb, fill=INK)
+        im.paste(scr, (24, 70))
+        d.rectangle([23, 69, 24 + 480, 70 + 480], outline=BAR)
+        y = 70
+        for (ctrl, g, _), l, h in zip(rows, lines, rh):
+            w = d.textlength(ctrl, font=fm) + 22
+            d.rounded_rectangle([X0, y + 6, X0 + max(78, w), y + 34], radius=6, outline=TEAL, width=2, fill=PLATE)
+            d.text((X0 + 11, y + 10), ctrl, font=fm, fill=INK)
+            if g:
+                glyph(d, g, X0 + 128, y + 4, 2, TEAL)
+            for i, ln in enumerate(l):
+                d.text((X0 + 176, y + 8 + 25 * i), ln, font=fr, fill=INK)
+            y += h
+            d.line([X0, y - 3, W - 24, y - 3], fill=BAR)
+        for i, ln in enumerate(note):
+            d.text((X0, y + 10 + 22 * i), ln, font=fs, fill=MID)
+        im.save(CARDS_DIR / (slug + ".png"))
+    print("gen_buttons: %d cards -> %s" % (len(CARDS), CARDS_DIR))
+
+
+if __name__ == "__main__":
+    if "--check" in sys.argv:
+        sys.exit(0 if check() else 1)
+    MD.write_text(markdown())
+    print("wrote %s" % MD)
+    cards()

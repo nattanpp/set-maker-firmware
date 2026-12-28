@@ -1,0 +1,344 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* Draws every screen of SET-MAKER (firmware/src/setui.h) on a computer, with the real font, and writes them as PPM files;
+ * tests/setui_check.py turns them into PNG, a contact sheet, and checks that nothing runs past the edge of its line.
+ * It does not run the app (dinghy.c) and needs no platform: only gfx.c's strips and a framebuffer.
+ *
+ *   cc -O2 -Wall -Ifirmware/src -Ifirmware/gen -o build/setui_test tests/setui_test.c
+ *   build/setui_test build/ui
+ *
+ * Writes build/ui-NN-name.ppm and prints, for each screen, the widest line of text it drew in pixels (240 is the edge). */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define APP_VER "dev"
+#define BOARD_SMK37 0
+static volatile uint32_t fm1_ms = 1000;
+static uint8_t link_mode;
+
+static uint16_t fb[240 * 240];
+static void lcd_sync(void) {}
+static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c)
+{
+    uint32_t i, j;
+    for (j = y; j < y + h && j < 240u; j++)
+        for (i = x; i < x + w && i < 240u; i++) fb[j * 240u + i] = c;
+}
+static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px)
+{
+    uint32_t i, j;
+    for (j = 0; j < h; j++)
+        for (i = 0; i < w; i++)
+            if (x + i < 240u && y + j < 240u) {
+                uint16_t c = px[j * w + i];
+                fb[(y + j) * 240u + x + i] = (uint16_t)(c >> 8 | c << 8);
+            }
+}
+#define CV_MAX (240u * 80u)
+#include "gfx.c"
+#include "ringsynth.h"
+#include "setapp.h"
+#include "settracks.h"
+#define TRK_TAG_UI(w, r) TRK_TAG(w, r)
+static volatile uint32_t trk_on;                /* (dinghy.c's: the loops run) */
+static uint32_t ui_bpm(void) { return 120; }
+#include "setui.h"
+
+static unsigned shot_n;
+static void shot(const char *base, const char *name)
+{
+    char fn[200];
+    FILE *f;
+    uint32_t i;
+    snprintf(fn, sizeof fn, "%s-%02u-%s.ppm", base, shot_n++, name);
+    f = fopen(fn, "wb");
+    if (!f) { perror(fn); exit(1); }
+    fprintf(f, "P6\n240 240\n255\n");
+    for (i = 0; i < 240u * 240u; i++) {
+        uint16_t c = fb[i];
+        fputc((c >> 11 & 31u) * 255u / 31u, f); fputc((c >> 5 & 63u) * 255u / 63u, f); fputc((c & 31u) * 255u / 31u, f);
+    }
+    fclose(f);
+}
+static unsigned bad;
+static uint32_t shot_cpu = 37;                  /* (the CPU figure on the status line; 0 leaves it out: the site's screens carry no figure that was not measured) */
+static void page(const char *base, const char *name, uint32_t pg)
+{
+    uint16_t head[240 * 24];
+    uint32_t i;
+    ui_page = pg;
+    palette_set(0);
+    ui_head();
+    memcpy(head, fb, sizeof head);
+    ui_draw_page();
+    if (memcmp(head, fb, sizeof head)) { printf("FAIL %s: the page drew over the header (y < 24)\n", name); bad++; }
+    for (i = 222u * 240u; i < 240u * 240u; i++)
+        if (fb[i] != C_BG) { printf("FAIL %s: the page drew into the status line (y >= 222)\n", name); bad++; break; }
+    for (i = 24u * 240u; i < 222u * 240u; i++) {   /* a line of text that runs to the edge of the screen is cut off */
+        uint32_t x = i % 240u;
+        if ((x < 2u || x >= 238u) && fb[i] != C_BG) { printf("FAIL %s: something touches the screen's edge (x %u, y %u)\n", name, x, i / 240u); bad++; break; }
+    }
+    ui_status(shot_cpu);
+    shot(base, name);
+}
+
+int main(int argc, char **argv)
+{
+    const char *base = argc > 1 ? argv[1] : "build/ui";
+    uint32_t w, i;
+    app_tables();
+    set_defaults();
+    recompute();
+    ex_refresh();
+
+    for (w = 0; w < WAYS; w++) {                /* MAKE, each way */
+        char n[24];
+        way_pick(w);
+        snprintf(n, sizeof n, "make-%u", w);
+        mk_cursor = w == WAY_ORDERING ? 4u : 5u;
+        page(base, n, PG_MAKE);
+    }
+    way_pick(WAY_ORDERING); mk_cursor = 0; page(base, "make-ord-row0", PG_MAKE);
+    mk_cursor = 8; page(base, "make-ord-row8", PG_MAKE);
+    way_pick(WAY_CORRECTION); mk_sel(); recompute(); page(base, "make-cor-cutall", PG_MAKE);
+    way_pick(WAY_GATHERING);                    /* a boundary with every chip on and one with none */
+    for (i = 0; i < GAT_CHIPS; i++) if (!chip_get(i)) chip_toggle(i);
+    recompute(); page(base, "make-gat-all", PG_MAKE);
+    for (i = 0; i < GAT_CHIPS; i++) if (chip_get(i)) chip_toggle(i);
+    recompute(); page(base, "make-gat-none", PG_MAKE);
+    way_pick(WAY_CONTROL); set.left_out = 1; recompute(); page(base, "make-left-out", PG_MAKE);
+    set.left_out = 0; recompute();
+    ui_msg = "COLLECTED"; ui_msg_until = fm1_ms + 1000; page(base, "make-note", PG_MAKE); ui_msg = 0;
+    pb_on = 1; pb_kind = 3; pb_mv = 4; page(base, "make-playing", PG_MAKE); pb_on = 0; pb_mv = 0; pb_kind = 0;
+
+    way_pick(WAY_CONTROL);
+    for (i = 0; i < LAB_ITEMS; i++) {           /* LABEL: every item, first screen */
+        char n[24];
+        ui_lab_item = i; ui_lab_scroll = 0;
+        snprintf(n, sizeof n, "label-%02u", i);
+        page(base, n, PG_LABEL);
+    }
+    ui_lab_item = 10; ui_lab_scroll = 99; page(base, "label-10-end", PG_LABEL);
+    ui_lab_item = 9; ui_lab_scroll = 99; page(base, "label-09-end", PG_LABEL);
+
+    ui_tone_i = 3; page(base, "tone", PG_TONE);
+    way_pick(WAY_CORRECTION); ui_tone_i = 0; page(base, "tone-cut", PG_TONE);
+    way_pick(WAY_GATHERING); for (i = 0; i < GAT_CHIPS; i++) if (chip_get(i)) chip_toggle(i);
+    recompute(); page(base, "tone-empty", PG_TONE);
+    way_pick(WAY_CONTROL); recompute();
+
+    {                                           /* TONE's other views: BOWL and FADE for three rings, SPECTRUM with a ring really sounding */
+        static const uint32_t pick[3] = {0, 3, 7};
+        int32_t mix[RS_BLOCK_MAX * 2];
+        uint32_t k, b;
+        for (k = 0; k < 3; k++) {
+            char n[24];
+            ui_tone_i = pick[k];
+            ui_tone_view = 1; snprintf(n, sizeof n, "tone-bowl-%u", k); page(base, n, PG_TONE);
+            ui_tone_view = 2; snprintf(n, sizeof n, "tone-fade-%u", k); page(base, n, PG_TONE);
+        }
+        ui_tone_i = 3; ui_tone_view = 3; page(base, "tone-spec-silent", PG_TONE);
+        rs_post(1u, 1u, 100u, list.m[3].ring, 65536u, set.heard, set.dscale, 0u, 0u);
+        for (b = 0; b < 4; b++) rs_audio(mix, RS_BLOCK_MAX);
+        page(base, "tone-spec-struck", PG_TONE);
+        for (b = 0; b < 200; b++) rs_audio(mix, RS_BLOCK_MAX);
+        ui_tone_live(); ui_tone_live(); page(base, "tone-spec-later", PG_TONE);
+        for (b = 0; b < RS_NV; b++) rs_v[b].live = 0;
+        ui_tone_view = 4; ui_tone_i = 3; ui_sd.ready = 0;   /* SAND: at rest, then a ring struck and left to sound */
+        page(base, "tone-sand-rest", PG_TONE);
+        rs_post(1u, list.m[3].ring + 1u, 100u, list.m[3].ring, 65536u, set.heard, set.dscale, 0u, 0u);
+        for (k = 1; k <= 60; k++) {
+            for (b = 0; b < 9; b++) rs_audio(mix, RS_BLOCK_MAX);
+            ui_tone_live();
+            if (k == 2) page(base, "tone-sand-struck", PG_TONE);
+            if (k == 20) page(base, "tone-sand-settling", PG_TONE);
+            if (k == 60) page(base, "tone-sand-settled", PG_TONE);
+        }
+        for (b = 0; b < RS_NV; b++) rs_v[b].live = 0;
+        ui_tone_live(); page(base, "tone-sand-silent", PG_TONE);
+        ui_tone_view = 0;
+    }
+
+    sm_defaults(&set.cur); set.way = 0; recompute();     /* (the four ways as they start: each one's own set) */
+    ui_ex_sel = 0; page(base, "exhib-none", PG_EXHIB);   /* EXHIBITION: nothing made, then one, then all four */
+    ex_collect(); page(base, "exhib-one", PG_EXHIB);
+    for (w = 1; w < WAYS; w++) { way_pick(w); ex_collect(); }
+    ui_ex_sel = 1; page(base, "exhib-four", PG_EXHIB);
+    ui_ex_sel = 3; set.listen = MODE_DIALOGUE; page(base, "exhib-four-sel3", PG_EXHIB);
+
+    trk_reset();                                /* TRACKS: the four, then muted and soloed, looping, waiting, one not made */
+    ui_mix_sel = 0; page(base, "mix-four", PG_MIX);
+    set.slot[WAY_ORDERING].ord.max_idx = 2; ex_refresh();        /* Ordering thinned to 12: the rings none of the four kept are a fifth track */
+    ui_mix_sel = 4; page(base, "mix-five", PG_MIX);
+    set.trk_mute = 1u << TRK_LEFT; set.trk_lvl[TRK_LEFT] = 3; page(base, "mix-five-left-muted", PG_MIX);
+    set.trk_mute = 0; trk_on = 1; trk_step_now = 17; ui_mix_sel = 0; page(base, "mix-five-looping", PG_MIX); trk_on = 0;
+    trk_reset(); set.slot[WAY_ORDERING].ord.max_idx = 0; ex_refresh();
+    ui_mix_sel = 2; set.trk_lvl[2] = 3; set.trk_mute = 1u << 1; set.trk_solo = 0; page(base, "mix-mute", PG_MIX);
+    set.trk_mute = 0; set.trk_solo = 1u << 3; ui_mix_sel = 3; page(base, "mix-solo", PG_MIX);
+    set.trk_solo = 0; trk_reset(); set.trk_keys = 1; set.bank = 2; ui_mix_sel = 1;
+    page(base, "mix-keys-on-tracks", PG_MIX);
+    trk_on = 1; trk_step_now = 17; set.trk_rate = 0; page(base, "mix-looping", PG_MIX);
+    trk_wait = 1; set.trk_rate = 2; page(base, "mix-waiting", PG_MIX);
+    trk_wait = 0; trk_on = 0; set.trk_rate = 1; set.bank = 0; set.trk_keys = 0;
+    ex_clear(2); ui_mix_sel = 2; page(base, "mix-one-not-made", PG_MIX);
+    set.trk_mute = 0xFu; page(base, "mix-all-muted", PG_MIX); set.trk_mute = 0;
+    ex_clear(0); ex_clear(1); ex_clear(3); set.trk_keys = 1; ui_page = PG_MAKE; page(base, "make-keys-no-track", PG_MAKE); set.trk_keys = 0;
+    way_pick(WAY_CONTROL); ex_collect(); way_pick(WAY_CORRECTION); ex_collect(); way_pick(WAY_GATHERING); ex_collect(); way_pick(WAY_ORDERING); ex_collect();
+    set.trk_keys = 1; page(base, "make-keys-on-tracks", PG_MAKE); set.trk_keys = 0;
+    trk_on = 1; trk_wait = 0; page(base, "make-looping", PG_MAKE); trk_on = 0;
+
+    fx_defaults(&set.fx);                       /* FX: all off, then each effect on, then the cursor at each end, then bypassed */
+    ui_fx_row = 0; page(base, "fx-off", PG_FX);
+    set.fx.bnd_mode = 1; set.fx.bnd_step = 15; set.fx.drive = 3; set.fx.echo_mix = 5; set.fx.echo_time = 2; set.fx.echo_fb = 4; set.fx.room_mix = 4; set.fx.room_size = 6;
+    ui_fx_row = 1; page(base, "fx-on", PG_FX);
+    set.fx.bnd_mode = 2; set.fx.bnd_step = 3; ui_fx_row = 0; page(base, "fx-below", PG_FX);
+    set.fx.bnd_step = 31; set.fx.drive = 7; set.fx.echo_mix = 8; set.fx.echo_fb = 8; set.fx.echo_time = 4; set.fx.room_mix = 8; set.fx.room_size = 8; ui_fx_row = 7; page(base, "fx-max", PG_FX);
+    set.fx.bypass = 1; ui_fx_row = 3; page(base, "fx-bypass", PG_FX);
+    set.fx.bypass = 0; set.fx.echo_mix = 0; set.fx.room_mix = 0; ui_fx_row = 4; page(base, "fx-echo-off", PG_FX);
+    ui_msg = "ALL OFF"; ui_msg_until = fm1_ms + 1000; page(base, "fx-note", PG_FX); ui_msg = 0;
+    fx_defaults(&set.fx);
+
+    {                                           /* the screens the site's FM-1 page shows: all four ways made as they start, nothing muted */
+        shot_cpu = 0; ui_ver = "";
+        set_defaults(); recompute(); ex_refresh();
+        for (w = 0; w < WAYS; w++) { way_pick(w); ex_collect(); }
+        way_pick(WAY_CONTROL); mk_cursor = 5u;
+        page(base, "site-make", PG_MAKE);
+        ui_lab_item = 0; ui_lab_scroll = 0; page(base, "site-label", PG_LABEL);
+        ui_tone_i = 3; ui_tone_view = 1; page(base, "site-bowl", PG_TONE); ui_tone_view = 0;
+        ui_ex_sel = 1; page(base, "site-exhibition", PG_EXHIB);
+        ui_mix_sel = 1; set.trk_keys = 1; trk_on = 1; trk_wait = 0; trk_step_now = 17; page(base, "site-tracks", PG_MIX); trk_on = 0; set.trk_keys = 0;
+        set.fx.bnd_mode = 1; set.fx.bnd_step = 15; set.fx.drive = 3; set.fx.echo_mix = 5; set.fx.echo_time = 2; set.fx.echo_fb = 4; set.fx.room_mix = 4; set.fx.room_size = 6;
+        ui_fx_row = 1; page(base, "site-fx", PG_FX);
+        fx_defaults(&set.fx);
+        shot_cpu = 37; ui_ver = "v" APP_VER;
+    }
+
+    set.ch = 0; page(base, "global", PG_GLOBAL);
+    ui_help_scroll = 0; page(base, "help", PG_HELP);
+    ui_help_scroll = 99; page(base, "help-end", PG_HELP);
+
+    {                                           /* the tools (settools.h): pitch map, keyboard, lanes, scope and tuner */
+        static int32_t mb[RS_BLOCK_MAX * 2];
+        uint32_t k, b, n;
+        const sp_mem *q;
+#define SILENCE() do { for (k = 0; k < RS_NV; k++) rs_v[k].live = 0; memset(&ui_sc, 0, sizeof ui_sc); memset(sc_buf, 0, sizeof sc_buf); sc_wp = 0; } while (0)
+#define STRIKE(mem) do { const sp_mem *m_ = (mem); rs_post(1u, m_->ring + 1u, 100u, m_->ring, sp_ratio(m_), set.heard, set.dscale, 0u, m_->cut); } while (0)
+#define FEED(blocks) do { for (b = 0; b < (blocks); b++) { memset(mb, 0, sizeof mb); rs_audio(mb, RS_BLOCK_MAX); \
+        for (n = 0; n < RS_BLOCK_MAX; n++) sc_push(mb[n] > 32767 ? 32767 : mb[n] < -32767 ? -32767 : mb[n]); } } while (0)
+        set_defaults(); recompute(); ex_refresh();
+        for (w = 0; w < WAYS; w++) { way_pick(w); ex_collect(); }
+        way_pick(WAY_CONTROL); ui_tone_i = 3; ui_key_i = 7; set.bank = 0;
+        SILENCE();
+        page(base, "map-control", PG_MAP);
+        way_pick(WAY_CORRECTION); ui_tone_i = 5;
+        STRIKE(&list.m[5]); STRIKE(&list.m[9]); FEED(4);
+        page(base, "map-correction-sounding", PG_MAP);
+        SILENCE();
+        way_pick(WAY_ORDERING); set.cur.ord.max_idx = 0; recompute(); set.bank = 1; ui_tone_i = 33;
+        STRIKE(&list.m[33]); STRIKE(&list.m[40]); STRIKE(&list.m[52]); FEED(4);
+        page(base, "map-ordering-bank2", PG_MAP);
+        SILENCE();
+        way_pick(WAY_GATHERING); for (k = 0; k < GAT_CHIPS; k++) if (chip_get(k)) chip_toggle(k);
+        recompute(); set.bank = 0; page(base, "map-empty", PG_MAP);
+        way_pick(WAY_CONTROL); set.left_out = 1; recompute(); ui_tone_i = 10; page(base, "map-left-out", PG_MAP);
+        set.left_out = 0; recompute();
+
+        way_pick(WAY_ORDERING); set.cur.ord.max_idx = 0; recompute(); set.bank = 0; ui_key_i = 0;
+        SILENCE(); page(base, "keys-silent", PG_KEYS);
+        ui_key_i = 7; set.bank = 1;
+        STRIKE(lt_key_mem(2, 0)); STRIKE(lt_key_mem(7, 0)); STRIKE(lt_key_mem(14, 0)); STRIKE(lt_key_mem(21, 0)); FEED(4);
+        page(base, "keys-sounding-bank2", PG_KEYS);
+        SILENCE(); way_pick(WAY_CONTROL); recompute(); set.bank = 0; ui_key_i = 20;
+        page(base, "keys-end-of-list", PG_KEYS);
+        set.trk_keys = 1; set.bank = 0; ui_key_i = 4;
+        for (w = 0; w < WAYS; w++) { q = lt_key_mem(4, w); if (q) rs_post(1u, TRK_TAG_UI(w, q->ring), 90u, q->ring, sp_ratio(q), set.heard, set.dscale, 0u, q->cut); }
+        STRIKE(lt_key_mem(9, 3)); FEED(4);
+        page(base, "keys-on-tracks", PG_KEYS);
+        set.trk_keys = 0; SILENCE();
+
+        trk_reset(); ui_mix_sel = 0; trk_on = 0; page(base, "lanes-four", PG_LANES);
+        trk_on = 1; trk_step_now = 17; page(base, "lanes-looping", PG_LANES);
+        trk_step_now = 120; set.trk_mute = 1u << 1; set.trk_solo = 0; ui_mix_sel = 2; page(base, "lanes-muted", PG_LANES);
+        set.trk_mute = 0; trk_on = 0;
+        set.slot[WAY_ORDERING].ord.max_idx = 2; ex_refresh();    /* the fifth lane: what none of the four kept */
+        ui_mix_sel = 4; page(base, "lanes-five", PG_LANES);
+        trk_on = 1; trk_step_now = 17; page(base, "lanes-five-looping", PG_LANES);
+        trk_on = 0; set.slot[WAY_ORDERING].ord.max_idx = 0; ex_refresh();
+        ex_clear(1); ex_clear(3); trk_on = 1; trk_step_now = 5; ui_mix_sel = 0; page(base, "lanes-two-made", PG_LANES);
+        trk_on = 0;
+        for (w = 0; w < WAYS; w++) { way_pick(w); ex_collect(); }
+        way_pick(WAY_CONTROL);
+
+        ui_tone_i = 3; ui_tone_view = 5; SILENCE();
+        page(base, "scope-silent", PG_TONE);
+        STRIKE(&list.m[3]); FEED(3);
+        page(base, "scope-struck-control", PG_TONE);
+        FEED(60); ui_tone_live(); page(base, "scope-later", PG_TONE);
+        SILENCE(); way_pick(WAY_CORRECTION); ui_tone_i = 6;
+        STRIKE(&list.m[6]); FEED(3);
+        page(base, "scope-correction", PG_TONE);
+        SILENCE(); way_pick(WAY_GATHERING); for (k = 0; k < GAT_CHIPS; k++) if (!chip_get(k)) chip_toggle(k);
+        recompute(); ui_tone_i = 2; STRIKE(&list.m[2]); STRIKE(&list.m[8]); FEED(3);
+        page(base, "scope-gathering-chord", PG_TONE);
+        SILENCE(); ui_tone_view = 0; way_pick(WAY_CONTROL);
+
+        /* the hidden features: a pinned ring on the map, the keyboard and the scope (the tuner's target), a frozen trace, the picker */
+        recompute(); ui_tone_i = 3; ui_pin = list.m[8].ring; set.bank = 0; ui_key_i = 7;
+        page(base, "map-pinned", PG_MAP);
+        way_pick(WAY_ORDERING); set.cur.ord.max_idx = 0; recompute(); ui_pin = lt_key_mem(12, 0)->ring; ui_key_i = 4;
+        page(base, "keys-pinned", PG_KEYS);
+        way_pick(WAY_GATHERING); recompute(); ui_tone_i = 2; ui_pin = list.m[8].ring; ui_tone_view = 5;
+        STRIKE(&list.m[2]); FEED(3);
+        page(base, "scope-pinned-target", PG_TONE);
+        ui_sc_hold = 1; FEED(60); ui_tone_live(); page(base, "scope-frozen", PG_TONE);
+        ui_sc_hold = 0; ui_pin = 0xFFu; ui_tone_view = 0; SILENCE(); way_pick(WAY_CONTROL); recompute();
+        for (k = 0; k < 11u; k++) {             /* the picker, at each of its eleven places */
+            char nm[24];
+            lcd_fill(0, 0, 240, 240, C_BG);
+            ui_page = PG_MAKE; ui_head(); ui_picker(k);   /* (as the app does it: the page it came from, then the picker alone) */
+            snprintf(nm, sizeof nm, "picker-%u", k);
+            ui_status(shot_cpu);
+            shot(base, nm);
+        }
+        ui_help_scroll = 1; page(base, "help-hidden", PG_HELP);
+        ui_help_scroll = 2; page(base, "help-symbols", PG_HELP);
+        ui_help_scroll = 3; page(base, "help-about", PG_HELP);
+        ui_help_scroll = 0;
+        ui_msg = "PINNED"; ui_msg_until = fm1_ms + 1000; page(base, "map-note-pinned", PG_MAP); ui_msg = 0;
+    }
+    {                                           /* GLOBAL in every state its controls reach (K1 channel, K2 sync, K3 tempo, K4 click, SEL link) */
+        uint32_t k;
+        static const struct { uint8_t ch, sync_int, click, link, tempo, demo; const char *name; } G[] = {
+            {0, 1, 0, 0, 120, 0, "global-omni-int"},   {1, 1, 0, 0, 120, 0, "global-ch1"},       {9, 1, 0, 0, 120, 0, "global-ch9"},
+            {16, 1, 0, 0, 120, 0, "global-ch16"},      {0, 0, 0, 0, 120, 0, "global-auto"},      {0, 1, 1, 0, 120, 0, "global-click-on"},
+            {0, 1, 0, 1, 120, 0, "global-link-on"},    {0, 1, 0, 2, 120, 0, "global-link-ctrl"}, {0, 1, 0, 0, 40, 0, "global-tempo-min"},
+            {0, 1, 0, 0, 240, 0, "global-tempo-max"},  {16, 0, 1, 2, 200, 1, "global-everything"},
+            {0, 1, 0, 0, 120, 1, "global-exhibition-on"}};
+        for (k = 0; k < sizeof G / sizeof G[0]; k++) {
+            set.ch = G[k].ch; set.sync_int = G[k].sync_int; set.click = G[k].click; link_mode = G[k].link; set.tempo = G[k].tempo; set.demo = G[k].demo;
+            page(base, G[k].name, PG_GLOBAL);
+        }
+        set.ch = 0; set.sync_int = 1; set.click = 0; link_mode = 0; set.tempo = 120; set.demo = 0;
+    }
+    {                                           /* every notice the app raises (dinghy.c), on the page where it arises */
+        uint32_t k;
+        static const struct { const char *msg; uint32_t pg; } N[] = {
+            {"NO SOUND", PG_MIX}, {"EMPTY", PG_MAKE}, {"SILENCE", PG_TONE}, {"PINNED", PG_KEYS}, {"UNPINNED", PG_KEYS}, {"RESET", PG_MAKE},
+            {"NOT MADE", PG_EXHIB}, {"CLEARED", PG_EXHIB}, {"2 OF 4", PG_EXHIB}, {"BYPASSED", PG_FX}, {"ON", PG_FX}, {"ALL OFF", PG_FX},
+            {"LEFT OUT", PG_MAKE}, {"KEPT", PG_MAKE}, {"COLLECTED", PG_MAKE}, {"CODE IN", PG_MAKE}, {"CODE OUT", PG_MAKE},
+            {"EXHIBITION", PG_TONE}, {"STOPPED", PG_MAKE}, {"EXHIBITION ON", PG_GLOBAL}, {"EXHIBITION OFF", PG_GLOBAL}};
+        char nm[32];
+        for (k = 0; k < sizeof N / sizeof N[0]; k++) {
+            char *q;
+            snprintf(nm, sizeof nm, "notice-%s", N[k].msg);
+            for (q = nm; *q; q++) *q = *q == ' ' ? '-' : (char)(*q >= 'A' && *q <= 'Z' ? *q + 32 : *q);
+            ui_msg = N[k].msg; ui_msg_until = fm1_ms + 1000;
+            page(base, nm, N[k].pg);
+        }
+        ui_msg = 0; ui_msg_until = 0;
+    }
+    printf("%u screens drawn, %u problems\n", shot_n, bad);
+    return bad ? 1 : 0;
+}

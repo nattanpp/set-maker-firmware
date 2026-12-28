@@ -1,0 +1,70 @@
+# Set-maker on the FM-1
+
+Firmware for the M-VAVE FM-1 that carries the whole of [Set-maker](https://www.set-maker.eu/): you make a set of bell rings by one of four ways, read what it leaves out, play it on the keys, collect four sets in an exhibition, and play them together as the tracks of a multitrack. The site is the demo. This firmware is the instrument.
+
+<p>
+<img src="docs/fm1-screens/fm1-make.png" width="190" alt="The Make screen for the Control way: a target, a tolerance and what the set keeps">
+<img src="docs/fm1-screens/fm1-exhibition.png" width="190" alt="The exhibition: four collected sets and what each leaves out">
+<img src="docs/fm1-screens/fm1-tracks.png" width="190" alt="The tracks screen: the four sets and the rings they left out, looping together">
+<img src="docs/fm1-screens/fm1-bowl.png" width="190" alt="One ring drawn as a bowl in section beside a plate with sand">
+</p>
+
+## What it does
+
+- **Four ways to make a set** from a pool of 200 bell rings (60 measured, 140 synthetic): Control, Correction, Gathering and Ordering. Pitch is the given: a key never transposes or bends a ring.
+- **What the set leaves out.** Press ARP and the keys play the rings the set left out instead.
+- **A label** for every set, in seven lines, derived from the set and never typed in.
+- **An exhibition** of four collected sets, played as a concert, all as one, layered, in sequence or in dialogue.
+- **Tracks and lanes.** Each collected set, and a fifth track of the rings none of them kept, loops on the tempo with its own level, mute and solo.
+- **Pictures of one ring:** a bowl, a plate with sand, the fade of its partials, a live spectrum, and a scope with a tuner.
+- **Four effects** that never move a pitch: boundary, drive, echo and room.
+- **Set codes** that move one way's settings between the site and the FM-1 over USB MIDI.
+- **Exhibition mode:** left alone, the FM-1 plays the collected sets by itself.
+- **A beat readout** between a pinned ring and the one under the cursor, in hertz.
+
+The screens speak in 65 small symbols with almost no words. [docs/FM1-BUTTONS.md](docs/FM1-BUTTONS.md) shows what every button, knob and key does on every page.
+
+## Status
+
+Version 2.6. GitHub builds it with JieLi's compiler, runs the checks below and publishes the package with a build attestation. It has been tested on a computer, not yet on an FM-1: the main loop, the USB set-code path and how the symbols read on the panel are unchecked. [SETMAKER.md](SETMAKER.md) lists what has and has not been checked.
+
+Tests (all run by the release workflow): the set logic against the site's own (368 sets, none differ), the ring voice, the app's logic, tracks, effects, sand, chords, the beat (148,270 checks), the set code (C under sanitizers, and its TypeScript twin), exhibition mode, 148 screens, the symbols, the chip rules and the pictures against the site's.
+
+## Install
+
+Installing firmware replaces what is on the FM-1, so save what you want to keep first. The way back is always there: the [FM-1 Firmware Hub](https://thefirmwarehub.com) offers **Back to official V15**, or hold **OCT-** while switching on for the USB rescue (no sound, only the updater). Installing is at your own risk.
+
+1. Download `dinghy-2.6.fwsc` from the [latest release](https://github.com/nattanpp/set-maker-firmware/releases/latest). The package keeps the name of the platform it is built on.
+2. Install it over USB from a clone of this repository (or the release's source archive). The installer asks before it writes anything:
+
+```sh
+pip3 install mido python-rtmidi
+python3 tools/fm1_install.py dinghy-2.6.fwsc
+python3 tools/fm1_install.py --info          # what runs on the connected FM-1
+```
+
+3. The first screen is the Control way with 12 rings kept. Play a key, press ARP and play it again: it is now a ring the set left out.
+
+## Build and test
+
+```sh
+./build.sh                       # needs the JieLi toolchain and SDK; see SETMAKER.md
+tests/run_tests.sh               # the platform's own tests on a computer
+```
+
+The release workflow in `.github/workflows/release.yml` shows every check in order. The app is `firmware/src/dinghy.c` and the headers it includes (`firmware/src/set*.h`). The Dinghy platform's own README, with its API and build notes, is [docs/DINGHY.md](docs/DINGHY.md).
+
+## Documentation
+
+- [SETMAKER.md](SETMAKER.md): the firmware in full: the ideas, the panel, the tools, set codes, exhibition mode, and what has been checked.
+- [docs/FM1-BUTTONS.md](docs/FM1-BUTTONS.md): every control on every screen.
+- [CHANGELOG.md](CHANGELOG.md): what changed in each version.
+- [docs/API.md](docs/API.md), [docs/RULES.md](docs/RULES.md), [docs/SMK37.md](docs/SMK37.md): the platform's API, the chip's rules and the SMK-37 build.
+
+## Licence and credits
+
+GPL-3.0-only: you may change and share it, and whoever gets a firmware built from it gets its source. Details, credits and third-party parts are in [LICENSING.md](LICENSING.md).
+
+- The concept and Set-maker: Nattan Pourriol.
+- The platform: [Dinghy](https://github.com/zvenson/dinghy) by zvenson, which builds on Felucca by Leo Kuroshita (Hügelton Instruments), SLOOP (isod89) and OberVave (zvenson); the SMK-37 layer by M. Geisler (genkigenki); the loader's screen after Skiff (illuminus5).
+- The ring data: measured partials of the Lurie Carillon (Elliot K. Canfield-Dafilou and Kurt J. Werner, from recordings by Isaac Levine and others, 2016, CC BY 4.0) and synthetic rings generated from them by a fixed script (also CC BY 4.0).

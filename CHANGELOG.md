@@ -1,0 +1,173 @@
+# Changelog
+
+Every release. Dinghy's own packages and their build attestations are on the
+[releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
+([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
+
+## 2.6 (SET-MAKER, the room)
+
+First release of this fork on GitHub. Versions 2.0 to 2.5 below were internal builds and were not published.
+
+**New**
+
+- **The beat.** With a ring pinned (SEL held 0.7 s), the pitch map and the keyboard show, beside the interval, the beat between the ring under the cursor and the pinned one, in Hz to a tenth: how often a second their nearest loud partials wobble against each other. A grey symbol with no number means no two partials are within 20 Hz.
+- **A fifth track.** The rings none of the four collected sets kept, played as they were measured (no cut), with its own level, mute, solo and lane on TRACKS, LANES and the keys. It is empty when the four sets keep all 200 rings, as Ordering does as it starts. A solo on an empty track silences nothing.
+- **Set codes.** One way's settings as a few bytes with a checksum, in text as `SM1-...`, the same on the site and on the FM-1. Over USB MIDI the FM-1 answers HELLO, GET (the working way's code) and PUT (a code in: that way becomes the working way). `docs/setcode/setcode.ts` is the site's twin, for Copy, Paste, Send and Get on the four Make pages.
+- **Exhibition mode.** GLOBAL's ENV switches it on. After a quiet minute (no key, button, knob, MIDI message other than the clock, or set code, and nothing you started still playing) the FM-1 plays the collected sets in the exhibition's listening modes, one piece after another, five modes in turn, with six seconds of silence between pieces, in the sand view. The first touch stops it, gives the page back and only wakes the FM-1.
+
+Pitch is untouched by all four: a key never bends a ring.
+
+**Changed**
+
+- The saved settings are reset once (settings version 6: a fifth track's level, mute and solo, and the exhibition switch are new), so the ways, collected sets and effects come back as they start.
+- GLOBAL's rows move up a little to make room for the exhibition row. The left-out symbol is a ring of eight dots.
+- The lanes' "together again" can count five lengths and read very large.
+- MIDI messages other than the clock now count as a touch for exhibition mode.
+
+**Under the hood.** `firmware/src/setbeat.h`, `setcode.h`, `kit_setcode.h`, `setdemo.h`; `tests/beat_test.c` (148,270 checks), `setcode_test.c`, `setcode_check.py` and `.mjs` (52 and 31 checks, the C under sanitizers), `demo_test.c` (46); 65 symbols (a beat and the exhibition's); 148 screens. The release workflow runs the new tests, and Node 22 for the site's twin. About 1.7 KB more RAM (93,964 of 96 KB, by the host compile of the build rules).
+
+**Status.** Built by the release workflow with JieLi's compiler and SDK; the build rules passed. Not yet run on an FM-1: the SysEx path over a real USB cable, the main loop's wiring of exhibition mode, how the beat and the new symbols read on the panel, and how a first touch feels are all unchecked.
+
+## 2.5 (SET-MAKER, symbols)
+
+**Less to read, more under the buttons.** Every page is redrawn as symbols and numbers: 63 symbols (16 by 16) and a tiny type
+for ratios, one frame for all pages (seven tabs, the page's symbol and count, six chips for what the knobs and SEL and ENV do,
+and a status row with the bank, the MIDI channel, play and load), and notices of two words at most. The LABEL page keeps its
+running text, word for word as the site writes it. Hidden features, with no new buttons: HOME held and SELECT turned is a page
+picker; SEL held and a key puts the cursor on that key's ring; SEL held for 0.7 s pins a ring, and the pitch map, the
+keyboard and the scope's tuner measure the others against it (a ratio such as 3:2, or cents); OCT- and OCT+ together go back to
+the first bank; the lowest and highest key together are silence; EDIT held is the scope and SEQ held is the lanes; ENV freezes
+the scope. Behaviour that changed: HOME, EDIT, SEQ and, where it strikes a ring, SEL act when let go (a few tens of
+milliseconds later); the help is four cards of pictures; the notices are shorter. New: `tools/gen_glyphs.py`,
+`firmware/gen/glyph_data.h`, `firmware/src/setglyph.h`, `setchord.h`, `setinterval.h`, `tests/chord_test.c` (and its step and the
+symbol check in the release workflow), 136 screens in `tests/setui_check.py` (all eleven picker places, all fifteen notices,
+eleven GLOBAL states), `docs/FM1-BUTTONS.md` with a picture card for every page (`tools/gen_buttons.py`). The page picker's tab row now follows
+the pick, and Ordering's K1 chip shows the tolerance symbol (the knob sets the width row), not the duplicates symbol. About 84 bytes more RAM (92,228 of 96 KB). Identity FM-1_949.
+
+## 2.4 (SET-MAKER, the tools)
+
+**More of the FM-1 in use.** Four pages and the panel's lights, with no new buttons (each sits behind "press again"):
+HOME again gives the PITCH MAP (every ring of the way on one pitch scale, the set, the sounding and the left out told apart, the
+bank's keys marked) and again the KEYBOARD (the 27 keys with the ring each reaches, lit as they sound); SEQ again on the tracks
+gives the LANES (the four loops side by side with their playheads and the step where they meet again); EDIT's sixth view is the
+SCOPE and TUNER (20 ms of the output as a wave, its peak, and the loudest ring against its nearest note, or against the way's
+target and tolerance). The key lights now say something: dim when the key has a ring, full while that ring sounds (held,
+ringing out, or struck by a loop), and SEL and ENV, which had no light, show a state of the page. The help text covers all of it.
+Behaviour that changed: a key's light used to be full when the key had a ring and off while it was held. "dB" is now written
+as "dB" on screen. New: `firmware/src/setscope.h`, `setlights.h`, `settools.h`, `tests/tools_test.c` (and its step in the release
+checks), 18 more screens in `tests/setui_check.py` (91). About 1.3 KB more RAM (about 92 KB of the 96 KB). The scope is drawn on
+the FM-1 only. Identity FM-1_949.
+
+## 2.3 (SET-MAKER, sand)
+
+**Sand on the plate.** One more view on the TONE page, after SPECTRUM (EDIT turns to it): a round plate with 480 grains of sand
+on it, shaken by what sounds now. While a ring sounds, the grains leave the parts of the plate that move and pile up on its rest
+lines, so the figure of the ring forms in a second or two (the plate is the one BOWL draws, built here from the live partials of
+every voice, so a chord, or the four tracks looping, shakes one plate together); it changes as the high partials fade, and the
+sand lies still when the sound is gone. New: `firmware/src/setsand.h`, `tests/sand_test.c` (and its step in the release checks).
+About 0.9 KB more RAM. The sand is drawn on the FM-1 only: the site has no twin of it yet. Identity FM-1_949.
+
+## 2.2 (SET-MAKER, tracks and FX)
+
+**Play the four collected sets together, and shape them.** SEQ on the exhibition, again, is TRACKS: the four collected sets
+as four tracks, each with a level, a mute and a solo. The keys (and MIDI in) can play every track that sounds at once, one
+key striking the matching ring of each at its own level, and PLAY loops each track through its own set on the clock, the
+tracks drifting against one another because their sets are of 12, 40, 60 and 200 rings. FX is now a page of four effects:
+BOUNDARY (a filter that leaves out what is above or below a pitch), DRIVE, ECHO (in sixteenths of the tempo) and ROOM.
+Pitch is still given: none of them moves a pitch, and with every effect off the sound is what it was. **FX held for 0.7 s
+resets the page as FX did before** (a short press now opens the page). The voice tag is 16 bits so that two tracks can hold
+the same ring; settings are version 5 (an older save is cleared once). About 23 KB more RAM (the effects' lines are 22 KB).
+**The interface now looks like the website**: white paper, ink text, teal for what is kept, grey for what is left out, the pitch field as stacked dots, sentence case, and the pictures (bowl, plate, fade, spectrum) in the same colours on the FM-1 and on the site. New: `firmware/src/setfx.h`, `settracks.h`, `tests/setfx_test.c`, `tests/tracks_test.c`, `tests/scripts/tracks_fx.txt`, Identity
+FM-1_949.
+
+## 2.1 (SET-MAKER, pictures)
+
+**See a ring as a bowl, a plate and a spectrum.** On TONE, pressing EDIT again turns through BOWL (a bowl in section from
+the ring's pitch and decay, and a plate moving in its partials, in the style of a Chladni figure), FADE (the partials over
+the ring's decay time) and SPECTRUM (what sounds now, live). The same method runs on the site, which draws the same pictures: `tests/viz_parity.py` compares
+every pixel in C (`firmware/src/setviz.h`) and JavaScript (`tools/ringviz.js`). About 2.7 KB more RAM. Identity FM-1_949.
+
+## 2.0 (SET-MAKER, the whole concept)
+
+**The FM-1 carries all of Set-maker, not only its rings.** A set is made on the device by one of the four ways (Control,
+Correction, Gathering, Ordering; PRESETS picks the way), read as a label (the seven fields, and what the set leaves out
+at three scales), heard on the keys (the set's rings, lowest to highest, 27 to a bank; ARP plays what it left out),
+tuned on the TONE page, and collected, one set a way, in an exhibition that plays the four together in five listening
+modes. All 200 rings of the live pool are in the firmware. Pitch is the given: a ring is never transposed, so there is no
+bend or vibrato. 24 voices share a budget of 64 partials that the main loop lowers when the audio block runs long.
+The set logic and the labels are an integer port of the site's own; `tests/setlogic_check.py` compares 368 sets with the
+site's, word for word. Also new: `tests/setapp_test.c`, `tests/setui_check.py`, `tests/chip_rules.py`. The ring voice
+checks now cover all 200 rings. Identity FM-1_949.
+
+## 1.0 (SET-MAKER, a fork of Dinghy 0.6.1)
+
+**The keys play a set of bell rings.** Each ring is a sum of up to 8 sine partials with their own decay times, made from
+Set-maker's rings.json by `tools/rings2c.py` and played by the integer-only voice in `firmware/src/ringsynth.h` (4 voices).
+SELECT picks the ring; KNOB 1 how many partials are heard, KNOB 2 the decay, KNOB 3 the level, KNOB 4 the damp. The screen
+shows the ring's partials as bars, and the CPU load of the audio block. Identity FM-1_949. The platform, the updater and
+the kit are Dinghy's, unchanged. Checked on a computer: `tests/ringsynth_check.py`. Not yet run on an FM-1.
+
+## 0.6.1 – 2026-11-26
+
+**The newer FM-1s' screen.** The units with the FM-1 / M-VAVE logo under the screen (most with the UC25HQ80 flash,
+0xB36014) showed washed-out colours, no reds, or a blank screen. Until now Dinghy sent the ST7789V only a reset, the
+colour format, the scan direction and inversion; everything else stayed at the panel's own defaults, which the first
+FM-1s happen to get right and the newer panels do not.
+
+- **M-VAVE's own register values, in M-VAVE's order** (`firmware/src/lcd.c`): display off, sleep out, porch, gate,
+  VCOM, the supplies (LCM, VDV/VRH), 60 Hz, both gamma curves, then pixel format, scan, one data line (E7) and full
+  brightness (51), inversion, normal mode. The display clock stays at 12 MHz, M-VAVE's own.
+- Found and measured by **Jake Handy** for h1 ([jakehandy/h1](https://github.com/jakehandy/h1), 0.3.1) – thank you.
+- **Your fork:** take `lcd.c`'s new `LCD_SEQ` (the FM-1 branch). Nothing else changes; the first FM-1s look as before.
+- **Any other FM-1 firmware** (fm1-base, Felucca forks): [docs/NEWER-FM1-SCREEN.md](docs/NEWER-FM1-SCREEN.md).
+
+## 0.6 – 2026-11-24
+
+The basics OberVave has grown, brought over as the kit: headers you include after `platform.c` when you want them.
+`dinghy.c` uses all of them, so a fork starts with an instrument that behaves like one.
+
+- **MIDI clock sync** (`kit_clock.h`): the clock and transport are taken where they arrive (`MIDI_RT_HOOK` in
+  `usb.c` and `midi_uart.c`), never when the main loop gets round to them, so a redraw cannot move a beat. The master's
+  tempo is measured in rendered frames and our beat held on its quarters by OberVave 3.5.4's PI loop: 5 minutes at odd
+  tempos with jitter, no drift (`tests/clock_sync_test.py`). A tick 24 times a quarter in the audio ISR, to the
+  frame (`CLOCK_TICK`). SYNC AUTO (a clock that comes in leads) or INTERNAL. START / CONTINUE from the top, STOP.
+- **Our own tempo and transport**: PLAY starts and stops it, tap tempo, 40..240 BPM, kept in flash.
+- **MIDI basics** (`kit_midi.h`): the channel (OMNI or 1..16, in and out), pitch bend (slewed, +-2 semitones),
+  the mod wheel (a vibrato in Dinghy), the sustain pedal (CC 64), volume (CC 7), all notes off (CC 120 / 123),
+  program change and every other CC handed to the app.
+- **FM-1 Mirror** (`kit_mirror.h`, Patrick F. Kellogg's `screen_mirror`, MIT): the screen live and big on a computer.
+- **Backup** (`kit_backup.h`): settings, blobs and slots to a file and back over SysEx, OberVave's protocol with a tag
+  of the firmware's own (Dinghy: `DY`).
+- **VIBE LINK** (`kit_link.h`, FM-1): the FM-1 as the VIBE FM's controller, beside the sound (ON) or instead of it
+  (CONTROL).
+- **The GLOBAL page** in `dinghy.c` (GLO): MIDI channel, SYNC, tempo, a click on the beat, REC = tap tempo, SELECT =
+  VIBE LINK. 0.5's settings (octave, channel) come over.
+- Tests: `tests/scripts/basics.txt`, `tests/clock_sync_test.py`, `tests/backup_test.c` in `tests/run_tests.sh`.
+- USB audio is unchanged: the FM-1 is a 16-bit stereo audio input at 44.1 or 48 kHz for any DAW or phone.
+
+## 0.5 – 2026-11-07
+
+- Newer FM-1s' flash chip, the UC25HQ80 (JEDEC 0xB36014), beside the Puya (0x856014): before, a firmware built on
+  Dinghy saved to RAM only on them.
+- CI: only the release builds are attached and attested; the `.fwsc` files reach the release again.
+
+## 0.4 – 2026-10-23
+
+OberVave's platform: the TRS MIDI IN, clock and transport to the app, the MIDI channel, blobs and slots, `LCD_IDLE`,
+the update loader's screen, the SMK-37 (Pro, Elite, MKE-P37), the test suite, and a CI release with attestation.
+The README's "Build your own", step by step.
+
+## 0.3 – 2026-10-09
+
+A key stops the note it started (an octave change while it was held left it hanging); host mode runs a script file
+and films at a frame rate. Tested on the FM-1: install, MIDI in, USB audio at 44.1 / 48 kHz, keys, screen, the octave
+in flash, and back to another firmware through the hub.
+
+## 0.2 – 2026-10-09
+
+The logo (the designburg signet in dark purple) and lilac as the screen's accent; the credits (based on Felucca, its
+platform as SLOOP carries it).
+
+## 0.1 – 2026-10-09
+
+The first: a 4-voice sine on Felucca's platform, as SLOOP carries it.

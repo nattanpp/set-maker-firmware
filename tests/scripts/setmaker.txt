@@ -1,0 +1,46 @@
+# SET-MAKER on the host: tests/run_host.sh tests/scripts/setmaker.txt
+# (written for the controls in SETMAKER.md; it has not been run: the host harness has not been approved to run here)
+# buttons: 2 FX, 3 SEL, 4 ENV, 5 LFO, 6 EDIT, 7 GLO, 8 HOME, 9 SAVE, 10 ARP, 11 SEQ, 12 PLAY, 13 REC
+# encoders: 0 SELECT, 1 ALGORITHM, 2..5 KNOB 1..4, 6 PRESETS.   keys: bit k = key k, key 0 = F3 = MIDI 53
+200 shot
+# Control: the first key plays the lowest ring of the set; SELECT moves the target to the next ring's pitch
+400 keys 1
+900 shot
+1200 keys 0
+1300 enc 0 2
+1500 shot
+# PRESETS picks the way: Correction, Gathering, Ordering
+1700 enc 6 1
+1900 shot
+2100 enc 6 1
+2300 shot
+2500 enc 6 1
+2700 shot
+# Ordering: SEL flips the direction, ARP hears what the set leaves out, OCT+ is the next bank of 27
+2900 btn 3
+3100 shot
+3300 btn 10
+3500 shot
+3700 btn 1
+3900 shot
+4100 btn 10
+# the label, the tone page, the exhibition
+4300 btn 9
+4500 shot
+4700 enc 0 1
+4900 shot
+5100 btn 6
+5300 shot
+5500 btn 11
+5700 shot
+# REC collects the way into its slot, HOME goes back to MAKE, PLAY plays the set and again stops it
+5900 btn 8
+6100 btn 13
+6300 btn 11
+6500 shot
+6700 btn 8
+6900 btn 12
+8400 shot
+10400 btn 12
+10700 shot
+12000 end

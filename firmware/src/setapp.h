@@ -1,0 +1,402 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* What SET-MAKER on the FM-1 keeps and does, apart from the sound and the screen: the settings that survive a power-off,
+ * the set the working way made, what the four collected sets are (the Exhibition), and what each control does to them.
+ * Integers only, nothing of the platform: dinghy.c wires it to the panel, setui.h draws it, tests/setapp_test.c runs it on
+ * a computer.
+ *
+ * The idea, in the device's terms. A set is what it leaves out. Pitch is given (a ring sounds at the pitch it was measured
+ * at, a key never transposes it); what is worked is which rings are in, so every control here is a way of drawing a
+ * boundary: Control tightens a tolerance, Correction cuts rings toward a target, Gathering draws a boundary, Ordering
+ * accepts the differences and keeps an order. What is left out is kept in view and can be heard. */
+#ifndef SETAPP_H
+#define SETAPP_H
+#include "setplay.h"
+#include "setfx.h"
+
+#define SET_VER 6u
+#define TRACKS (WAYS + 1u)                      /* the four collected sets, and a fifth: the rings none of them kept */
+#define TRK_LEFT WAYS                           /* its number */
+#define PAGE_NOTE0 53u                          /* key 0 = F3: the first key of a bank */
+#define BANK_KEYS 27u
+
+typedef struct {
+    uint8_t ver, bank, ch, sync_int, tempo, click, link, way;
+    uint8_t heard, dscale, level, damp, listen, left_out, made, pad;   /* made: bit w = way w is collected */
+    uint8_t trk_lvl[TRACKS];                    /* the tracks (the four collected sets, and the left-out): each one's level, 0..8 */
+    uint8_t trk_mute, trk_solo;                 /* bit w: track w is muted / soloed */
+    uint8_t trk_keys;                           /* 0 the keys play the working set, 1 they play every track that sounds */
+    uint8_t trk_rate;                           /* the loops' step: 0 a sixteenth, 1 an eighth, 2 a quarter */
+    fx_t fx;                                    /* the FX page */
+    uint8_t demo;                               /* exhibition mode: 0 off, 1 the FM-1 plays what was collected when it is left alone */
+    uint8_t pad2[2];
+    sm_all_t cur;                               /* the four ways' settings as the workshop has them */
+    sm_all_t slot[WAYS];                        /* the settings each collected way had when it was collected */
+} set_t;
+static set_t set;
+
+static uint8_t by_pitch[SM_N];                  /* ring numbers, lowest pitch first */
+static uint16_t chart_x[SM_N];                  /* where each ring sits on the strip chart (0..231), by log pitch */
+static int32_t chart_lo, chart_hi;              /* the chart's ends, Q12 cents */
+
+static sm_res res;                              /* what the working way made */
+static sp_list list;                            /* what the keys play: the set, or the left out rings */
+static uint8_t in_set[SM_N];
+static sm_ents ents;                            /* (Correction's detail, for "cut all") */
+static uint32_t res_gen;                        /* counts changes: what draws can tell the set changed */
+
+static sm_res xres;                             /* scratch: a collected way, made again */
+static sp_list xl[TRACKS];                      /* each collected way's set, sorted (what the Exhibition plays), and the left-out rings, lowest first */
+static uint16_t ex_kept[WAYS], ex_left[WAYS];
+static sm_label lab;                            /* the label last built; lab_key says whose */
+static uint8_t lab_key = 0xFFu;                 /* 0..3 the workshop's way, 0x80 | w a collected way, 0xFF none */
+
+static void set_defaults(void)
+{
+    uint32_t i;
+    for (i = 0; i < sizeof set; i++) ((uint8_t *)&set)[i] = 0;
+    set.ver = SET_VER; set.tempo = 120; set.heard = RS_NP; set.dscale = 2; set.level = 8;
+    for (i = 0; i < TRACKS; i++) set.trk_lvl[i] = 6;
+    set.trk_rate = 1;
+    fx_defaults(&set.fx);
+    sm_defaults(&set.cur);
+    for (i = 0; i < WAYS; i++) set.slot[i] = set.cur;
+}
+
+static uint32_t clamp_u(uint32_t v, uint32_t lo, uint32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+static void all_check(sm_all_t *a)              /* settings from flash that cannot be right become the defaults */
+{
+    sm_all_t d;
+    uint32_t i, bad = 0;
+    sm_defaults(&d);
+    if (a->ctl.target_mhz < 20000u || a->ctl.target_mhz > 20000000u || a->ctl.tol > 300u) a->ctl = d.ctl;
+    if (a->cor.target_mhz < 20000u || a->cor.target_mhz > 20000000u || a->cor.tol < 5u || a->cor.tol > 200u
+        || a->cor.range < 40u || a->cor.range > 400u) a->cor = d.cor;
+    for (i = 0; i < SM_N; i++) if (a->cor.cut[i] > 5u) bad = 1;
+    if (bad) for (i = 0; i < SM_N; i++) a->cor.cut[i] = 0;
+    if (a->gat.layers > 3u || a->gat.reg > 15u || a->gat.dec > 7u || a->gat.ovt > 7u || a->gat.sec > 15u) a->gat = d.gat;
+    if (a->ord.sort_by > 2u || a->ord.desc > 1u || a->ord.origin > 2u || a->ord.reg > 4u || a->ord.dec > 3u
+        || a->ord.scale > 3u || a->ord.dup > 2u || a->ord.max_idx > 4u || a->ord.width > 100u
+        || a->ord.gap < 50u || a->ord.gap > 400u) a->ord = d.ord;
+}
+
+static void set_check(void)
+{
+    uint32_t i;
+    if (set.ch > 16u) set.ch = 0;
+    if (set.tempo < 40u || set.tempo > 240u) set.tempo = 120;
+    set.sync_int &= 1u; set.click &= 1u; set.damp &= 1u; set.left_out &= 1u;
+    if (set.link > 1u) set.link = 0;            /* (CONTROL is never where a power-on starts) */
+    if (set.way >= WAYS) set.way = 0;
+    if (set.heard < 1u || set.heard > RS_NP) set.heard = RS_NP;
+    if (set.dscale > 4u) set.dscale = 2;
+    if (set.level > 11u) set.level = 8;
+    if (set.listen >= MODES) set.listen = 0;
+    set.made &= 15u; set.demo &= 1u;
+    for (i = 0; i < TRACKS; i++) if (set.trk_lvl[i] > 8u) set.trk_lvl[i] = 6;
+    set.trk_mute &= 31u; set.trk_solo &= 31u; set.trk_keys &= 1u;
+    if (set.trk_rate > 2u) set.trk_rate = 1;
+    fx_check(&set.fx);
+    all_check(&set.cur);
+    for (i = 0; i < WAYS; i++) all_check(&set.slot[i]);
+}
+
+static void app_tables(void)                    /* once, at power-on: the pitch order and the chart's scale */
+{
+    uint32_t i, j;
+    sm_init();
+    for (i = 0; i < SM_N; i++) {                /* by pitch (insertion; ties keep the ring order) */
+        uint8_t r = (uint8_t)i;
+        for (j = i; j > 0 && RS_RINGS[by_pitch[j - 1u]].mhz > RS_RINGS[r].mhz; j--) by_pitch[j] = by_pitch[j - 1u];
+        by_pitch[j] = r;
+    }
+    chart_lo = sm_rlg[by_pitch[0]];
+    chart_hi = sm_rlg[by_pitch[SM_N - 1u]];
+    for (i = 0; i < SM_N; i++) {
+        uint32_t d = (uint32_t)(sm_rlg[i] - chart_lo) >> 8, span = (uint32_t)(chart_hi - chart_lo) >> 8;
+        chart_x[i] = (uint16_t)(span ? d * 231u / span : 0u);
+    }
+}
+
+/* ---- the tracks: the four collected sets, one each, and a fifth, the left-out (every ring that none of the collected sets
+ * kept), played together. A track sounds when it has rings, it is not muted, its level is above 0, and (when any track that
+ * has rings is soloed) it is one of the soloed. */
+static const uint8_t TRK_GAIN[9] = {0, 11, 16, 22, 32, 45, 64, 90, 127};   /* a level as the loudness of its rings: 3 dB a step */
+static const uint8_t TRK_TICKS[3] = {6, 12, 24};                           /* the loops' step in clock ticks (24 to a quarter) */
+#define TRK_PARTS 4u                            /* a loop sounds a ring's first four partials, so five tracks fit the voices' budget */
+
+static uint32_t trk_has(uint32_t w)             /* the track has rings (a way is collected and kept some; the left-out is not empty) */
+{
+    return w < TRACKS && xl[w].n && (w == TRK_LEFT || (set.made >> w & 1u));
+}
+static uint32_t trk_solo_now(void)              /* the soloed tracks that have rings (a solo on an empty track silences nothing) */
+{
+    uint32_t w, m = 0;
+    for (w = 0; w < TRACKS; w++) if (trk_has(w) && (set.trk_solo >> w & 1u)) m |= 1u << w;
+    return m;
+}
+static uint32_t trk_audible(uint32_t w)
+{
+    return trk_has(w) && set.trk_lvl[w] && !(set.trk_mute >> w & 1u) && (!trk_solo_now() || (set.trk_solo >> w & 1u));
+}
+static uint32_t trk_count(void)                 /* how many tracks sound */
+{
+    uint32_t w, n = 0;
+    for (w = 0; w < TRACKS; w++) n += trk_audible(w);
+    return n;
+}
+static uint32_t trk_vel(uint32_t w, uint32_t vel)   /* a key's velocity (or the loop's) at the track's level */
+{
+    uint32_t v = vel * TRK_GAIN[set.trk_lvl[w] > 8u ? 8u : set.trk_lvl[w]] / 127u;
+    return v < 1u ? 1u : v;
+}
+static uint32_t key_total(void)                 /* how many members the keys reach: the working set's, or the longest track that sounds */
+{
+    uint32_t w, n = 0;
+    if (!set.trk_keys) return list.n;
+    for (w = 0; w < TRACKS; w++) if (trk_audible(w) && xl[w].n > n) n = xl[w].n;
+    return n;
+}
+static const sp_mem *trk_member(uint32_t w, int32_t idx)   /* the member a key's index reaches in track w (0: none) */
+{
+    return trk_audible(w) && idx >= 0 && (uint32_t)idx < xl[w].n ? &xl[w].m[idx] : 0;
+}
+static const sp_mem *trk_loop_member(uint32_t w, uint32_t step)   /* what track w sounds on a loop's step: its set, lowest to highest, round */
+{
+    return trk_audible(w) ? &xl[w].m[step % xl[w].n] : 0;
+}
+static uint32_t trk_level_step(uint32_t w, int32_t d)
+{
+    int32_t v;
+    if (w >= TRACKS) return 0;
+    v = (int32_t)set.trk_lvl[w] + d;
+    v = v < 0 ? 0 : v > 8 ? 8 : v;
+    if ((uint32_t)v == set.trk_lvl[w]) return 0;
+    set.trk_lvl[w] = (uint8_t)v;
+    return 1;
+}
+static void trk_reset(void)
+{
+    uint32_t w;
+    for (w = 0; w < TRACKS; w++) set.trk_lvl[w] = 6;
+    set.trk_mute = set.trk_solo = 0;
+}
+
+static uint32_t banks(void) { uint32_t n = key_total(); return n ? (n + BANK_KEYS - 1u) / BANK_KEYS : 1u; }
+static void bank_clamp(void) { if (set.bank >= banks()) set.bank = (uint8_t)(banks() - 1u); }
+
+static void recompute(void)                     /* the working way made again: its set, the keys' list, what is in */
+{
+    uint32_t i;
+    sm_make(&set.cur, set.way, &res);
+    sp_make_list(&list, &res, &set.cur, set.left_out);
+    for (i = 0; i < SM_N; i++) in_set[i] = 0;
+    for (i = 0; i < res.nset; i++) in_set[res.set[i]] = 1;
+    bank_clamp();
+    lab_key = 0xFFu;
+    res_gen++;
+}
+
+/* the member a note plays: the bank's keys follow the list in order (negative: none) */
+static int32_t member_of(uint32_t note) { return (int32_t)note - (int32_t)PAGE_NOTE0 + (int32_t)(BANK_KEYS * set.bank); }
+
+/* ---- the Exhibition: four slots, each the settings a way had when it was collected */
+static uint32_t made_count(void)
+{
+    uint32_t w, n = 0;
+    for (w = 0; w < WAYS; w++) n += set.made >> w & 1u;
+    return n;
+}
+
+static void ex_refresh(void)
+{
+    uint32_t w, i, n = 0;
+    uint8_t kept[SM_N];
+    for (i = 0; i < SM_N; i++) kept[i] = 0;
+    for (w = 0; w < WAYS; w++) {
+        if (!(set.made >> w & 1u)) { xl[w].n = 0; ex_kept[w] = ex_left[w] = 0; continue; }
+        sm_make(&set.slot[w], w, &xres);
+        sp_make_list(&xl[w], &xres, &set.slot[w], 0);
+        ex_kept[w] = xres.nset; ex_left[w] = xres.ntray;
+        for (i = 0; i < xl[w].n; i++) kept[xl[w].m[i].ring] = 1;
+    }
+    if (made_count())                           /* the fifth track: every ring none of the collected sets kept, lowest first, as measured */
+        for (i = 0; i < SM_N; i++) {
+            uint32_t r = by_pitch[i];
+            if (kept[r]) continue;
+            xl[TRK_LEFT].m[n].ring = (uint8_t)r; xl[TRK_LEFT].m[n].cut = 0; xl[TRK_LEFT].m[n].mhz = RS_RINGS[r].mhz;
+            n++;
+        }
+    xl[TRK_LEFT].n = (uint16_t)n;
+    lab_key = 0xFFu;
+    bank_clamp();                               /* (the keys may reach fewer members now) */
+}
+
+static void ex_collect(void)                    /* REC: the working way's set goes to its slot */
+{
+    set.slot[set.way] = set.cur;
+    set.made |= (uint8_t)(1u << set.way);
+    ex_refresh();
+}
+
+static void ex_clear(uint32_t w)
+{
+    set.made &= (uint8_t)~(1u << w);
+    set.trk_mute &= (uint8_t)~(1u << w);        /* (a cleared slot is not a muted or soloed track) */
+    set.trk_solo &= (uint8_t)~(1u << w);
+    ex_refresh();
+}
+
+static void ex_edit(uint32_t w)                 /* the slot's settings come back to the workshop */
+{
+    if (w == WAY_CONTROL) set.cur.ctl = set.slot[w].ctl;
+    else if (w == WAY_CORRECTION) set.cur.cor = set.slot[w].cor;
+    else if (w == WAY_GATHERING) set.cur.gat = set.slot[w].gat;
+    else set.cur.ord = set.slot[w].ord;
+    set.way = (uint8_t)w; set.bank = 0;
+    recompute();
+}
+
+static const sm_label *label_of_work(void)      /* the working way's label (built when asked) */
+{
+    if (lab_key != set.way) { sm_label_build(&lab, &res, &set.cur); lab_key = set.way; }
+    return &lab;
+}
+static const sm_label *label_of_slot(uint32_t w)
+{
+    if (lab_key != (uint8_t)(0x80u | w)) {
+        sm_make(&set.slot[w], w, &xres);
+        sm_label_build(&lab, &xres, &set.slot[w]);
+        lab_key = (uint8_t)(0x80u | w);
+    }
+    return &lab;
+}
+
+/* ---- the working way's controls */
+#define GAT_CHIPS 16u
+#define ORD_ROWS 9u
+static const uint8_t ORD_MAXN[5] = {0, 8, 12, 20, 40};
+
+static uint32_t target_step(uint32_t t, int32_t n)   /* to the next ring's pitch up (n > 0) or down (n < 0), n times */
+{
+    int32_t k, dir = n > 0 ? 1 : -1;
+    for (n = n < 0 ? -n : n; n > 0; n--) {
+        if (dir > 0) {
+            for (k = 0; k < (int32_t)SM_N; k++) if (RS_RINGS[by_pitch[k]].mhz > t) break;
+            if (k == (int32_t)SM_N) break;
+            t = RS_RINGS[by_pitch[k]].mhz;
+        } else {
+            for (k = (int32_t)SM_N; k > 0; k--) if (RS_RINGS[by_pitch[k - 1]].mhz < t) break;
+            if (k == 0) break;
+            t = RS_RINGS[by_pitch[k - 1]].mhz;
+        }
+    }
+    return t;
+}
+static uint32_t target_cents(uint32_t t, int32_t c)  /* c cents up or down, kept between the lowest and the highest ring */
+{
+    uint32_t lo = RS_RINGS[by_pitch[0]].mhz, hi = RS_RINGS[by_pitch[SM_N - 1u]].mhz;
+    int32_t cq = c * CQ;
+    t = sm_shift_mhz(t, cq);
+    return clamp_u(t, lo, hi);
+}
+
+static uint32_t chip_get(uint32_t c)
+{
+    const sm_gat_t *g = &set.cur.gat;
+    return c < 2u ? g->layers >> c & 1u : c < 6u ? g->reg >> (c - 2u) & 1u : c < 9u ? g->dec >> (c - 6u) & 1u
+         : c < 12u ? g->ovt >> (c - 9u) & 1u : g->sec >> (c - 12u) & 1u;
+}
+static void chip_toggle(uint32_t c)
+{
+    sm_gat_t *g = &set.cur.gat;
+    uint8_t *m = c < 2u ? &g->layers : c < 6u ? &g->reg : c < 9u ? &g->dec : c < 12u ? &g->ovt : &g->sec;
+    uint32_t bit = c < 2u ? c : c < 6u ? c - 2u : c < 9u ? c - 6u : c < 12u ? c - 9u : c - 12u;
+    *m ^= (uint8_t)(1u << bit);
+}
+
+/* the Ordering row's value, stepped by n (rows 0..8 as the screen lists them); returns 1 when it changed */
+static int ord_step(uint32_t row, int32_t n)
+{
+    sm_ord_t *o = &set.cur.ord;
+    int32_t v, was;
+    switch (row) {
+    case 0: v = was = (int32_t)o->sort_by * 2 + o->desc; v = (int32_t)clamp_u((uint32_t)(v + n < 0 ? 0 : v + n), 0, 5);
+            o->sort_by = (uint8_t)(v / 2); o->desc = (uint8_t)(v % 2); return v != was;
+    case 1: v = was = o->scale; o->scale = (uint8_t)(v = (int32_t)clamp_u((uint32_t)(v + n < 0 ? 0 : v + n), 0, 3)); return v != was;
+    case 2: v = was = o->origin; o->origin = (uint8_t)(v = (int32_t)clamp_u((uint32_t)(v + n < 0 ? 0 : v + n), 0, 2)); return v != was;
+    case 3: v = was = o->reg; o->reg = (uint8_t)(v = (int32_t)clamp_u((uint32_t)(v + n < 0 ? 0 : v + n), 0, 4)); return v != was;
+    case 4: v = was = o->dec; o->dec = (uint8_t)(v = (int32_t)clamp_u((uint32_t)(v + n < 0 ? 0 : v + n), 0, 3)); return v != was;
+    case 5: v = was = o->dup; o->dup = (uint8_t)(v = (int32_t)clamp_u((uint32_t)(v + n < 0 ? 0 : v + n), 0, 2)); return v != was;
+    case 6: v = was = o->width; o->width = (uint16_t)(v = (int32_t)clamp_u((uint32_t)(v + 5 * n < 0 ? 0 : v + 5 * n), 0, 100)); return v != was;
+    case 7: v = was = o->gap; o->gap = (uint16_t)(v = (int32_t)clamp_u((uint32_t)(v + 10 * n < 0 ? 0 : v + 10 * n), 50, 400)); return v != was;
+    default: v = was = o->max_idx; o->max_idx = (uint8_t)(v = (int32_t)clamp_u((uint32_t)(v + n < 0 ? 0 : v + n), 0, 4)); return v != was;
+    }
+}
+
+/* SELECT turned by n: the target steps from ring to ring (Control, Correction), or the cursor moves (Gathering, Ordering) */
+static uint32_t mk_cursor;                      /* Gathering: the chip 0..15; Ordering: the row 0..8 */
+static int mk_select(int32_t n)
+{
+    uint32_t w = set.way;
+    if (w == WAY_CONTROL) { uint32_t t = target_step(set.cur.ctl.target_mhz, n); int ch = t != set.cur.ctl.target_mhz; set.cur.ctl.target_mhz = t; return ch; }
+    if (w == WAY_CORRECTION) { uint32_t t = target_step(set.cur.cor.target_mhz, n); int ch = t != set.cur.cor.target_mhz; set.cur.cor.target_mhz = t; return ch; }
+    {
+        int32_t m = (int32_t)(w == WAY_GATHERING ? GAT_CHIPS : ORD_ROWS), c = ((int32_t)mk_cursor + n) % m;
+        mk_cursor = (uint32_t)(c < 0 ? c + m : c);
+        return 0;                               /* (the cursor moved: the screen, not the set, changes) */
+    }
+}
+/* ALGORITHM turned by n: the target in cents (Control, Correction), the cursor's value (Ordering), the cursor (Gathering) */
+static int mk_algo(int32_t n)
+{
+    uint32_t w = set.way;
+    if (w == WAY_CONTROL) { uint32_t t = target_cents(set.cur.ctl.target_mhz, n); int ch = t != set.cur.ctl.target_mhz; set.cur.ctl.target_mhz = t; return ch; }
+    if (w == WAY_CORRECTION) { uint32_t t = target_cents(set.cur.cor.target_mhz, n); int ch = t != set.cur.cor.target_mhz; set.cur.cor.target_mhz = t; return ch; }
+    if (w == WAY_ORDERING) return ord_step(mk_cursor, n);
+    return mk_select(n);
+}
+/* KNOB 1 and 2: Control tolerance; Correction tolerance and range; Ordering duplicate width and gap */
+static int mk_knob(uint32_t k, int32_t n)
+{
+    uint32_t w = set.way, v;
+    if (w == WAY_CONTROL && k == 0u) { v = clamp_u((uint32_t)((int32_t)set.cur.ctl.tol + n < 0 ? 0 : (int32_t)set.cur.ctl.tol + n), 0, 300); set.cur.ctl.tol = (uint16_t)v; return 1; }
+    if (w == WAY_CORRECTION && k == 0u) { v = clamp_u((uint32_t)((int32_t)set.cur.cor.tol + n < 0 ? 0 : (int32_t)set.cur.cor.tol + n), 5, 200); set.cur.cor.tol = (uint16_t)v; return 1; }
+    if (w == WAY_CORRECTION && k == 1u) { v = clamp_u((uint32_t)((int32_t)set.cur.cor.range + 5 * n < 0 ? 0 : (int32_t)set.cur.cor.range + 5 * n), 40, 400); set.cur.cor.range = (uint16_t)v; return 1; }
+    if (w == WAY_ORDERING && k == 0u) return ord_step(6u, n);
+    if (w == WAY_ORDERING && k == 1u) return ord_step(7u, n);
+    return 0;
+}
+/* SEL: Correction cuts every ring that needs it; Gathering toggles the chip; Ordering flips the order's direction */
+static int mk_sel(void)
+{
+    uint32_t w = set.way;
+    if (w == WAY_CORRECTION) {
+        sm_correction(&set.cur.cor, &res, &ents);
+        sm_cut_all(&set.cur.cor, &ents);
+        return 1;
+    }
+    if (w == WAY_GATHERING) { chip_toggle(mk_cursor); return 1; }
+    if (w == WAY_ORDERING) { set.cur.ord.desc ^= 1u; return 1; }
+    return 0;
+}
+/* FX: back to where the way started (Correction: the cuts only) */
+static void mk_reset(void)
+{
+    sm_all_t d;
+    uint32_t i;
+    sm_defaults(&d);
+    if (set.way == WAY_CONTROL) set.cur.ctl = d.ctl;
+    else if (set.way == WAY_CORRECTION) for (i = 0; i < SM_N; i++) set.cur.cor.cut[i] = 0;
+    else if (set.way == WAY_GATHERING) set.cur.gat = d.gat;
+    else set.cur.ord = d.ord;
+}
+
+static void way_pick(uint32_t w)
+{
+    if (w >= WAYS || w == set.way) return;
+    set.way = (uint8_t)w; set.bank = 0; mk_cursor = 0;
+    recompute();
+}
+
+#endif

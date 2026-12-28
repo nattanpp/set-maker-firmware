@@ -1,0 +1,34 @@
+# the pictures tests/viz_test.c and tools/ringviz.js both draw: tests/viz_parity.py compares every pixel
+# bowl RING W H | vib RING HEARD S | fade RING HEARD DSCALE W H | spec W H, then "part MHZ AMP_Q30" lines and "frame"
+bowl 0 128 72
+bowl 199 128 72
+bowl 60 128 72
+bowl 120 96 60
+bowl 7 240 144
+bowl 33 31 19
+vib 0 8 96
+vib 0 3 96
+vib 1 8 96
+vib 150 8 96
+vib 150 1 96
+vib 77 6 95
+vib 199 8 240
+fade 0 8 2 224 80
+fade 0 4 0 224 80
+fade 0 8 4 224 80
+fade 33 8 2 224 80
+fade 170 5 3 200 64
+fade 12 8 2 240 80
+spec 224 80
+part 391230 125000000
+part 782460 40000000
+part 1173690 8000000
+part 5300000 1000000
+part 12800000 400000
+part 90000 70000000
+frame
+part 391230 90000000
+part 2000000 3000000
+frame
+frame
+frame

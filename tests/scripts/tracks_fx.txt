@@ -1,0 +1,62 @@
+# SET-MAKER on the host: tests/run_host.sh tests/scripts/tracks_fx.txt
+# The tracks (the four collected sets, together) and the FX page. Written for the controls in SETMAKER.md; it has not been run:
+# the host harness has not been approved to run here.
+# buttons: 2 FX, 3 SEL, 4 ENV, 5 LFO, 6 EDIT, 7 GLO, 8 HOME, 9 SAVE, 10 ARP, 11 SEQ, 12 PLAY, 13 REC
+# encoders: 0 SELECT, 1 ALGORITHM, 2..5 KNOB 1..4, 6 PRESETS.   keys: bit k = key k, key 0 = F3 = MIDI 53
+# collect the four ways: REC on each
+200 btn 13
+400 enc 6 1
+600 btn 13
+800 enc 6 1
+1000 btn 13
+1200 enc 6 1
+1400 btn 13
+# SEQ: the exhibition; SEQ again: the tracks
+1600 btn 11
+1800 shot
+2000 btn 11
+2200 shot
+# SELECT the second track, KNOB 1 turns its level down, SEL mutes it, ENV solos the first
+2400 enc 0 1
+2500 enc 2 -3
+2600 btn 3
+2800 shot
+2900 enc 0 -1
+3000 btn 4
+3200 shot
+3300 btn 4
+3400 btn 3
+# KNOB 4: the keys play every track; two keys at once, then let go
+3500 enc 5 1
+3600 keys 0x5
+4600 keys 0
+4800 shot
+# PLAY: the loops run on the clock (the click on, by GLOBAL, is not needed); a second PLAY stops them
+5000 btn 12
+7000 shot
+9000 shot
+12000 btn 12
+12500 shot
+# FX: a short press opens the page; KNOB 1 pitch (the boundary comes on), KNOB 2 drive, KNOB 3 echo, KNOB 4 room
+13000 btn 2
+13200 shot
+13300 enc 2 3
+13400 enc 3 2
+13500 enc 4 3
+13600 enc 5 3
+13800 shot
+14000 keys 1
+15500 keys 0
+15600 shot
+# SEL bypasses, SEL again brings them back
+15800 btn 3
+16000 shot
+16100 btn 3
+# held 0.9 s: every effect off
+16300 btndown 2
+17200 btnup 2
+17400 shot
+# a short press goes back to the page FX was opened from
+17600 btn 2
+17800 shot
+18200 end
