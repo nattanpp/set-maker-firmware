@@ -32,7 +32,7 @@
 #define C_PLATE RGB(244, 244, 242)              /*           #f4f4f2: the plate itself */
 #define C_TLINE RGB(166, 201, 202)              /*           #a6c9ca: the line through its target (the kept dots show on it) */
 
-enum { PG_MAKE, PG_LABEL, PG_TONE, PG_EXHIB, PG_GLOBAL, PG_HELP, PG_MIX, PG_FX, PG_MAP, PG_KEYS, PG_LANES, PGS };
+enum { PG_MAKE, PG_LABEL, PG_TONE, PG_EXHIB, PG_GLOBAL, PG_HELP, PG_MIX, PG_FX, PG_MAP, PG_KEYS, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PGS };
 #define Y_TITLE 24
 #define Y_ROW0 42
 #define Y_CHART 152
@@ -46,6 +46,8 @@ enum { PG_MAKE, PG_LABEL, PG_TONE, PG_EXHIB, PG_GLOBAL, PG_HELP, PG_MIX, PG_FX, 
 static uint32_t ui_page, ui_lab_item, ui_lab_scroll, ui_tone_i, ui_ex_sel, ui_help_scroll;
 static uint32_t ui_mix_sel;                     /* MIX: the track under the cursor (0..4; 4 is the left out) */
 static uint32_t ui_fx_row;                      /* FX: the setting under the cursor (0..7) */
+static uint32_t ui_vc_row, ui_lf_row;           /* VOICE and LFO: the setting under the cursor (0..7 on each) */
+static uint32_t ui_ts_row, ui_sc_bar;           /* TOUCH: its row (0..3); SCULPT: the drawbar under the cursor (0..7) */
 static uint32_t ui_key_i;                       /* KEYBOARD: the key under the cursor (0..26) */
 static uint32_t ui_pin = 0xFFu;                 /* the pinned ring (0xFF none): SEL held on TONE, MAP, KEYS; the interval and the tuner use it */
 static uint32_t ui_sc_hold;                     /* the scope is frozen (ENV on the scope) */
@@ -152,8 +154,8 @@ static uint32_t st_y;                           /* a strip: a band of the screen
 static void st_begin(uint32_t y, uint32_t h) { st_y = y; cv_begin(240, h, C_BG); }
 static void st_end(void) { cv_blit(0, st_y); }
 
-/* the tab bar: the seven pages as symbols, the page you are on as a teal chip */
-static const uint8_t TAB_GL[7] = {GL_MAKE, GL_LABEL, GL_TONE, GL_EXHIB, GL_FX, GL_GLOBAL, GL_HELP};
+/* the tab bar: the eight pages as symbols, the page you are on as a teal chip */
+static const uint8_t TAB_GL[8] = {GL_MAKE, GL_LABEL, GL_TONE, GL_EXHIB, GL_VOICE, GL_FX, GL_GLOBAL, GL_HELP};
 static uint32_t ui_tab_of(uint32_t pg)
 {
     switch (pg) {
@@ -161,19 +163,20 @@ static uint32_t ui_tab_of(uint32_t pg)
     case PG_LABEL: return 1;
     case PG_TONE: return 2;
     case PG_EXHIB: case PG_MIX: case PG_LANES: return 3;
-    case PG_FX: return 4;
-    case PG_GLOBAL: return 5;
-    default: return 6;
+    case PG_VOICE: case PG_LFO: case PG_TOUCH: case PG_SCULPT: return 4;
+    case PG_FX: return 5;
+    case PG_GLOBAL: return 6;
+    default: return 7;
     }
 }
 static void ui_tabs(void)
 {
     uint32_t i, a = ui_tab_of(ui_page);
     st_begin(0, 24);
-    for (i = 0; i < 7u; i++) {
-        int32_t x = 5 + (int32_t)i * 33;
-        if (i == a) { gl_box(x, 2, 31, 19, C_ACT, 1); gl_draw(TAB_GL[i], x + 8, 3, C_BG); }
-        else gl_draw(TAB_GL[i], x + 8, 3, C_OFF);
+    for (i = 0; i < 8u; i++) {
+        int32_t x = 4 + (int32_t)i * 29;
+        if (i == a) { gl_box(x, 2, 27, 19, C_ACT, 1); gl_draw(TAB_GL[i], x + 6, 3, C_BG); }
+        else gl_draw(TAB_GL[i], x + 6, 3, C_OFF);
     }
     cv_rect(4, 22, 232, 1, C_BAR);
     st_end();
@@ -277,9 +280,15 @@ static void ui_status(uint32_t cpu)
     int32_t x;
     lb_t *b;
     st_begin(Y_STATUS, 16);
-    gl_draw(GL_BANK, 4, 0, C_MID);
-    b = u_start(); lb_u(b, (uint32_t)set.bank + 1u); lb_c(b, '/'); lb_u(b, banks());
-    cv_text(22, 0, &FONT_S, ub_buf, C_MID);
+    if (set.voice.mode) {                       /* FREE: the keys are semitones of one ring; OCT- and OCT+ move the octave */
+        gl_draw(GL_FREE, 4, 0, C_ACT);
+        b = u_start(); lb_c(b, set.voice.oct >= 3u ? '+' : '-'); lb_u(b, set.voice.oct >= 3u ? set.voice.oct - 3u : 3u - set.voice.oct);
+        cv_text(22, 0, &FONT_S, ub_buf, C_ACT);
+    } else {
+        gl_draw(GL_BANK, 4, 0, C_MID);
+        b = u_start(); lb_u(b, (uint32_t)set.bank + 1u); lb_c(b, '/'); lb_u(b, banks());
+        cv_text(22, 0, &FONT_S, ub_buf, C_MID);
+    }
     gl_draw(GL_MIDI, 74, 0, C_MID);
     if (set.ch) cv_text(92, 0, &FONT_S, fm_u(set.ch), C_MID); else cv_text(92, 0, &FONT_S, "OMNI", C_MID);
     x = 136;
@@ -296,23 +305,24 @@ static void ui_status(uint32_t cpu)
 }
 
 /* ---- the page picker (HOME held, SELECT turned): every page as a symbol, the chosen one a teal block */
-static const uint8_t PICK_PAGE[11] = {PG_MAKE, PG_MAP, PG_KEYS, PG_LABEL, PG_TONE, PG_EXHIB, PG_MIX, PG_LANES, PG_FX, PG_GLOBAL, PG_HELP};
-static const uint8_t PICK_GL[11] = {GL_MAKE, GL_MAP, GL_KEYS, GL_LABEL, GL_TONE, GL_EXHIB, GL_TRACKS, GL_LANES, GL_FX, GL_GLOBAL, GL_HELP};
-static const char *const PICK_NAME[11] = {"MAKE", "MAP", "KEYS", "LABEL", "TONE", "EXHIBIT", "TRACKS", "LANES", "FX", "GLOBAL", "HELP"};
+#define PICK_N 15u
+static const uint8_t PICK_PAGE[PICK_N] = {PG_MAKE, PG_MAP, PG_KEYS, PG_LABEL, PG_TONE, PG_EXHIB, PG_MIX, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PG_FX, PG_GLOBAL, PG_HELP};
+static const uint8_t PICK_GL[PICK_N] = {GL_MAKE, GL_MAP, GL_KEYS, GL_LABEL, GL_TONE, GL_EXHIB, GL_TRACKS, GL_LANES, GL_VOICE, GL_LFO, GL_TOUCH, GL_SCULPT, GL_FX, GL_GLOBAL, GL_HELP};
+static const char *const PICK_NAME[PICK_N] = {"MAKE", "MAP", "KEYS", "LABEL", "TONE", "EXHIBIT", "TRACKS", "LANES", "VOICE", "LFO", "TOUCH", "SCULPT", "FX", "GLOBAL", "HELP"};
 static void ui_picker(uint32_t sel)
 {
     uint32_t i, r, keep = ui_page;
-    ui_page = PICK_PAGE[sel % 11u]; ui_tabs(); ui_page = keep;   /* (the tab row follows the pick) */
+    ui_page = PICK_PAGE[sel % PICK_N]; ui_tabs(); ui_page = keep;   /* (the tab row follows the pick) */
     lcd_fill(0, 24, 240, 198, C_BG);
     for (r = 0; r < 3u; r++) {
         st_begin(30u + r * 62u, 58);
-        for (i = 0; i < 4u; i++) {
-            uint32_t n = r * 4u + i;
-            int32_t x = 4 + (int32_t)i * 58;
-            if (n >= 11u) break;
-            if (n == sel) gl_box(x, 0, 56, 58, C_ACT, 1);
-            gl_draw_s(PICK_GL[n], x + 12, 4, n == sel ? C_BG : C_OFF, 2);
-            ty_text(x + 28 - ty_w(PICK_NAME[n], 1) / 2, 44, PICK_NAME[n], n == sel ? C_BG : C_MID, 1);
+        for (i = 0; i < 5u; i++) {
+            uint32_t n = r * 5u + i;
+            int32_t x = 3 + (int32_t)i * 47;
+            if (n >= PICK_N) break;
+            if (n == sel) gl_box(x, 0, 45, 58, C_ACT, 1);
+            gl_draw_s(PICK_GL[n], x + 6, 4, n == sel ? C_BG : C_OFF, 2);
+            ty_text(x + 22 - ty_w(PICK_NAME[n], 1) / 2, 44, PICK_NAME[n], n == sel ? C_BG : C_MID, 1);
         }
         st_end();
     }
@@ -961,6 +971,215 @@ static void ui_fx(void)
     ui_hint(GL_PITCH, GL_DRIVE, GL_ECHO, GL_ROOM, GL_BYPASS, GL_N);
 }
 
+/* ---- VOICE (2.7): how a key sounds. The free mode (the keys play one ring as semitones, the wheel bends), the envelope, the filter */
+static const uint8_t VC_ROW_GL[8] = {GL_FREE, GL_TONE, GL_ATTACK, GL_SUSTAIN, GL_RELEASE, GL_FLP, GL_CUTOFF, GL_RESO};
+static const char *const VC_ATT_TXT[8] = {"0 ms", "6 ms", "25 ms", "60 ms", "150 ms", "0.4 s", "1 s", "2.5 s"};
+static const char *const VC_REL_TXT[8] = {"OFF", "80 ms", "0.2 s", "0.5 s", "1.2 s", "2.5 s", "5 s", "10 s"};
+static const uint8_t VC_FT_GL[4] = {GL_N, GL_FLP, GL_FBP, GL_FHP};
+static const char *const VC_FT_TXT[4] = {"OFF", "LOW-PASS", "BAND-PASS", "HIGH-PASS"};
+static void ui_hz_text(lb_t *b, uint32_t hz)    /* 840 Hz, 1.4 kHz */
+{
+    if (hz < 1000u) { lb_u(b, hz); lb_s(b, " Hz"); }
+    else { uint32_t t = (hz + 50u) / 100u; lb_u(b, t / 10u); lb_c(b, '.'); lb_u(b, t % 10u); lb_s(b, " kHz"); }
+}
+static void ui_voice(void)
+{
+    const vc_t *v = &set.voice;
+    uint32_t r, sel = ui_vc_row % 8u, fr = v->mode != 0u;
+    lb_t *b;
+    ui_title(GL_VOICE, "Voice");
+    if (fr) {
+        b = u_start(); lb_s(b, "OCT "); lb_c(b, v->oct >= 3u ? '+' : '-'); lb_u(b, v->oct >= 3u ? v->oct - 3u : 3u - v->oct);
+        tr_text(ub_buf, C_INK);
+        tr_glyph(GL_FREE, C_ACT);
+    }
+    ui_title_end();
+    for (r = 0; r < 8u; r++) {
+        uint16_t cv = C_INK, cb = C_ACC, cg = C_ACT;
+        uint32_t dim = (r == VCR_RING && !fr) || ((r == VCR_CUT || r == VCR_RES) && !v->ftype);
+        st_begin(42u + 18u * r, 18);
+        ui_rowbg(0, 18, r == sel);
+        if (dim) { cv = C_OFF; cb = C_OFF; cg = C_OFF; }
+        gl_draw(VC_ROW_GL[r], 8, 1, cg);
+        switch (r) {
+        case VCR_MODE:
+            if (fr) {
+                cv_text(32, 1, &FONT_S, "FREE", cv);
+                gl_draw(GL_BEND, 68, 1, C_MID);
+                cv_text(86, 1, &FONT_S, fm_u(VC_BEND[v->mode & 3u]), C_MID);
+            } else {
+                cv_text(32, 1, &FONT_S, "SET", cv);
+                cv_text(68, 1, &FONT_S, "pitch is given", C_MID);
+            }
+            break;
+        case VCR_RING: {
+            uint32_t ring = by_pitch[v->ring_i % RS_NRINGS];
+            cv_text(32, 1, &FONT_S, fm_hz(RS_RINGS[ring].mhz), cv);
+            cv_text(100, 1, &FONT_S, ring_no(ring), dim ? C_OFF : C_MID);
+            break; }
+        case VCR_ATT: cv_text(32, 1, &FONT_S, VC_ATT_TXT[v->att & 7u], cv); break;
+        case VCR_SUS: cv_text(32, 1, &FONT_S, v->sus == 0u ? "rings" : v->sus >= 8u ? "holds" : fm_u(v->sus), cv); break;
+        case VCR_REL: cv_text(32, 1, &FONT_S, VC_REL_TXT[v->rel & 7u], v->rel ? cv : C_OFF); break;
+        case VCR_TYPE:
+            if (v->ftype) { gl_draw(VC_FT_GL[v->ftype & 3u], 32, 1, cv); cv_text(52, 1, &FONT_S, VC_FT_TXT[v->ftype & 3u], cv); }
+            else ty_text(32, 6, "OFF", C_OFF, 1);
+            break;
+        case VCR_CUT:
+            b = u_start(); ui_hz_text(b, FX_BND_HZ[v->cut & 31u]);
+            cv_text(32, 1, &FONT_S, ub_buf, cv);
+            break;
+        default: cv_text(32, 1, &FONT_S, fm_u(v->res), cv); break;
+        }
+        if (r == VCR_ATT) gl_segs(164, 5, v->att, 8, 7, 8, 9, cb, C_BAR);
+        else if (r == VCR_SUS) gl_segs(164, 5, v->sus, 8, 7, 8, 9, cb, C_BAR);
+        else if (r == VCR_REL) gl_segs(164, 5, v->rel, 8, 7, 8, 9, cb, C_BAR);
+        else if (r == VCR_CUT) gl_segs(164, 5, 1u + (uint32_t)(v->cut & 31u) * 7u / 31u, 8, 7, 8, 9, cb, C_BAR);
+        else if (r == VCR_RES) gl_segs(164, 5, v->res, 8, 7, 8, 9, cb, C_BAR);
+        st_end();
+    }
+    ui_hint(GL_ATTACK, GL_RELEASE, GL_CUTOFF, GL_RESO, GL_FREE, GL_SUSTAIN);
+}
+
+/* ---- LFO (2.7): two slow waves, each with a rate, a depth, a shape and one place to go: level, cutoff, or pitch (free mode) */
+static const char *const LF_HZ_TXT[11] = {"0.05 Hz", "0.09 Hz", "0.17 Hz", "0.3 Hz", "0.55 Hz", "1 Hz", "1.8 Hz", "3.3 Hz", "6 Hz", "11 Hz", "20 Hz"};
+static const char *const LF_SYNC_TXT[5] = {"4 beats", "2 beats", "1 beat", "1/2 beat", "1/4 beat"};
+static const uint8_t LF_SHAPE_GL[5] = {GL_SHSINE, GL_SHTRI, GL_SHSQ, GL_SHSAW, GL_SHSTEPS};
+static const uint8_t LF_DEST_GL[5] = {GL_N, GL_LEVEL, GL_CUTOFF, GL_PITCH, GL_SWEEP};
+static const char *const LF_DEST_TXT[5] = {"OFF", "LEVEL", "CUTOFF", "PITCH", "SWEEP"};
+static void ui_lfo(void)
+{
+    const vc_t *v = &set.voice;
+    uint32_t r, sel = ui_lf_row % 8u;
+    ui_title(GL_LFO, "LFO");
+    ui_title_end();
+    for (r = 0; r < 8u; r++) {
+        uint32_t n = r >> 2, k = r & 3u;
+        uint16_t cv = C_INK, cb = C_ACC, cg = C_ACT;
+        uint32_t dim = !v->depth[n] || !v->dest[n];
+        static const uint8_t GL4[4] = {GL_RATE, GL_DEPTH, GL_SHAPE, GL_DEST};
+        st_begin(42u + 18u * r, 18);
+        ui_rowbg(0, 18, r == sel);
+        if (dim && k) { cv = C_OFF; cb = C_OFF; cg = C_OFF; }
+        ty_text(7, 6, n ? "2" : "1", k ? C_OFF : C_MID, 1);
+        gl_draw(GL4[k], 13, 1, cg);
+        switch (k) {
+        case 0: {
+            uint32_t rt = v->rate[n] & 15u;
+            cv_text(32, 1, &FONT_S, rt < 11u ? LF_HZ_TXT[rt] : LF_SYNC_TXT[rt - 11u], cv);
+            if (rt >= 11u) gl_draw(GL_TEMPO, 120, 1, C_MID);
+            break; }
+        case 1: cv_text(32, 1, &FONT_S, fm_u(v->depth[n]), cv); gl_segs(164, 5, v->depth[n], 8, 7, 8, 9, cb, C_BAR); break;
+        case 2: gl_draw(LF_SHAPE_GL[v->shape[n] % 5u], 32, 1, cv); break;
+        default:
+            if (v->dest[n]) { gl_draw(LF_DEST_GL[v->dest[n] % 5u], 32, 1, cv); cv_text(52, 1, &FONT_S, LF_DEST_TXT[v->dest[n] % 5u], cv); }
+            else ty_text(32, 6, "OFF", C_OFF, 1);
+            break;
+        }
+        st_end();
+    }
+    ui_hint(GL_RATE, GL_DEPTH, GL_RATE, GL_DEPTH, GL_DEST, GL_SHAPE);
+}
+
+/* ---- TOUCH and SCULPT (2.8): how a key is struck, and eight drawbars for the partials of every ring */
+static const char *const TS_BL_TXT[8] = {"OFF", "17 ms", "41 ms", "87 ms", "0.17 s", "0.35 s", "0.7 s", "1.4 s"};
+static const uint8_t TS_ROW_GL[4] = {GL_DYN, GL_HARD, GL_BLOOM, GL_LIFE};
+static uint32_t ui_lvh(uint32_t lv, uint32_t h)  /* a loudness 0..255 as a height: square-rooted, so the weak partials show too */
+{
+    uint32_t r = 0, x = lv * 255u;
+    while ((r + 1u) * (r + 1u) <= x) r++;
+    return r * h / 255u;
+}
+static void ui_touch_bars(void)                  /* the last strike's speed, and what each partial slot sounds now (drawn again as it moves) */
+{
+    uint32_t p;
+    st_begin(124, 74);
+    gl_draw(GL_DYN, 8, 0, C_ACT);
+    if (play_vel_last) cv_text(28, 1, &FONT_S, fm_u(play_vel_last), C_INK); else ty_text(28, 6, "--", C_OFF, 1);
+    for (p = 0; p < 8u; p++) {
+        int32_t x = 12 + (int32_t)p * 28;
+        uint32_t h = ui_lvh(rs_lv[p], 44u);
+        cv_rect(x, 62 - 44, 20, 44, C_PLATE);
+        if (h) cv_rect(x, 62 - (int32_t)h, 20, (int32_t)h, C_ACC);
+        cv_rect(x, 62, 20, 1, C_RIM);
+        ty_text(x + 8, 66, fm_u(p + 1u), C_OFF, 1);
+    }
+    st_end();
+}
+static void ui_touch(void)
+{
+    const ts_t *t = &set.touch;
+    uint32_t r, sel = ui_ts_row % 4u;
+    ui_title(GL_TOUCH, "Touch");
+    ui_title_end();
+    for (r = 0; r < 4u; r++) {
+        uint32_t v = r == TSR_DYN ? t->dyn : r == TSR_HARD ? t->hard : r == TSR_BLOOM ? t->bloom : t->life;
+        uint16_t cv = v ? C_INK : C_OFF, cb = v ? C_ACC : C_OFF, cg = v ? C_ACT : C_OFF;
+        st_begin(42u + 20u * r, 20);
+        ui_rowbg(0, 20, r == sel);
+        gl_draw(TS_ROW_GL[r], 8, 2, cg);
+        if (!v) ty_text(32, 7, "OFF", C_OFF, 1);
+        else cv_text(32, 2, &FONT_S, r == TSR_BLOOM ? TS_BL_TXT[v & 7u] : fm_u(v), cv);
+        gl_segs(164, 6, v, 8, 7, 8, 9, cb, C_BAR);
+        st_end();
+    }
+    ui_touch_bars();
+    ui_hint(GL_DYN, GL_HARD, GL_BLOOM, GL_LIFE, GL_STRIKE, GL_SUSTAIN);
+}
+
+#define SK_Y 42
+#define SK_H 84                                 /* (224 x 84 is what a strip holds: CV_MAX is 240 x 80) */
+static void ui_sculpt_bars(void)                 /* the eight drawbars, and under each what its partial sounds now */
+{
+    uint32_t p;
+    cv_begin(224, SK_H, C_BG);
+    for (p = 0; p < 8u; p++) {
+        int32_t x = (int32_t)p * 28, cx = x + 14, top = 2, th = 68;
+        uint32_t lv = set.touch.bar[p] % 11u, h = ui_lvh(rs_lv[p], (uint32_t)th), cur = p == ui_sc_bar % 8u;
+        int32_t hy = top + (int32_t)(10u - lv) * (th - 7) / 10;
+        if (cur) cv_rect(x + 1, 0, 26, SK_H, C_TINT);
+        cv_rect(cx - 1, top, 2, th, C_RIM);
+        cv_rect(cx - 9, top + 2 * (th - 7) / 10 + 3, 18, 1, C_RIM);             /* (level 8: the ring as measured) */
+        if (h) cv_rect(x + 3, top + th - (int32_t)h, 5, (int32_t)h, C_ACC);      /* what sounds now */
+        if (lv) { cv_rect(cx - 7, hy, 14, 7, cur ? C_INK : C_ACT); }
+        else gl_ring(cx - 7, top + th - 7, 14, 7, C_OFF, 1);                  /* muted: an empty handle at the bottom */
+        ty_text(cx - 1, top + th + 6, fm_u(p + 1u), cur ? C_INK : C_OFF, 1);
+    }
+    cv_blit(8, SK_Y);
+}
+static void ui_sculpt(void)
+{
+    const ts_t *t = &set.touch;
+    uint32_t i, bar = t->bar[ui_sc_bar % 8u] % 11u;
+    int32_t db = TS_BAR_DB[bar];
+    lb_t *b;
+    static const uint8_t MGL[4] = {GL_SLOPE, GL_SWEEP, GL_DEPTH, GL_RANGE};
+    ui_title(GL_SCULPT, "Sculpt");
+    b = u_start();
+    if (!bar) lb_s(b, "MUTE");
+    else { lb_c(b, db < 0 ? '-' : db > 0 ? '+' : ' '); lb_u(b, (uint32_t)(db < 0 ? -db : db)); lb_s(b, " dB"); }
+    tr_text(ub_buf, bar ? C_INK : C_OFF);
+    ui_title_end();
+    ui_sculpt_bars();
+    st_begin(SK_Y + SK_H + 10, 52);
+    for (i = 0; i < 4u; i++) {
+        int32_t x0 = 4 + (int32_t)i * 58;
+        uint32_t on = i == 0u ? t->slope != 0 : i == 1u ? t->sw_dep != 0u : i == 2u ? t->sw_dep != 0u : t->sw_dep != 0u;
+        gl_draw(MGL[i], x0 + 19, 0, on ? C_ACT : C_OFF);
+        if (i == 0u) {                                                      /* the slope: centred, to the left it dims the weak, to the right it lifts them */
+            cv_rect(x0 + 2, 24, 52, 6, C_BAR);
+            cv_rect(x0 + 28, 22, 1, 10, C_RIM);
+            if (t->slope > 0) cv_rect(x0 + 29, 24, t->slope * 3, 6, C_ACC);
+            else if (t->slope < 0) cv_rect(x0 + 28 + t->slope * 3, 24, -t->slope * 3, 6, C_ACC);
+        } else if (i == 1u) {                                               /* where the light stands */
+            cv_rect(x0 + 2, 24, 52, 6, C_BAR);
+            gl_dot(x0 + 2 + (int32_t)t->sw_pos * 46 / 28, 22, 8, t->sw_dep ? C_ACC : C_OFF, 1);
+        } else if (i == 2u) gl_bar(x0 + 2, 24, 52, 6, t->sw_dep, 7u, t->sw_dep ? C_ACC : C_OFF);
+        else gl_bar(x0 + 2, 24, 52, 6, (uint32_t)t->sw_wid + 1u, 4u, t->sw_dep ? C_ACC : C_OFF);
+    }
+    st_end();
+    ui_hint(GL_SLOPE, GL_SWEEP, GL_DEPTH, GL_RANGE, GL_MUTE, GL_SOLO);
+}
+
 /* ---- GLOBAL (the template's): MIDI, sync, tempo, click, link */
 static void ui_gchoice(int32_t x, int32_t w, uint32_t on, uint32_t gl, const char *word)
 {
@@ -1025,11 +1244,11 @@ static void ui_hchip(int32_t x, int32_t y, const char *label, uint32_t gl, uint3
 static void ui_help(void)
 {
     static const struct { const char *n; uint8_t g; } PANEL[14] = {
-        {"HOME", GL_MAKE}, {"EDIT", GL_TONE}, {"SEQ", GL_EXHIB}, {"FX", GL_FX}, {"SAVE", GL_LABEL}, {"GLO", GL_GLOBAL}, {"LFO", GL_HELP},
+        {"HOME", GL_MAKE}, {"EDIT", GL_TONE}, {"SEQ", GL_EXHIB}, {"FX", GL_FX}, {"SAVE", GL_LABEL}, {"GLO", GL_GLOBAL}, {"LFO", GL_VOICE},
         {"ARP", GL_LEFT}, {"REC", GL_COLLECT}, {"PLAY", GL_PLAY}, {"ENV", GL_ASONE}, {"SEL", GL_STRIKE}, {"OCT-", GL_DOWN}, {"OCT+", GL_UP}};
-    static const struct { const char *a, *b; uint8_t hold, out; } HID[9] = {
+    static const struct { const char *a, *b; uint8_t hold, out; } HID[10] = {
         {"HOME", "SELECT", 0, GL_ALL}, {"SEL", "KEY", 0, GL_MAP}, {"SEL", 0, 1, GL_PIN}, {"OCT-", "OCT+", 0, GL_BANK},
-        {"F3", "G5", 0, GL_STOP}, {"EDIT", 0, 1, GL_SCOPE}, {"SEQ", 0, 1, GL_LANES}, {"ENV", 0, 0, GL_FREEZE}, {"FX", 0, 1, GL_BYPASS}};
+        {"F3", "G5", 0, GL_STOP}, {"EDIT", 0, 1, GL_SCOPE}, {"SEQ", 0, 1, GL_LANES}, {"LFO", 0, 1, GL_HELP}, {"ENV", 0, 0, GL_FREEZE}, {"FX", 0, 1, GL_BYPASS}};
     static const struct { const char *w; uint8_t g; } LEG[18] = {
         {"Control", GL_CONTROL}, {"Correction", GL_CORRECTION}, {"Gathering", GL_GATHERING}, {"Ordering", GL_ORDERING}, {"Kept", GL_KEPT},
         {"Left out", GL_LEFT}, {"Sounds", GL_SOUND}, {"Tolerance", GL_TOL}, {"Range", GL_RANGE}, {"Cuts", GL_CUT}, {"Lost", GL_LOST},
@@ -1056,21 +1275,21 @@ static void ui_help(void)
         for (i = 0; i < 4u; i++) gl_draw(WAY_GL[i], 52 + (int32_t)i * 22, 2, C_ACT);
         st_end();
     } else if (card == 1u) {
-        for (i = 0; i < 9u; i++) {
+        for (i = 0; i < 10u; i++) {
             int32_t x = 4, w;
-            st_begin(44u + 18u * i, 18);
+            st_begin(44u + 16u * i, 16);
             w = ty_w(HID[i].a, 1) + 8 + (HID[i].hold ? 17 : 0);
-            gl_box(x, 0, w, 18, C_PLATE, 1); ty_text(x + 4, 6, HID[i].a, C_MID, 1);
-            if (HID[i].hold) gl_draw(GL_TIME, x + 4 + ty_w(HID[i].a, 1) + 2, 1, C_INK);
+            gl_box(x, 0, w, 15, C_PLATE, 1); ty_text(x + 4, 5, HID[i].a, C_MID, 1);
+            if (HID[i].hold) gl_draw(GL_TIME, x + 4 + ty_w(HID[i].a, 1) + 2, 0, C_INK);
             x += w + 4;
             if (HID[i].b) {
-                cv_rect(x, 8, 6, 2, C_OFF); cv_rect(x + 2, 6, 2, 6, C_OFF); x += 10;
+                cv_rect(x, 7, 6, 2, C_OFF); cv_rect(x + 2, 5, 2, 6, C_OFF); x += 10;
                 w = ty_w(HID[i].b, 1) + 8;
-                gl_box(x, 0, w, 18, C_PLATE, 1); ty_text(x + 4, 6, HID[i].b, C_MID, 1);
+                gl_box(x, 0, w, 15, C_PLATE, 1); ty_text(x + 4, 5, HID[i].b, C_MID, 1);
                 x += w + 4;
             }
-            cv_rect(x, 6, 8, 2, C_OFF); cv_rect(x, 10, 8, 2, C_OFF); x += 14;
-            gl_draw(HID[i].out, x, 1, C_ACT);
+            cv_rect(x, 5, 8, 2, C_OFF); cv_rect(x, 9, 8, 2, C_OFF); x += 14;
+            gl_draw(HID[i].out, x, 0, C_ACT);
             st_end();
         }
     } else if (card == 2u) {
@@ -1099,6 +1318,8 @@ static void ui_tone_live(void)                  /* what moves on its own: called
         if (sg != ui_lt_sig) ui_draw_page();
         return;
     }
+    if (ui_page == PG_TOUCH) { ui_touch_bars(); return; }        /* the partials sounding now */
+    if (ui_page == PG_SCULPT) { ui_sculpt_bars(); return; }
     if (ui_page != PG_TONE || !list.n) return;
     if (ui_tone_view == 3u) ui_spec_draw();
     else if (ui_tone_view == 4u) { ui_sand_draw(1); ui_sand_text(0); }
@@ -1120,6 +1341,10 @@ static void ui_draw_page(void)
     case PG_GLOBAL: ui_global(); break;
     case PG_MIX: ui_mix(); break;
     case PG_FX: ui_fx(); break;
+    case PG_VOICE: ui_voice(); break;
+    case PG_LFO: ui_lfo(); break;
+    case PG_TOUCH: ui_touch(); break;
+    case PG_SCULPT: ui_sculpt(); break;
     case PG_MAP: ui_map(); break;
     case PG_KEYS: ui_keys(); break;
     case PG_LANES: ui_lanes(); break;

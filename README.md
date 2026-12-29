@@ -11,7 +11,7 @@ Firmware for the M-VAVE FM-1 that carries the whole of [Set-maker](https://www.s
 
 ## What it does
 
-- **Four ways to make a set** from a pool of 200 bell rings (60 measured, 140 synthetic): Control, Correction, Gathering and Ordering. Pitch is the given: a key never transposes or bends a ring.
+- **Four ways to make a set** from a pool of 200 bell rings (60 measured, 140 synthetic): Control, Correction, Gathering and Ordering. Pitch is the given: in a set a key never transposes or bends a ring.
 - **What the set leaves out.** Press ARP and the keys play the rings the set left out instead.
 - **A label** for every set, in seven lines, derived from the set and never typed in.
 - **An exhibition** of four collected sets, played as a concert, all as one, layered, in sequence or in dialogue.
@@ -21,25 +21,27 @@ Firmware for the M-VAVE FM-1 that carries the whole of [Set-maker](https://www.s
 - **Set codes** that move one way's settings between the site and the FM-1 over USB MIDI.
 - **Exhibition mode:** left alone, the FM-1 plays the collected sets by itself.
 - **A beat readout** between a pinned ring and the one under the cursor, in hertz.
+- **A voice you can play (2.7).** An envelope (attack, sustain, release), a resonant filter, two LFOs (to the level, the cutoff or the pitch), and a free mode in which the 27 keys are the semitones of one ring you choose and the wheel bends it. The set, the exhibition and the tracks keep the pitch rule.
+- **Touch and sculpt (2.8).** The screen as an instrument. TOUCH makes a strike feel the hand: the speed of your playing sets how hard a ring is struck (the FM-1's keys have no pressure), a soft strike darkens it, a held key blooms one partial at a time, and no two strikes are quite alike. SCULPT shows a ring's eight partials as drawbars you move while it rings, with a slope across them and a light that sweeps along them (an LFO can drive it). A ring's pitch is never touched.
 
-The screens speak in 65 small symbols with almost no words. [docs/FM1-BUTTONS.md](docs/FM1-BUTTONS.md) shows what every button, knob and key does on every page.
+The screens speak in 95 small symbols with almost no words. [docs/FM1-BUTTONS.md](docs/FM1-BUTTONS.md) shows what every button, knob and key does on every page.
 
 ## Status
 
-Version 2.6. GitHub builds it with JieLi's compiler, runs the checks below and publishes the package with a build attestation. It has been tested on a computer, not yet on an FM-1: the main loop, the USB set-code path and how the symbols read on the panel are unchecked. [SETMAKER.md](SETMAKER.md) lists what has and has not been checked.
+Version 2.8. GitHub builds it with JieLi's compiler, runs the checks below and publishes the package with a build attestation. It has been tested on a computer, not yet on an FM-1: the main loop, the USB set-code path, how the filter, the LFOs, the touch and the drawbars sound and load the chip, and how the symbols read on the panel are unchecked. [SETMAKER.md](SETMAKER.md) lists what has and has not been checked.
 
-Tests (all run by the release workflow): the set logic against the site's own (368 sets, none differ), the ring voice, the app's logic, tracks, effects, sand, chords, the beat (148,270 checks), the set code (C under sanitizers, and its TypeScript twin), exhibition mode, 148 screens, the symbols, the chip rules and the pictures against the site's.
+Tests (all run by the release workflow): the set logic against the site's own (368 sets, none differ), the ring voice, the app's logic, tracks, effects, sand, chords, the voice (the envelope, the filter and the LFOs), touch and sculpt (the strike, the bloom, the drawbars), the beat (148,270 checks), the set code (C under sanitizers, and its TypeScript twin), exhibition mode, 182 screens, the symbols, the chip rules and the pictures against the site's.
 
 ## Install
 
 Installing firmware replaces what is on the FM-1, so save what you want to keep first. The way back is always there: the [FM-1 Firmware Hub](https://thefirmwarehub.com) offers **Back to official V15**, or hold **OCT-** while switching on for the USB rescue (no sound, only the updater). Installing is at your own risk.
 
-1. Download `dinghy-2.6.fwsc` from the [latest release](https://github.com/nattanpp/set-maker-firmware/releases/latest). The package keeps the name of the platform it is built on.
+1. Download `dinghy-2.8.fwsc` from the [latest release](https://github.com/nattanpp/set-maker-firmware/releases/latest). The package keeps the name of the platform it is built on.
 2. Install it over USB from a clone of this repository (or the release's source archive). The installer asks before it writes anything:
 
 ```sh
 pip3 install mido python-rtmidi
-python3 tools/fm1_install.py dinghy-2.6.fwsc
+python3 tools/fm1_install.py dinghy-2.8.fwsc
 python3 tools/fm1_install.py --info          # what runs on the connected FM-1
 ```
 

@@ -646,6 +646,195 @@ def g_demo(c):                                     # plays by itself: a play tri
     c.fillpoly([(6, 5), (6, 10.5), (10.5, 7.75)])
 
 
+# ---- the VOICE and LFO pages (2.7)
+@glyph
+def g_voice(c):                                    # an envelope: up, down to a hold, away
+    c.poly([(1, 13), (4, 2), (7, 7), (11, 7), (14, 13)])
+    c.line(0, 14, 15, 14)
+
+
+@glyph
+def g_lfo(c):                                      # a slow wave, a cycle and a half
+    c.curve(lambda x: 7.5 - 5.5 * math.sin((x - 1) / 14.0 * 3 * math.pi), 1, 14)
+
+
+@glyph
+def g_free(c):                                     # keys, and a line bent up off them: not held to the set
+    for x in (1, 6, 11):
+        c.rect(x, 8, 4, 7)
+    c.arrow(3, 5, 12, 1)
+
+
+@glyph
+def g_attack(c):                                   # a rise
+    c.poly([(1, 14), (13, 2), (13, 14)], True)
+
+
+@glyph
+def g_sustain(c):                                  # a level, held
+    c.rect(1, 5, 14, 9)
+    c.line(4, 9, 11, 9)
+
+
+@glyph
+def g_release(c):                                  # a fall
+    c.poly([(2, 2), (2, 14), (14, 14)], True)
+
+
+@glyph
+def g_flp(c):                                      # low-pass: the top goes
+    c.poly([(1, 4), (8, 4), (14, 13)])
+    c.line(1, 14, 15, 14)
+
+
+@glyph
+def g_fbp(c):                                      # band-pass: a band stays
+    c.poly([(1, 13), (5, 13), (8, 3), (11, 13), (14, 13)])
+
+
+@glyph
+def g_fhp(c):                                      # high-pass: the bottom goes
+    c.poly([(1, 13), (8, 4), (14, 4)])
+    c.line(1, 14, 15, 14)
+
+
+@glyph
+def g_cutoff(c):                                   # where the filter turns: a knob on the knee
+    c.poly([(1, 4), (8, 4), (14, 13)])
+    c.circle(8, 4, 2.4, True)
+
+
+@glyph
+def g_reso(c):                                     # a peak at the knee
+    c.poly([(1, 9), (6, 9), (8, 2), (10, 7), (14, 13)])
+
+
+@glyph
+def g_rate(c):                                     # a slow wave over a fast one
+    c.curve(lambda x: 4 - 2.5 * math.sin((x - 1) / 14.0 * 2 * math.pi), 1, 14)
+    c.curve(lambda x: 11 - 2.5 * math.sin((x - 1) / 14.0 * 4 * math.pi), 1, 14)
+
+
+@glyph
+def g_depth(c):                                    # how far it swings
+    c.arrow(7.5, 7, 7.5, 1)
+    c.arrow(7.5, 8, 7.5, 14)
+    c.line(2, 7, 13, 7)
+    c.line(2, 8, 13, 8)
+
+
+@glyph
+def g_shape(c):                                    # a triangle and a square
+    c.poly([(1, 7), (4, 2), (7, 7)])
+    c.poly([(8, 14), (8, 9), (14, 9), (14, 14)])
+
+
+@glyph
+def g_dest(c):                                     # an arrow into a target
+    c.circle(11, 7.5, 3.8)
+    c.circle(11, 7.5, 1, True)
+    c.arrow(0, 7.5, 6, 7.5)
+
+
+@glyph
+def g_bend(c):                                     # the wheel, and the way it moves
+    c.rect(2, 2, 8, 12)
+    for y in (5, 8, 11):
+        c.line(4, y, 8, y)
+    c.arrow(13, 8, 13, 2, 2)
+    c.arrow(13, 8, 13, 14, 2)
+
+
+@glyph
+def g_octave(c):                                   # an eight and an arrow up
+    c.tiny(1, 3, "8", 2)
+    c.arrow(12, 13, 12, 2)
+
+
+@glyph
+def g_shsine(c):
+    c.curve(lambda x: 7.5 - 5.5 * math.sin((x - 1) / 13.0 * 2 * math.pi), 1, 14)
+
+
+@glyph
+def g_shtri(c):
+    c.poly([(1, 8), (4, 2), (8, 8), (11, 14), (14, 8)])
+
+
+@glyph
+def g_shsq(c):
+    c.poly([(1, 13), (1, 3), (7, 3), (7, 13), (13, 13), (13, 3)])
+
+
+@glyph
+def g_shsaw(c):                                    # a saw that falls and starts again
+    c.poly([(1, 2), (7, 14), (7, 2), (13, 14)])
+
+
+@glyph
+def g_shsteps(c):                                  # a new level each time
+    c.poly([(1, 9), (4, 9), (4, 3), (8, 3), (8, 12), (11, 12), (11, 6), (14, 6)])
+
+
+# ---- the TOUCH and SCULPT pages (2.8)
+@glyph
+def g_touch(c):                                    # a finger on a surface, and the ripples under it
+    c.rect(6, 0, 4, 9)
+    c.line(2, 10, 13, 10)
+    c.arc(7.5, 10, 3, 20, 160)
+    c.arc(7.5, 10, 6, 30, 150)
+
+
+@glyph
+def g_sculpt(c):                                   # drawbars: three slots, a handle on each at its own height
+    for x in (3, 8, 13):
+        c.line(x, 0, x, 15)
+    c.rect(1, 3, 5, 3, True)
+    c.rect(6, 9, 5, 3, True)
+    c.rect(11, 5, 5, 3, True)
+
+
+@glyph
+def g_dyn(c):                                      # a crescendo: the hand speeds up, the sound grows
+    c.line(14, 2, 1, 8)
+    c.line(1, 8, 14, 14)
+    c.line(4, 8, 14, 8)
+
+
+@glyph
+def g_hard(c):                                     # a mallet: a head, a handle
+    c.circle(5, 5, 3.2, True)
+    c.line(7, 7, 14, 14)
+    c.line(8, 6, 15, 13)
+
+
+@glyph
+def g_bloom(c):                                    # partials coming in one after another
+    for i, x in enumerate((1, 4, 7, 10, 13)):
+        c.line(x, 14, x, 13 - 2 * i)
+        c.line(x + 1, 14, x + 1, 13 - 2 * i)
+
+
+@glyph
+def g_life(c):                                     # no two alike: dots, none in line
+    for x, y in ((2, 10), (5, 3), (8, 12), (11, 5), (13, 11), (7, 7)):
+        c.circle(x, y, 1.1, True)
+
+
+@glyph
+def g_slope(c):                                    # a tilt over a baseline
+    c.line(1, 2, 14, 11)
+    c.line(0, 14, 15, 14)
+    c.line(1, 2, 1, 7)
+    c.line(14, 11, 14, 8)
+
+
+@glyph
+def g_sweep(c):                                    # a spotlight over some partials: the bars outside it short
+    c.rect(4, 0, 7, 16)
+    for x, h in ((1, 4), (6, 12), (8, 9), (13, 5)):
+        c.line(x, 15, x, 15 - h)
+
 NAMES = list(G)
 
 

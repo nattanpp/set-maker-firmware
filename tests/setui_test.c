@@ -43,6 +43,7 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 #define TRK_TAG_UI(w, r) TRK_TAG(w, r)
 static volatile uint32_t trk_on;                /* (dinghy.c's: the loops run) */
 static uint32_t ui_bpm(void) { return 120; }
+static uint32_t play_vel_last = 87;             /* (dinghy.c's: the last key's velocity) */
 #include "setui.h"
 
 static unsigned shot_n;
@@ -294,7 +295,7 @@ int main(int argc, char **argv)
         page(base, "scope-pinned-target", PG_TONE);
         ui_sc_hold = 1; FEED(60); ui_tone_live(); page(base, "scope-frozen", PG_TONE);
         ui_sc_hold = 0; ui_pin = 0xFFu; ui_tone_view = 0; SILENCE(); way_pick(WAY_CONTROL); recompute();
-        for (k = 0; k < 11u; k++) {             /* the picker, at each of its eleven places */
+        for (k = 0; k < PICK_N; k++) {          /* the picker, at each of its fifteen places */
             char nm[24];
             lcd_fill(0, 0, 240, 240, C_BG);
             ui_page = PG_MAKE; ui_head(); ui_picker(k);   /* (as the app does it: the page it came from, then the picker alone) */
@@ -322,13 +323,62 @@ int main(int argc, char **argv)
         }
         set.ch = 0; set.sync_int = 1; set.click = 0; link_mode = 0; set.tempo = 120; set.demo = 0;
     }
+    {                                           /* VOICE and LFO (2.7): the set mode, the free mode, the filter, the envelope, the two LFOs */
+        vc_t *v = &set.voice;
+        vc_defaults(v); v->ring_i = (uint8_t)vc_ring_near(261626u);
+        ui_vc_row = 0; ui_lf_row = 0;
+        page(base, "voice-set", PG_VOICE);
+        v->mode = 1; v->oct = 4; v->att = 3; v->sus = 4; v->rel = 4; v->ftype = 1; v->cut = 20; v->res = 4; ui_vc_row = 2;
+        page(base, "voice-free", PG_VOICE);
+        v->mode = 3; v->oct = 1; v->att = 7; v->sus = 8; v->rel = 7; v->ftype = 2; v->cut = 12; v->res = 7; ui_vc_row = 5; v->ring_i = 40;
+        page(base, "voice-free-wide", PG_VOICE);
+        v->mode = 0; v->att = 0; v->sus = 8; v->rel = 0; v->ftype = 3; v->cut = 28; v->res = 1; ui_vc_row = 7;
+        page(base, "voice-set-hold", PG_VOICE);
+        vc_defaults(v); v->ring_i = (uint8_t)vc_ring_near(261626u);
+        ui_lf_row = 0; page(base, "lfo-off", PG_LFO);
+        v->mode = 1; v->rate[0] = 7; v->depth[0] = 3; v->shape[0] = 0; v->dest[0] = 3; v->rate[1] = 13; v->depth[1] = 6; v->shape[1] = 3; v->dest[1] = 2;
+        ui_lf_row = 1; page(base, "lfo-vibrato", PG_LFO);
+        v->mode = 0; v->rate[0] = 10; v->depth[0] = 8; v->shape[0] = 2; v->dest[0] = 1; v->rate[1] = 0; v->depth[1] = 5; v->shape[1] = 4; v->dest[1] = 2;
+        ui_lf_row = 6; page(base, "lfo-tremolo-steps", PG_LFO);
+        vc_defaults(v); v->ring_i = (uint8_t)vc_ring_near(261626u);
+        ui_vc_row = 0; ui_lf_row = 0;
+    }
+    {                                           /* TOUCH and SCULPT (2.8): the defaults, struck, bowed, and drawbars set and a spotlight on */
+        ts_t *t = &set.touch;
+        static const uint8_t LV[8] = {180, 120, 90, 60, 40, 30, 20, 8};
+        uint32_t i;
+        for (i = 0; i < 8u; i++) rs_lv[i] = LV[i];
+        ts_defaults(t); ui_ts_row = 0; ui_sc_bar = 0;
+        page(base, "touch-off", PG_TOUCH);
+        t->dyn = 4; t->hard = 4; t->bloom = 0; t->life = 3; ui_ts_row = 1;
+        page(base, "touch-struck", PG_TOUCH);
+        t->dyn = 0; t->hard = 0; t->bloom = 5; t->life = 2; ui_ts_row = 2;
+        page(base, "touch-bowed", PG_TOUCH);
+        ts_defaults(t); ui_sc_bar = 0;
+        page(base, "sculpt-default", PG_SCULPT);
+        t->bar[0] = 6; t->bar[1] = 0; t->bar[2] = 10; t->bar[3] = 8; t->bar[4] = 3; t->bar[5] = 9; t->bar[6] = 1; t->bar[7] = 8;
+        t->slope = 3; t->sw_pos = 14; t->sw_dep = 5; t->sw_wid = 2; ui_sc_bar = 2;
+        page(base, "sculpt-sculpted", PG_SCULPT);
+        ui_sc_bar = 1;
+        page(base, "sculpt-muted", PG_SCULPT);
+        t->slope = -6; t->sw_pos = 0; t->sw_dep = 7; t->sw_wid = 3; ui_sc_bar = 7;
+        page(base, "sculpt-wide", PG_SCULPT);
+        ts_defaults(t); ui_ts_row = 0; ui_sc_bar = 0;
+        for (i = 0; i < 8u; i++) rs_lv[i] = 0;
+        play_vel_last = 0;
+        page(base, "touch-quiet", PG_TOUCH);
+        play_vel_last = 87;
+    }
     {                                           /* every notice the app raises (dinghy.c), on the page where it arises */
         uint32_t k;
         static const struct { const char *msg; uint32_t pg; } N[] = {
             {"NO SOUND", PG_MIX}, {"EMPTY", PG_MAKE}, {"SILENCE", PG_TONE}, {"PINNED", PG_KEYS}, {"UNPINNED", PG_KEYS}, {"RESET", PG_MAKE},
             {"NOT MADE", PG_EXHIB}, {"CLEARED", PG_EXHIB}, {"2 OF 4", PG_EXHIB}, {"BYPASSED", PG_FX}, {"ON", PG_FX}, {"ALL OFF", PG_FX},
             {"LEFT OUT", PG_MAKE}, {"KEPT", PG_MAKE}, {"COLLECTED", PG_MAKE}, {"CODE IN", PG_MAKE}, {"CODE OUT", PG_MAKE},
-            {"EXHIBITION", PG_TONE}, {"STOPPED", PG_MAKE}, {"EXHIBITION ON", PG_GLOBAL}, {"EXHIBITION OFF", PG_GLOBAL}};
+            {"EXHIBITION", PG_TONE}, {"STOPPED", PG_MAKE}, {"EXHIBITION ON", PG_GLOBAL}, {"EXHIBITION OFF", PG_GLOBAL},
+            {"FREE", PG_VOICE}, {"SET", PG_VOICE}, {"HOLD", PG_VOICE}, {"RINGS", PG_VOICE}, {"LEVEL", PG_LFO}, {"CUTOFF", PG_LFO},
+            {"PITCH", PG_LFO}, {"NOWHERE", PG_LFO}, {"SWEEP", PG_LFO}, {"STRUCK", PG_TOUCH}, {"BOWED", PG_TOUCH},
+            {"MUTED", PG_SCULPT}, {"BACK", PG_SCULPT}, {"ALONE", PG_SCULPT}, {"ALL", PG_SCULPT}};
         char nm[32];
         for (k = 0; k < sizeof N / sizeof N[0]; k++) {
             char *q;

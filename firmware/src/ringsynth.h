@@ -11,7 +11,25 @@
  * loud, whether a let-go key damps it. Level, decay and the partials heard are captured when the ring starts.
  * Voices share a budget of partials (RS_PBUDGET): a new ring that does not fit takes the oldest voices' places, so the
  * audio interrupt's time is bounded whatever is played. Amplitude is kept in Q30 per partial and moved down once per block
- * by its loss (Q24), then ramped linearly across the block, so even a 30 s partial decays smoothly. */
+ * by its loss (Q24), then ramped linearly across the block, so even a 30 s partial decays smoothly.
+ *
+ * A key may also ask for an envelope (VOICE page): an attack (the ring rises over up to 2.5 s), a sustain (0 the bell as it
+ * was, 8 it holds as long as the key is down) and a release (how it ends when the key is let go). All three zero is the bell
+ * exactly as before, sample for sample. Loops and plans never ask for a sustain: nothing would let them go.
+ * rs_bend scales every partial's step by a live factor (Q16, 65536 none): the free mode's pitch bend and vibrato. The
+ * app keeps it at 65536 in the set mode, where pitch is given.
+ *
+ * 2.8, touch. A key may also ask for (event fields hd, bl, lf; all zero is the bell as it was):
+ *   hardness  a soft strike (a low velocity) darkens the partials the higher they sit in pitch, a hard one (127) leaves the
+ *             ring as measured; done once, when the ring starts.
+ *   bloom     the partials come in one after another, the loudest (the ring's pitch) at once, each next one a step later; a
+ *             partial's decay starts when it does. Needs a hold, or a long ring, to be heard.
+ *   life      no two strikes alike: each partial's level, decay and (above the pitch partial, by up to 4 cents) tuning move a
+ *             little, by chance, within bounds. The pitch partial is never tuned: pitch stays the given.
+ * And for everything that sounds: rs_mask_tgt, the drawbars of SCULPT. Eight gains, one for each partial slot of a ring (the 1st is
+ * the ring's pitch partial, the rest follow in the order its data lists them, roughly the strongest first), live: they move toward
+ * the target a quarter of the way each block, so a turned knob glides. rs_lv gives the loudness of each slot, across every voice,
+ * for the screen. */
 #ifndef RINGSYNTH_H
 #define RINGSYNTH_H
 #include <stdint.h>
@@ -28,18 +46,29 @@
 #define RS_NYQ_INIT 1803886264u                 /* 0.42 x 2^32: a partial above this is not played */
 #define RS_A_FLOOR 131072u                      /* Q30: under this (-78 dB) a partial counts as gone */
 
+/* the envelope's attack: the rise in Q16 a block (a block is 5.8 ms), for 0 (none), 6, 25, 60, 150, 400, 1000, 2500 ms */
+static const uint32_t RS_ATT_INC[8] = {0u, 63406u, 15217u, 6341u, 2536u, 951u, 380u, 152u};
+/* the release: the loss in Q24 a block that takes a ring 60 dB down in 80, 200, 500, 1200, 2500, 5000, 10000 ms (0: as before) */
+static const uint32_t RS_REL_LOSS[8] = {0u, 6613961u, 3048021u, 1292974u, 551367u, 266956u, 134013u, 67141u};
+
+/* the bloom: blocks from one partial's start to the next (a block is 5.8 ms: 17 ms to 1.4 s), and the Q16 rise a block (twice that long) */
+static const uint32_t RS_BL_DELAY[8] = {0u, 3u, 7u, 15u, 30u, 60u, 120u, 240u};
+static const uint32_t RS_BL_INC[8] = {0u, 8192u, 4096u, 2048u, 1057u, 537u, 271u, 136u};
+
 typedef struct {
     uint8_t type;                               /* 1 on, 2 off (by tag), 3 all off */
     uint8_t vel, ring, heard, dscale, damp, cut;
+    uint8_t att, sus, rel;                      /* the envelope: attack 0..7, sustain 0..8, release 0..7 (all 0: the bell as it was) */
+    uint8_t hd, bl, lf;                         /* touch: hardness 0..7, bloom 0..7, life 0..7 (all 0: the bell as it was) */
     uint16_t tag;                               /* who struck it: a key's ring + 1, or the track's number x 256 + the ring + 1 */
     uint32_t ratio;                             /* Q16: 65536 plays the ring as measured; a Correction cut moves it */
 } rs_ev;
 
 typedef struct {
     uint32_t step[RS_NP], ph[RS_NP], a[RS_NP], loss[RS_NP];
-    uint32_t age;
-    uint16_t tag;
-    uint8_t live, released, fade, has_pend, damp, pc;
+    uint32_t age, env, att_inc;                 /* env: the attack's rise so far, Q16 (65536 once it is up) */
+    uint16_t tag, hold;                         /* hold: blocks since the strike (stops at 65535), what the bloom runs on */
+    uint8_t live, released, fade, has_pend, damp, pc, sus, rel, bl;
     rs_ev pend;
 } rs_voice;
 
@@ -48,6 +77,17 @@ static rs_voice rs_v[RS_NV];
 static rs_ev rs_q[RS_QN];
 static volatile uint32_t rs_qw, rs_qr;
 static uint32_t rs_age;
+static volatile uint32_t rs_bend = 65536u;      /* every partial's step x this (Q16): the free mode's bend; 65536 leaves pitch as given */
+static volatile uint32_t rs_mask_tgt[RS_NP] = {65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u};   /* SCULPT's drawbars (Q16) */
+static uint32_t rs_mask_cur[RS_NP] = {65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u};          /* where they are now */
+static volatile uint8_t rs_lv[RS_NP];           /* how loud each partial slot sounds now, over all voices (0..255), for the screen */
+static uint32_t rs_rng = 0x9E3779B9u;           /* the life's chance */
+
+static int32_t rs_rand(void)                    /* -127..127 */
+{
+    rs_rng ^= rs_rng << 13; rs_rng ^= rs_rng >> 17; rs_rng ^= rs_rng << 5;
+    return (int32_t)((rs_rng >> 9) % 255u) - 127;
+}
 
 /* the sine: a full cycle over 2^32 -> -32767..32767 (a refined parabola, ~0.1 %; the same as dinghy.c's) */
 static int32_t rs_sine(uint32_t ph)
@@ -94,9 +134,48 @@ static void rs_init_voice(rs_voice *v, const rs_ev *e)
         l = (uint32_t)(((uint64_t)l * cf) >> 16);
         v->loss[p] = l < 1u ? 1u : l > 16777216u ? 16777216u : l;
     }
+    if (e->hd && vel < 127u && pc > 1u) {       /* hardness: the softer the strike, the more the higher partials are held back */
+        uint32_t hd = e->hd > 7u ? 7u : e->hd;
+        for (p = 0; p < RS_NP; p++) {
+            uint32_t q, rk = 0, red;
+            if (!v->a[p]) continue;
+            for (q = 0; q < RS_NP; q++)         /* (the partial's place in pitch among those that sound: 0 the lowest) */
+                if (v->a[q] && v->step[q] < v->step[p]) rk++;
+            rk = rk * 7u / (pc - 1u);
+            red = ((127u - vel) * hd * rk * 29491u) / 6223u;      /* up to 0.9 (Q15) at the softest, the highest, the most */
+            v->a[p] = (uint32_t)(((uint64_t)v->a[p] * (32768u - red)) >> 15);
+        }
+    }
+    if (e->lf) {                                /* life: each strike a little different */
+        int32_t lf = e->lf > 7u ? 7 : (int32_t)e->lf;
+        for (p = 0; p < RS_NP; p++) {
+            int32_t r1, r2, r3, j;
+            uint32_t g, l;
+            if (!v->a[p]) continue;
+            r1 = rs_rand(); r2 = rs_rand(); r3 = rs_rand();
+            j = (r1 * lf * 6) / 127;            /* tenths of a dB, up to 4.2 (x 1.48 up, x 0.67 down) */
+            g = j >= 0 ? (uint32_t)(32768 + 377 * j) : 1073741824u / (uint32_t)(32768 - 377 * j);
+            v->a[p] = (uint32_t)(((uint64_t)v->a[p] * g) >> 15);
+            l = (uint32_t)(((uint64_t)v->loss[p] * (uint32_t)(32768 + r2 * lf * 9)) >> 15);
+            v->loss[p] = l < 1u ? 1u : l > 16777216u ? 16777216u : l;
+            if (p) {                            /* (never the pitch partial) up to 4 cents */
+                uint64_t st = ((uint64_t)v->step[p] * (uint32_t)(65536 + (r3 * lf * 11) / 64)) >> 16;
+                v->step[p] = st < RS_NYQ_INIT ? (uint32_t)st : 0u;
+                if (!v->step[p]) v->a[p] = 0;
+            }
+        }
+        pc = 0;
+        for (p = 0; p < RS_NP; p++) if (v->a[p]) pc++;
+    }
     v->pc = (uint8_t)pc;
     v->tag = e->tag;
+    v->bl = e->bl > 7u ? 7u : e->bl;
+    v->hold = 0;
     v->damp = e->damp;
+    v->sus = e->sus > 8u ? 8u : e->sus;
+    v->rel = e->rel > 7u ? 7u : e->rel;
+    v->att_inc = RS_ATT_INC[e->att > 7u ? 7u : e->att];
+    v->env = v->att_inc ? 0u : 65536u;
     v->released = 0;
     v->fade = 0;
     v->has_pend = 0;
@@ -150,17 +229,24 @@ static void rs_drain(void)
 }
 
 /* main loop: queue an event (the interrupt reads it at its next block; RS_QN deep, the oldest lost if it never runs) */
-static void rs_post(uint32_t type, uint32_t tag, uint32_t vel, uint32_t ring, uint32_t ratio_q16, uint32_t heard,
-                    uint32_t dscale, uint32_t damp, uint32_t cut)
+static void rs_post_ex(uint32_t type, uint32_t tag, uint32_t vel, uint32_t ring, uint32_t ratio_q16, uint32_t heard,
+                       uint32_t dscale, uint32_t damp, uint32_t cut, uint32_t att, uint32_t sus, uint32_t rel, uint32_t touch)
 {
     rs_ev *e = &rs_q[rs_qw % RS_QN];
     e->type = (uint8_t)type; e->tag = (uint16_t)tag; e->vel = (uint8_t)vel; e->ring = (uint8_t)ring;
     e->heard = (uint8_t)heard; e->dscale = (uint8_t)dscale; e->damp = (uint8_t)damp; e->cut = (uint8_t)cut;
+    e->att = (uint8_t)att; e->sus = (uint8_t)sus; e->rel = (uint8_t)rel;
+    e->hd = (uint8_t)(touch & 7u); e->bl = (uint8_t)((touch >> 3) & 7u); e->lf = (uint8_t)((touch >> 6) & 7u);   /* (touch: hardness | bloom << 3 | life << 6) */
     e->ratio = ratio_q16;
 #ifdef RING_PUBLISH
     RING_PUBLISH();                             /* (the compiler may not move the stores above past the counter) */
 #endif
     rs_qw = rs_qw + 1u;                         /* (after the fields: the interrupt sees whole events) */
+}
+static void rs_post(uint32_t type, uint32_t tag, uint32_t vel, uint32_t ring, uint32_t ratio_q16, uint32_t heard,
+                    uint32_t dscale, uint32_t damp, uint32_t cut)
+{
+    rs_post_ex(type, tag, vel, ring, ratio_q16, heard, dscale, damp, cut, 0u, 0u, 0u, 0u);     /* (the bell as it was) */
 }
 
 static uint32_t rs_alive(void)                  /* bit v: voice v still rings (for a "quiet" test) */
@@ -182,38 +268,75 @@ static uint32_t rs_partials(void)               /* partials sounding now (for th
 /* One block, from the audio interrupt: add the voices to mix[0..n-1] (mono, Q15 at full scale; no clipping here). */
 static void rs_audio(int32_t *mix, uint32_t n)
 {
-    uint32_t vi, p, i;
+    uint32_t vi, p, i, bend = rs_bend, mask_on = 0, m0[RS_NP], m1[RS_NP], lvn[RS_NP];
     if (n > RS_BLOCK_MAX) n = RS_BLOCK_MAX;
     rs_drain();
+    for (p = 0; p < RS_NP; p++) {               /* the drawbars glide to where they were set: a quarter of the way each block */
+        int32_t d = (int32_t)rs_mask_tgt[p] - (int32_t)rs_mask_cur[p];
+        m0[p] = rs_mask_cur[p];
+        m1[p] = (d >> 2) == 0 ? rs_mask_tgt[p] : (uint32_t)((int32_t)m0[p] + (d >> 2));
+        rs_mask_cur[p] = m1[p];
+        if (m0[p] != 65536u || m1[p] != 65536u) mask_on = 1;
+        lvn[p] = 0;
+    }
     for (vi = 0; vi < RS_NV; vi++) {
         rs_voice *v = &rs_v[vi];
-        uint32_t any = 0, pc = 0;
+        uint32_t any = 0, pc = 0, e0, e1;
         if (!v->live) continue;
+        e0 = v->env; e1 = e0;
+        if (e0 < 65536u) { e1 = e0 + v->att_inc; if (e1 > 65536u) e1 = 65536u; }      /* the attack rises a block's worth */
         for (p = 0; p < RS_NP; p++) {
-            uint32_t a0 = v->a[p], a1;
+            uint32_t a0 = v->a[p], a1, st = v->step[p], g0 = 65536u, g1 = 65536u, begun = 1;
             if (!a0) continue;
+            if (v->bl && p) {                   /* the bloom: this partial comes in a little after the one before it */
+                uint32_t s0 = p * RS_BL_DELAY[v->bl & 7u], h0 = v->hold, ii = RS_BL_INC[v->bl & 7u];
+                g0 = h0 <= s0 ? 0u : (h0 - s0) * ii;
+                g1 = h0 + 1u <= s0 ? 0u : (h0 + 1u - s0) * ii;
+                if (g0 > 65536u) g0 = 65536u;
+                if (g1 > 65536u) g1 = 65536u;
+                begun = h0 >= s0;
+            }
             if (v->fade) a1 = 0;
+            else if (!begun) a1 = a0;           /* (it does not decay before it has begun) */
             else {
                 uint32_t le = v->loss[p];
-                if (v->released && v->damp) {   /* a key let go damps the bell: ~0.2 s */
-                    le = (le << 2) + 524288u;
-                    if (le > 16777216u) le = 16777216u;
-                }
+                if (v->released) {
+                    if (v->rel) le = RS_REL_LOSS[v->rel & 7u];        /* a release asked for: the same for every partial */
+                    else if (v->damp) {         /* a key let go damps the bell: ~0.2 s */
+                        le = (le << 2) + 524288u;
+                        if (le > 16777216u) le = 16777216u;
+                    }
+                } else if (v->sus)              /* held: the loss shrinks with the sustain, 8 holds it still */
+                    le = v->sus >= 8u ? 0u : (uint32_t)(((uint64_t)le * (8u - v->sus)) >> 3);
                 a1 = a0 - (uint32_t)(((uint64_t)a0 * le) >> 24);
             }
-            if (n) {
-                int32_t cur = (int32_t)a0, da = ((int32_t)a1 - (int32_t)a0) / (int32_t)n;
-                uint32_t ph = v->ph[p], st = v->step[p];
-                for (i = 0; i < n; i++) {
-                    ph += st;
-                    mix[i] += (rs_sine(ph) * (cur >> 15)) >> 15;
-                    cur += da;
+            if (bend != 65536u) {               /* the free mode's bend: above the Nyquist limit a partial is silent */
+                uint64_t s2 = ((uint64_t)st * bend) >> 16;
+                st = s2 < RS_NYQ_INIT ? (uint32_t)s2 : 0u;
+            }
+            if (n && st) {
+                uint32_t f0 = e0, f1 = e1, x0, x1;
+                if (g0 != 65536u || g1 != 65536u) { f0 = (uint32_t)(((uint64_t)f0 * g0) >> 16); f1 = (uint32_t)(((uint64_t)f1 * g1) >> 16); }
+                if (mask_on) { f0 = (uint32_t)(((uint64_t)f0 * m0[p]) >> 16); f1 = (uint32_t)(((uint64_t)f1 * m1[p]) >> 16); }
+                x0 = f0 == 65536u ? a0 : (uint32_t)(((uint64_t)a0 * f0) >> 16);   /* the amplitude the block starts at ... */
+                x1 = f1 == 65536u ? a1 : (uint32_t)(((uint64_t)a1 * f1) >> 16);   /* ... and ends at */
+                if ((x1 >> 19) > lvn[p]) lvn[p] = (x1 >> 19) > 255u ? 255u : (x1 >> 19);
+                if (x0 | x1) {                  /* (a muted partial costs nothing) */
+                    int32_t cur = (int32_t)x0, da = ((int32_t)x1 - (int32_t)x0) / (int32_t)n;
+                    uint32_t ph = v->ph[p];
+                    for (i = 0; i < n; i++) {
+                        ph += st;
+                        mix[i] += (rs_sine(ph) * (cur >> 15)) >> 15;
+                        cur += da;
+                    }
+                    v->ph[p] = ph;
                 }
-                v->ph[p] = ph;
             }
             v->a[p] = a1;
             if (a1 >= RS_A_FLOOR) { any = 1; pc++; }
         }
+        v->env = e1;
+        if (v->hold < 65535u) v->hold++;
         v->pc = (uint8_t)pc;
         if (v->fade) {
             v->live = 0;
@@ -222,6 +345,10 @@ static void rs_audio(int32_t *mix, uint32_t n)
         } else if (!any) {
             v->live = 0;
         }
+    }
+    for (p = 0; p < RS_NP; p++) {               /* the loudness the screen shows: up at once, down over a fifth of a second */
+        uint32_t old = rs_lv[p];
+        rs_lv[p] = (uint8_t)(lvn[p] >= old ? lvn[p] : old - (old >> 3) - (old ? 1u : 0u));
     }
 }
 #endif

@@ -3,7 +3,9 @@
 The whole of [Set-maker](https://www.set-maker.eu/) on an M-VAVE FM-1: you make a set of bell rings by one of four
 ways, read what it leaves out, hear it on the keys, collect four sets in an exhibition, play the four together (and what
 they left out) as the tracks of a multitrack, send a set to the site and back as a code, leave it playing on its own in a
-room, and shape the sound with four effects. The site is the demo. This firmware is the instrument.
+room, shape the sound with four effects, an envelope, a filter and two LFOs, play it free of the set (VOICE), and play it with touch: a strike that feels
+the hand and drawbars that change a ringing bell (TOUCH and SCULPT). The site is the
+demo. This firmware is the instrument.
 
 It is a fork of [Dinghy](https://github.com/zvenson/dinghy) (GPL-3.0): the update path, the USB rescue, MIDI, USB audio,
 the panel and the screen driver are Dinghy's. The app on top (`firmware/src/dinghy.c` and the headers it includes) is new.
@@ -11,7 +13,8 @@ the panel and the screen driver are Dinghy's. The app on top (`firmware/src/ding
 ## The idea, as the instrument carries it
 
 **A set is what it leaves out.** Of the 200 rings in the pool (60 measured on the Lurie Carillon, 140 synthetic), a set
-keeps some and leaves the rest. Pitch is the given: a ring is never transposed, a key never bends it. What you work is
+keeps some and leaves the rest. Pitch is the given: in a set a ring is never transposed and a key never bends it (the free mode, which you switch on yourself on
+VOICE, is the one place that does). What you work is
 the tone, and what you choose is where the boundary falls. The four ways draw it differently:
 
 | Way | The boundary is drawn by | Keeps (as it starts) |
@@ -29,15 +32,15 @@ lines of the label (Quotes, Fixed, Risked, Given, Chosen, Pays, Remainder), and 
 
 | Control | What it does |
 | --- | --- |
-| Keys | Play the members of the current list, lowest to highest, 27 to a bank. Key 1 from the left is the bank's first member. A key never transposes. |
-| OCT- / OCT+ | The previous or next bank of keys (a set of 200 rings is 8 banks). Both together: back to the first bank. |
+| Keys | Play the members of the current list, lowest to highest, 27 to a bank. Key 1 from the left is the bank's first member. In the set mode a key never transposes. In the free mode (VOICE) the 27 keys are semitones of one ring. |
+| OCT- / OCT+ | The previous or next bank of keys (a set of 200 rings is 8 banks). Both together: back to the first bank. In the free mode they are the octave instead (seven of them), and both together are the middle one. |
 | PRESETS | The way: Control, Correction, Gathering, Ordering. Going back to a way keeps what you made there. |
 | HOME | MAKE: the page of the way. Press it again for the PITCH MAP, and again for the KEYBOARD (see The tools). It acts when it is let go. Held, with SELECT turned: the page picker (see Symbols, and what is hidden). |
 | SAVE | LABEL: the set's label, field by field. |
 | EDIT | TONE: one ring's tone. Press it again to turn through the ring's pictures: BOWL, FADE, SPECTRUM, SAND, SCOPE (the wave and the tuner), then the bars again. Held for 0.7 s: the scope at once (held again, back to the bars). |
 | SEQ | EXHIBITION: the four collected sets. Press it again for TRACKS: the four and the rings they left out as a multitrack, and again for LANES: the loops side by side. Held for 0.7 s: the lanes at once (held again, back to the exhibition). |
 | GLO | GLOBAL: MIDI channel, sync, tempo, click, VIBE LINK, and exhibition mode (ENV). Again: back to MAKE. |
-| LFO | HELP (toggle): four cards, SELECT or ALGORITHM turns them: the panel, the hidden chords, the symbols, about. |
+| LFO | VOICE (see The voice): the envelope, the filter, the free mode. Again: the LFO page. Again: TOUCH. Again: SCULPT (see Touch and sculpt). Again: back to where you were. It acts when it is let go. Held for 0.7 s: HELP, four cards, SELECT or ALGORITHM turns them: the panel, the hidden chords, the symbols, about (held again: back to MAKE). |
 | ARP | Hear what the set left out: the keys play the left-out rings instead. |
 | REC | Collect the current set into the exhibition's slot for its way. On GLOBAL it is tap tempo. |
 | PLAY | Play the set (again to stop). On GLOBAL it starts and stops the transport. On EXHIBITION it plays all four together. On TRACKS it starts and stops the loops (and the transport with them). |
@@ -130,14 +133,106 @@ catalogue pitch). The scope averages four samples into one (11,025 Hz stored, 46
 is weakened or folded down in the trace; the peak and the tuner do not depend on it. The tools cost 1.3 KB of RAM (the
 scope's store, 1 KB, is the largest) and, on a computer's compiler at its small setting, about 16 KB of code.
 
+## The voice
+
+**From 2.7 the keys can be played.** Two new pages, VOICE and LFO (the LFO button, tapped), change how a key sounds, and
+a free mode lets the keys leave the set. None of it touches how a set is made, what the label says, or what the exhibition
+plays: a set, MAKE, the tracks, the loops, the plans and the exhibition keep the pitch rule and the bell's own envelope
+unless the setting is one you chose (the envelope and the filter are on the keys and everything that sounds; the free mode
+and the pitch LFO are on the keys only).
+
+**VOICE** has eight rows (SELECT moves, ALGORITHM changes the row under the cursor):
+
+| Row | What it does |
+| --- | --- |
+| Mode | SET (as before: a key plays the set's ring as measured; nothing bends it) or FREE: the keys are the 27 semitones of **one** ring, chosen on the next row; the pitch wheel (and the SMK-37's) bends it by 2, 7 or 12 semitones, the number on the row; OCT- and OCT+ are octaves. The key C4 (the eighth from the left) plays the ring as measured. The mode is also on SEL. |
+| Ring | The ring the free mode plays, the 200 in pitch order, shown as its pitch and number. (It starts on the ring nearest middle C.) |
+| Attack | 0, 6, 25, 60, 150, 400 ms, 1 s, 2.5 s: how long a key takes to come up. At 0 it is struck as the bell always was. |
+| Sustain | 0 to 8. At 0 the ring decays as it was measured. At 8 a held key does not decay at all (an organ). In between, the decay of a held key is slowed by that fraction (4 rings twice as long). Letting go always releases. ENV toggles 0 and 8. |
+| Release | Off, 80 ms, 0.2, 0.5, 1.2, 2.5, 5, 10 s: how long a let-go key takes to fall by 60 dB. Off is what the firmware did before: with damping off the ring rings on; with damping on it is damped in 0.2 s. A release set beats the damping. |
+| Filter | Off, low-pass, band-pass, high-pass: a resonant two-pole filter (12 dB an octave) on everything that sounds. |
+| Cutoff | 32 steps from 100 Hz to 16 kHz (the same grid as the effects' boundary). |
+| Resonance | 0 to 7. At 7 the filter rings at the cutoff; it stays stable at every setting. |
+
+The knobs are K1 attack, K2 release, K3 cutoff, K4 resonance (the level is not on this page, the LFO page, TOUCH or SCULPT: it is on the
+others). FX held puts the whole voice back to the set mode, no envelope, no filter.
+
+**LFO** has two low-frequency oscillators, four rows each: rate, depth, shape and destination. The rate is 0.05 to 20 Hz in
+eleven steps, or on the beat (a bar, 2 beats, 1, a half, a quarter) at the tempo of the transport, so a rate on the beat follows
+the clock; depth is 0 to 8; the shape is a sine, a triangle, a square, a falling saw, or steps (a new random level each cycle); the
+destination is nowhere, the level (a tremolo, up to silence at full depth), the cutoff (at full depth, 16 of its 32 steps each way, about three and a half octaves; the filter has to be on to hear it) or, in the free mode only, the pitch (a vibrato of up to a semitone) or, from 2.8, the sweep (see Touch and sculpt). The knobs are K1 and K2 the first
+LFO's rate and depth, K3 and K4 the second's; SEL steps the destination of the LFO under the cursor, ENV its shape. FX held puts both
+back to no depth. The LFO button's light stays on while an LFO is going somewhere.
+
+**What the mode changes in the pitch rule.** The set mode is the rule as before. The free mode exists because a player asked for an
+instrument and not a set: it plays one ring as semitones of an equal temperament (a ring is not tuned, only transposed), and the
+pitch LFO and the wheel bend it. It is a mode you switch on, it is shown on every page's status row (the free-mode symbol and the
+octave stand where the bank was), the keys glow while they are held in it, and the sets, the label and the exhibition never use it.
+
+**How it is done.** The envelope is in the ring voice (`ringsynth.h`): an attack ramp, a release loss per block and a sustain scale
+on the decay, all tables of integers, and a bend that multiplies every partial's step (partials pushed above the Nyquist limit fall
+silent). The filter and the LFOs are `setvoice.h`: integers only (a state-variable filter in the trapezoidal form, 64-bit multiplies,
+no division), the gain and the cutoff ramped across each 256-sample block, and the filter's state kept in range so that no setting
+can blow it up. The state is 20 bytes of the saved settings; **the saved settings are reset once** (version 7).
+
+## Touch and sculpt
+
+**From 2.8 the screen is an instrument, and a held key is a gesture.** Two more pages, TOUCH and SCULPT (the LFO button, tapped:
+VOICE, LFO, TOUCH, SCULPT, then back to where you were), and a fifth destination for each LFO, the sweep. All of it is on top of
+the set. With the settings as they start the sound is bit for bit what 2.7 made (the engine was run beside 2.7's source over 1,500
+blocks of struck, held and let-go rings, with a hash of every sample: identical; that comparison was a one-off, it is not in the
+test folder), and the pitch rule is untouched: a ring's own pitch partial is never retuned, whatever is set.
+
+**What the keys can and cannot feel.** The FM-1's own keys are switches. They carry no velocity and no pressure, and the firmware
+strikes them at 100; a real velocity comes only from MIDI and the SMK-37's keys. So the touch is built from what a hand can do on a
+switch: how fast it plays, how long it holds, and which knob it turns while a ring sounds.
+
+**TOUCH** has four rows, 0 to 7 (SELECT moves, ALGORITHM changes the row under the cursor; the knobs are the four rows):
+
+| Row | What it does |
+| --- | --- |
+| Dynamics | The speed of playing becomes the strike's velocity, on the FM-1's own keys only. The gap since the last key went down (30, 60, 100, 160, 250, 400, 650, 1000 ms) gives a velocity of 127, 122, 115, 108, 100, 90, 80, 70: a roll is struck hard, a pause softly. The row narrows that toward 100 (at 4 the range is 83 to 115). At 0 every key is struck at 100, as before. |
+| Hardness | How much a soft strike darkens the ring. At each strike every partial is held back by (127 minus the velocity) times the hardness times the partial's place by pitch (the lowest none, the highest the most). At velocity 127 nothing is taken off, whatever the hardness; at hardness 7 and velocity 70 the highest partial loses about two fifths of its level. Pitch is not touched. |
+| Bloom | How slowly a held key opens. The ring's own pitch comes at once and the other partials follow one after another, each a step later than the one before: 17 ms a step at 1, 1.4 s at 7, each rising over about twice a step. A partial does not begin to decay until it has begun, and the voice does not end until every partial has rung out. |
+| Life | How much each strike differs from the last: every partial's level moves by up to 4.2 dB (a factor of 0.67 to 1.48), its decay by up to 24 percent, and every partial but the ring's own pitch is tuned by up to 4 cents (at 7). The same ring struck twice is not the same strike. |
+
+The keys, and only the keys, get these four; the loops, the tracks and the exhibition play the rings as they always did. SEL is the
+STRUCK preset (dynamics 4, hardness 4, bloom off, life 3), ENV the BOWED one (dynamics 0, hardness 0, bloom 5, life 2, and on VOICE
+an attack of 3 and the sustain at its top). FX held puts the four back to 0. K3 is the bloom here, not the level. Under the rows a
+strip shows the last strike's velocity and eight bars, one for each partial slot, as they sound now across every voice.
+
+**SCULPT** has eight drawbars, one for each partial slot of a ring: the first is the ring's own pitch, the others follow in the
+order the ring's data lists them, roughly the strongest first. A drawbar is 0 to 10: 0 mutes, 1 to 10 are minus 30, 21, 15, 11, 8, 5
+and 3 dB, 0 dB (8, the ring as measured), plus 3 and plus 6 dB. It acts on **everything that sounds**, and at once: a bell that is
+ringing changes as the bar moves, gliding a quarter of the way to the new level each 5.8 ms block, so a turned knob does not click.
+Only loudness moves. Three macros work on the eight together:
+
+| Macro | What it does |
+| --- | --- |
+| Slope (K1, minus 8 to 8) | Tilts the ring: a partial is moved by slope times its slot over 4 dB, so up to 14 dB at the eighth. Negative darkens, positive brightens (a lift is held at plus 6 dB). |
+| The light (K2, K3, K4) | A spotlight that stands somewhere along the partials (K2, in quarter slots, from the first to the eighth), lifts the partials inside it and lowers the others by the same amount (K3, depth 0 to 7, up to 10 dB), and is one to four partials wide either side (K4). The window is a triangle: full lift at its centre, full cut at its edge. |
+| The sweep | An LFO sent to SWEEP (the destination after the pitch) moves the light along the partials, up to eight slots either way, in the set mode as well as the free one. A slow triangle at some depth makes the sound walk up and down its own overtones. |
+
+SEL mutes the drawbar under the cursor, or brings it back; ENV leaves that one alone, or brings them all back. FX held puts the
+drawbars, the slope and the light back, and keeps TOUCH's four. The eight bars on the screen are the same live levels as the strip on
+TOUCH, so the bars dance with what you play.
+
+**How it is done.** `settouch.h` holds the settings (16 bytes of the saved ones: **the saved settings are reset once**, version 8),
+a table of decibels to gains, and, once a block, the eight target gains for the sweep as it stands. The ring voice (`ringsynth.h`)
+takes a strike's hardness, bloom and life as three small numbers with the event, applies the hardness and the life when the voice
+starts, and counts its own hold in blocks for the bloom. Each partial's gain in a block is its envelope times its bloom times the
+drawbar; when all three are neutral the multiplies are skipped, which is why the old sound is exact, and a muted partial skips its
+sine loop altogether, so muting costs nothing. The screen's levels are taken from the same gains. Integers only: no float, no
+64-bit division (the chip rules still pass), and the state is 428 bytes of RAM more than at 2.7.
+
 ## Symbols, and what is hidden
 
 **The screen speaks in symbols.** From 2.5 every page of the FM-1 is drawn as pictures and numbers; a value is a symbol
 and a figure, and a word appears only where a symbol would be ambiguous (the way's name, the ring's name, "Omni"). Units
-stay (Hz, ms, dB, cents, %, BPM). The set has 65 symbols of 16 by 16 pixels, drawn with the same plain shapes as the site's
+stay (Hz, ms, dB, cents, %, BPM). The set has 95 symbols of 16 by 16 pixels, drawn with the same plain shapes as the site's
 marks (`tools/gen_glyphs.py` is their one source and writes `firmware/gen/glyph_data.h`; `python3 tools/gen_glyphs.py --sheet
-out.png` draws them all) and a tiny 3 by 5 type for ratios and button names. Every page has the same frame: a row of seven
-tabs (MAKE and the pitch map and keyboard, LABEL, TONE, the exhibition and tracks and lanes, FX, GLOBAL, HELP), the page's
+out.png` draws them all) and a tiny 3 by 5 type for ratios and button names. Every page has the same frame: a row of eight
+tabs (MAKE and the pitch map and keyboard, LABEL, TONE, the exhibition and tracks and lanes, VOICE with LFO and TOUCH and SCULPT, FX, GLOBAL, HELP), the page's
 own symbol and name, what it counts at the right, and a status row (the bank n of m, the MIDI channel, whether a loop is
 playing, and the audio's load). Above the status row six small chips show what K1 to K4, SEL and ENV do on this page, each
 a symbol; a chip is left out when the page has nothing there. A notice is two words at most and a tick.
@@ -149,12 +244,13 @@ The LABEL page is the exception: it is the text of the set's label, word for wor
 
 | Do | What happens |
 | --- | --- |
-| Hold HOME, turn SELECT | The page picker: all eleven pages as icons, SELECT walks them, letting go of HOME goes to the one lit. |
+| Hold HOME, turn SELECT | The page picker: all fifteen pages as icons, SELECT walks them, letting go of HOME goes to the one lit. |
 | Hold SEL, press a key | The cursor goes to that key's ring (on TONE, PITCH MAP and KEYBOARD). The key sounds as well. |
 | Hold SEL for 0.7 s | Pins the ring under the cursor (again, lets it go). The pitch map and the keyboard bracket the cursor's ring to the pinned one and say the interval as a ratio when there is a simple one (3:2, 5:4, an octave and a fifth), else in cents, and the beat between the two in Hz; the scope's tuner measures against the pinned ring, plus or minus 10 cents. The pin is not saved. |
-| OCT- and OCT+ together | Back to the first bank. |
+| OCT- and OCT+ together | Back to the first bank (in the free mode, to the middle octave). |
 | The lowest and the highest key together (F3 and G5) | Silence: every ring, loop and the transport stop. |
 | Hold EDIT or SEQ for 0.7 s | The scope, or the lanes, at once; held again, back to the bars or the exhibition. |
+| Hold LFO for 0.7 s | The help cards; held again, back to MAKE. |
 | ENV on the scope | Freezes the trace to read it; leaving the page lets it run again. |
 | FX held | Resets the page, as before. |
 
@@ -212,7 +308,7 @@ collected in each of the five modes (75 plans, the longest 29.9 s).
 ## Every button, page by page
 
 `docs/FM1-BUTTONS.md` says what every button, knob and key does on every page, with the page's screen and, beside each control,
-the symbol its chip carries there (17 cards, as pictures in `docs/fm1-buttons/`). It is made by `tools/gen_buttons.py` and not
+the symbol its chip carries there (21 cards, as pictures in `docs/fm1-buttons/`). It is made by `tools/gen_buttons.py` and not
 edited by hand. Its chips are checked against the screens' code: `--check` finds the six chips of each card (K1 to K4, SEL, ENV)
 in a `ui_hint(...)` call in `setui.h` or `settools.h`, and finds every symbol it names in `tools/gen_glyphs.py`. The sentences
 are not checked by a machine: they come from reading `dinghy.c`, and none of it has been run on an FM-1. A tap of HOME, EDIT,
@@ -381,13 +477,25 @@ On a computer (each is a script in `tests/`; the release workflow runs them):
   the system messages; then 31 checks of the TypeScript twin in Node against what the C made: the same bytes both ways, the site's
   settings to the FM-1's and back, what does not fit said, and the four codes documented there); `tests/demo_test.c` (46 checks,
   see Exhibition mode).
-- **The chords.** `tests/chord_test.c`, 1,250 checks: the picker (HOME held, SELECT turned, HOME let go), SEL as a tap, a pick and a pin, the two octave buttons, the lowest and highest key, EDIT and SEQ held, and the interval names; and `tools/gen_glyphs.py --check`, which finds the symbol table in the firmware the generator's own.
-- **The screens.** `tests/setui_check.py` draws 148 screens with the real font and symbols into `build/ui/` (the page picker at all eleven places, with the tab row following the pick, a pinned ring on the map, the keyboard and the scope, a frozen scope, the four help cards, all fifteen notices with their real two-word texts, eleven states of GLOBAL; the TONE views, with the the TONE views, with the
+- **The voice.** `tests/voice_test.c`, 381 checks on the sound as the chip makes it: the attack and release tables against their times (to the block), a sustain of 8 holding the amplitude exactly and 4 doubling the ring, a release beating the damping, the bend's frequency ratio and silence above the Nyquist limit, the free mode's ratios against 2^(n/12) to 2 parts in 100,000 across 9 octaves, each LFO rate by counting cycles (and the beat rates at two tempos), every shape's range, the steps changing only once a cycle, the tremolo's depth and that its gain ramps inside the block, the filter's response against the formula at four frequencies around the cutoff for each type, cutoff and three resonances, and its stability on noise at all 768 settings, and that everything off leaves the sound bit for bit as it was. `tests/ringsynth_check.py` still passes, so the bell with all of it off is unchanged.
+- **Touch and sculpt.** `tests/touch_test.c`, 914 checks: the settings' ranges and what flash may hold; every gain in the decibel table
+  against 10 to the power of dB over 20, to a unit of 65,536; the drawbars, the slope and the light's window, partial by partial; the
+  dynamics' table, never rising as the gap grows; the hardness against its formula for the highest partial, never raising any partial,
+  a hard strike (127) leaving the ring as measured, and a higher partial darkened at least as much as a lower one; the life over forty
+  strikes (forty different strikes, each level within 0.67 to 1.48, the tuning within 4 cents, the pitch partial never moved, and the
+  same chance giving the same strike); the bloom block by block (a partial not sounding before its step, none decaying before it
+  begins, all at full level afterwards, the voice ending only when everything has rung out); the mask (a muted biggest partial leaving
+  a quieter ring, all muted giving silence with the ring still alive, the quarter-way glide exactly, no click across a glide, the
+  defaults giving the same samples as no touch at all); the screen's levels; and the sweep LFO's range at two depths, in both modes.
+  It found two faults in the first version, both fixed: the screen's bars stuck at their peak, and a quieter life gain was not the
+  mirror of a louder one.
+- **The chords.** `tests/chord_test.c`, 1,257 checks: the picker (HOME held, SELECT turned, HOME let go), SEL as a tap, a pick and a pin, the two octave buttons, the lowest and highest key, EDIT, SEQ and LFO held, and the interval names; and `tools/gen_glyphs.py --check`, which finds the symbol table in the firmware the generator's own.
+- **The screens.** `tests/setui_check.py` draws 182 screens with the real font and symbols into `build/ui/` (the page picker at all fifteen places, VOICE in the set and the free mode, the LFO page, TOUCH (off, struck, bowed, quiet) and SCULPT (as it starts, sculpted, a bar muted, a wide light), with the tab row following the pick, a pinned ring on the map, the keyboard and the scope, a frozen scope, the four help cards, every notice with its real two-word text, eleven states of GLOBAL; the TONE views, with the
   spectrum, the sand and the scope from rings really struck; the pitch map, the keyboard and the lanes, sounding and silent, in each way and with the keys on tracks; TRACKS muted, soloed, looping and waiting; every state of FX; and the six that the site's FM-1 page shows, with no version and no CPU figure); none runs past the 240 pixel
   width, touches the screen's edge, or goes over the title and status lines.
 - **The button reference.** `python3 tools/gen_buttons.py --check`: every card's K1 to K4, SEL and ENV chips are the
   ones a `ui_hint(...)` call in the source draws (a wrong chip is caught: tried by changing one), every symbol named exists, and
-  `docs/FM1-BUTTONS.md` is what the generator makes. The 17 pictures are 480 by 480 and every symbol has a word. What no machine checks: that the sentences say
+  `docs/FM1-BUTTONS.md` is what the generator makes. The 21 pictures are 480 by 480 and every symbol has a word. What no machine checks: that the sentences say
   what `dinghy.c` does (they were written from reading it).
 - **The pictures on the site are the pictures on the FM-1.** `tests/viz_parity.py` draws 23 cases (bowl, plate, fade, spectrum,
   many rings and settings) in C and in JavaScript and compares every pixel: 356,622 pixels, 0 pictures differ. It also
@@ -396,7 +504,7 @@ On a computer (each is a script in `tests/`; the release workflow runs them):
   pictures differ, so the comparison does catch a difference.)
 - **The chip's rules.** `tests/chip_rules.py` compiles the new code for a 32-bit soft-float target and finds no float
   or 64-bit division helper. Compiled as the real app (without the hardware headers' chip-only instructions), RAM
-  `.data` + `.bss` comes to about 94 KB of the 96 KB budget (93,964 bytes at 2.6, 1,736 more than at 2.5's 92,228: the fifth track's list, a table of notes by five, the set code's reply; 84 more at 2.5 than at 2.4; about 67 KB before FX and the tracks, which add 23 KB, 22 of
+  `.data` + `.bss` comes to about 94 KB of the 96 KB budget (94,796 bytes at 2.8, 428 more than at 2.7's 94,368: the touch's settings, each voice's hold and bloom, the eight drawbar gains and the screen's levels; 94,368 bytes at 2.7, 404 more than at 2.6's 93,964: the voices' envelope, the LFO and filter state, a wider tag for each held note; 93,964 bytes at 2.6, 1,736 more than at 2.5's 92,228: the fifth track's list, a table of notes by five, the set code's reply; 84 more at 2.5 than at 2.4; about 67 KB before FX and the tracks, which add 23 KB, 22 of
   them the effects' lines, and 1.3 KB for the tools; the symbols are constants in flash, about 2 KB); the screen strip is in the pool. It is tight. If the real build runs out, `FX_EN` in `setfx.h`
   is the echo's line: 6144 saves 4 KB and shortens the longest echo to 278 ms.
 
@@ -407,6 +515,12 @@ Not checked:
   plugged in. The site's side of it is separate. Exhibition mode's clock is tested; its wiring in the main
   loop (the touch, the page it takes and gives back, the notices) was compiled for both boards but has never run, and neither the
   minute nor how a visitor's first touch feels has been tried on the machine.
+- **Touch and sculpt on an FM-1.** The engine is tested as signals, not heard on the chip: how the dynamics from play speed feel on
+  the FM-1's own keys (the table of gaps is a guess from how people play), whether the bloom and the life are musical or just
+  odd, how the drawbars and the sweep sound on a ringing bell, whether the screen's bars follow the sound closely enough to feel
+  like part of the instrument, and what the new work costs the audio block with every voice on (the voices' budget backs off by
+  itself when the load runs high; the bar will show it). The strip's and the drawbars' pictures were looked at on a computer, not
+  on the panel. The release workflow's JieLi build of 2.8 has not yet been seen.
 - **The real build's figures.** The release workflow builds the package with JieLi's compiler and SDK on GitHub, and it passed
   its build rules. The RAM figure above is from a host compile of the same rules; the real RAM and flash figures are in that build's log.
 - **The app's main loop has never run.** It was only compiled. The template's host harness (`tests/run_host.sh`) runs it

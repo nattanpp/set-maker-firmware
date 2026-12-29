@@ -9,8 +9,9 @@
  *   the lowest and highest key   silence: everything stops
  *   EDIT held for 0.7 s          the scope, straight away (again: back to the bars)
  *   SEQ held for 0.7 s           the lanes, straight away (again: back to the exhibition)
+ *   LFO held for 0.7 s           the help cards (again: back); a tap is the VOICE page, again the LFO page, again back
  *
- * A plain press of HOME, EDIT, SEQ or (on the pages that strike) SEL acts when the button is let go, so that holding it can
+ * A plain press of HOME, EDIT, SEQ, LFO or (on the pages that strike) SEL acts when the button is let go, so that holding it can
  * mean something else; the keys and the knobs act at once. */
 #ifndef SETCHORD_H
 #define SETCHORD_H
@@ -21,11 +22,12 @@ enum {
     CH_HOME_TAP = 1u << 0, CH_PICK_STEP = 1u << 1, CH_PICK_COMMIT = 1u << 2,
     CH_SEL_TAP = 1u << 3, CH_SEL_LONG = 1u << 4, CH_SEL_KEY = 1u << 5,
     CH_BANK_HOME = 1u << 6, CH_PANIC = 1u << 7,
-    CH_EDIT_TAP = 1u << 8, CH_EDIT_LONG = 1u << 9, CH_SEQ_TAP = 1u << 10, CH_SEQ_LONG = 1u << 11
+    CH_EDIT_TAP = 1u << 8, CH_EDIT_LONG = 1u << 9, CH_SEQ_TAP = 1u << 10, CH_SEQ_LONG = 1u << 11,
+    CH_LFO_TAP = 1u << 12, CH_LFO_LONG = 1u << 13
 };
 typedef struct {
-    uint8_t home_down, home_used, sel_down, sel_used, edit_down, edit_used, seq_down, seq_used, bank_latch, panic_latch;
-    uint32_t sel_t0, edit_t0, seq_t0;
+    uint8_t home_down, home_used, sel_down, sel_used, edit_down, edit_used, seq_down, seq_used, lfo_down, lfo_used, bank_latch, panic_latch;
+    uint32_t sel_t0, edit_t0, seq_t0, lfo_t0;
 } ch_t;
 typedef struct { uint32_t ev; int32_t pick; int32_t key; } ch_out_t;      /* pick: SELECT's steps while HOME is held; key: the key that was picked */
 
@@ -66,7 +68,7 @@ static void ch_step(ch_t *c, ch_out_t *o, uint32_t held, uint32_t press, uint32_
         }
     }
 
-    /* EDIT and SEQ: a tap on release, held 0.7 s a shortcut */
+    /* EDIT, SEQ and LFO: a tap on release, held 0.7 s a shortcut */
     if (press & CH_BIT(BTN_EDIT)) { c->edit_down = 1; c->edit_used = 0; c->edit_t0 = now; }
     if (c->edit_down && !c->edit_used && (held & CH_BIT(BTN_EDIT)) && now - c->edit_t0 >= CH_LONG_MS) { c->edit_used = 1; o->ev |= CH_EDIT_LONG; }
     if (rel & CH_BIT(BTN_EDIT)) { if (c->edit_down && !c->edit_used) o->ev |= CH_EDIT_TAP; c->edit_down = c->edit_used = 0; }
@@ -74,7 +76,11 @@ static void ch_step(ch_t *c, ch_out_t *o, uint32_t held, uint32_t press, uint32_
     if (c->seq_down && !c->seq_used && (held & CH_BIT(BTN_SEQ)) && now - c->seq_t0 >= CH_LONG_MS) { c->seq_used = 1; o->ev |= CH_SEQ_LONG; }
     if (rel & CH_BIT(BTN_SEQ)) { if (c->seq_down && !c->seq_used) o->ev |= CH_SEQ_TAP; c->seq_down = c->seq_used = 0; }
 
-    /* both octave buttons at once: the first bank */
+    if (press & CH_BIT(BTN_LFO)) { c->lfo_down = 1; c->lfo_used = 0; c->lfo_t0 = now; }
+    if (c->lfo_down && !c->lfo_used && (held & CH_BIT(BTN_LFO)) && now - c->lfo_t0 >= CH_LONG_MS) { c->lfo_used = 1; o->ev |= CH_LFO_LONG; }
+    if (rel & CH_BIT(BTN_LFO)) { if (c->lfo_down && !c->lfo_used) o->ev |= CH_LFO_TAP; c->lfo_down = c->lfo_used = 0; }
+
+    /* both octave buttons at once: the first bank (the octave, in the free mode) */
     if ((held & CH_BIT(BTN_OCT_DOWN)) && (held & CH_BIT(BTN_OCT_UP))) {
         if (!c->bank_latch) { c->bank_latch = 1; o->ev |= CH_BANK_HOME; }
     } else if (!(held & (CH_BIT(BTN_OCT_DOWN) | CH_BIT(BTN_OCT_UP)))) c->bank_latch = 0;
@@ -86,7 +92,7 @@ static void ch_step(ch_t *c, ch_out_t *o, uint32_t held, uint32_t press, uint32_
 }
 
 /* the page picker's order, and what SELECT does to it */
-#define CH_PAGES 11u
+#define CH_PAGES 15u
 static uint32_t ch_pick_wrap(uint32_t i, int32_t d) { int32_t c = ((int32_t)i + d) % (int32_t)CH_PAGES; return (uint32_t)(c < 0 ? c + (int32_t)CH_PAGES : c); }
 
 #endif

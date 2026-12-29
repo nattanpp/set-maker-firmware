@@ -4,6 +4,57 @@ Every release. Dinghy's own packages and their build attestations are on the
 [releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
 ([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
 
+## 2.8 (SET-MAKER, touch)
+
+**The screen as an instrument.** Two new pages and a destination, all on top of the set. (1) *TOUCH.* The FM-1's keys have no velocity
+and no pressure, so the touch is made of what a hand can do on a switch: the speed of playing becomes the strike's velocity
+(dynamics), a soft strike darkens the ring by holding back its higher partials (hardness), a held key opens one partial after
+another (bloom), and no two strikes are the same (life: each partial's level and decay, and the tuning of every partial but the
+ring's own pitch). SEL is the STRUCK preset, ENV the BOWED one. (2) *SCULPT.* Eight drawbars, one for each partial of a ring, that
+change a bell while it rings, on everything that sounds: 0 mutes, 8 is the ring as measured, 10 is 6 dB up. A slope tilts the whole
+ring, a light lifts a few neighbouring partials and lowers the rest, and the eight bars on the screen are the live levels, so they
+move with what you play. (3) *Sweep,* a fifth destination for each LFO: it moves the light along the partials.
+Buttons: a tap of LFO now goes VOICE, LFO, TOUCH, SCULPT, then back to where you were. On TOUCH the knobs are dynamics, hardness,
+bloom and life; on SCULPT the slope and the light's place, depth and width; K3 is not the level on those two pages. The page picker
+has fifteen pages (three rows of five); the tab bar is still eight, and TOUCH and SCULPT sit under the voice's tab.
+Behaviour that changed: **the saved settings are reset once** (the settings' version is 8: the touch's 16 bytes are new); each LFO's
+destination row has a fifth value (in the set mode the pitch is still passed over).
+With everything at its start (no dynamics, hardness, bloom or life, every drawbar as measured, no slope, no light) the sound is
+bit for bit what 2.7 made: the engine was compared with 2.7's over 1,500 blocks, and a ring's own pitch partial is never retuned, in
+any setting.
+New: `firmware/src/settouch.h`; the strike's touch, the bloom and the drawbars are in `ringsynth.h`; `tests/touch_test.c` (914
+checks: every gain against its formula, the drawbars, the slope and the light, the dynamics' table, the hardness, the life over forty
+strikes, the bloom block by block, the glide with no click, the sweep LFO); `tests/voice_test.c` now 381 checks; 8 new symbols (95);
+182 screens; two new cards in the button reference (21). About 0.4 KB more RAM (94,796 of 98,304 bytes by the host compile of the
+build rules). Built and tested on a computer, and the release workflow does the JieLi build. Not yet run on an FM-1: how the
+dynamics from the speed of play feel on the keys, whether the bloom and the life are musical, how the drawbars and the sweep sound
+on a ringing bell, how closely the screen's bars follow the sound, and the processor load with every voice on are all unchecked.
+
+## 2.7 (SET-MAKER, voice)
+
+**An instrument you can play.** Two new pages and a mode, behind the LFO button. (1) *The envelope.* Attack from none to 2.5 s,
+sustain (a held key can hold like an organ's, or ring as the bell does, or anything between), release from 80 ms to 10 s. (2) *A
+resonant filter* on everything that sounds: low-pass, band-pass or high-pass, 12 dB an octave, 32 cutoff steps from 100 Hz to
+16 kHz, eight resonances. (3) *Two LFOs*, each 0.05 to 20 Hz or on the beat at the transport's tempo, in five shapes (sine,
+triangle, square, falling saw, steps), sent to the level, the cutoff or, in the free mode, the pitch. (4) *A free mode.* The 27
+keys become the semitones of one ring you choose, the wheel bends it by 2, 7 or 12 semitones, OCT- and OCT+ are octaves. The sets,
+MAKE, the label, the tracks, the loops and the exhibition keep the pitch rule and the bell's own envelope: the free mode is a
+switch you throw (VOICE, SEL), and the status row shows it.
+Buttons: a tap of LFO is VOICE, again LFO, again back to where you were; **HELP moves to LFO held for 0.7 s.** On VOICE the knobs
+are attack, release, cutoff and resonance; on LFO each LFO's rate and depth; the level knob is not on those two pages. The page
+picker has thirteen pages, the tab bar eight.
+Behaviour that changed: **the saved settings are reset once** (the settings' version is 7: the voice's 20 bytes are new); a tap of
+LFO no longer opens the help; OCT- and OCT+ are octaves while the free mode is on; the help's hidden-chords card has ten lines.
+With everything off (the defaults) the sound is exactly what 2.6 made: `tests/ringsynth_check.py` still passes and
+`tests/voice_test.c` checks that the filter and the LFOs leave the sound bit for bit as it was.
+New: `firmware/src/setvoice.h`; the envelope and the bend are in `ringsynth.h`; `tests/voice_test.c` (379 checks: the envelope's
+times, the bend, the free mode's ratios against 2^(n/12), the LFO rates and shapes, the filter's response against its formula for
+every type and its stability at all 768 settings); `tests/chord_test.c` now 1,257 checks; 22 new symbols (87); 165 screens; two new
+cards in the button reference (19). About 0.4 KB more RAM (94,368 of 98,304 bytes by the host compile of the build rules). Built
+and tested on a computer, and the release workflow does the JieLi build. Not yet run on an FM-1: how the filter and the LFOs sound
+on the chip, the processor load with the filter on (the load bar will show it; the voices' partial budget backs off by itself when
+it runs high), how the free mode feels under the fingers, and whether the new symbols read well on the panel are all unchecked.
+
 ## 2.6 (SET-MAKER, the room)
 
 First release of this fork on GitHub. Versions 2.0 to 2.5 below were internal builds and were not published.

@@ -83,6 +83,7 @@ static void stop(uint32_t note);
 static void all_off(void);
 #define MIDI_NOTE(on, note, vel) ((on) ? play(note, vel) : stop(note))
 #define MIDI_PANIC() all_off()
+#define BEND_RANGE ((int32_t)VC_BEND[vc_live.mode & 3u])   /* the wheel bends in the free mode only (VOICE: 2, 7 or 12 semitones) */
 #include "kit_midi.h"
 
 static void app_audio(int32_t *out, uint32_t n)
@@ -98,7 +99,14 @@ static void app_audio(int32_t *out, uint32_t n)
     if (n > RS_BLOCK_MAX) n = RS_BLOCK_MAX;
     for (i = 0; i < n; i++)
         mix[i] = 0;
-    rs_audio(mix, n);                           /* the rings: no pitch scale, pitch is given */
+    vc_block(clock_bpm10() / 10u, n);           /* the LFOs and the filter's coefficients for this block */
+    ts_block(&set.touch, vc_sweep);             /* the drawbars and the spotlight (the sweep LFO moves it) */
+    {
+        int32_t wheel = bend_q12();             /* (slewed every block, so a change of mode glides) */
+        rs_bend = vc_live.mode ? pitch_q16(vc_bend_s(wheel)) : 65536u;   /* the set mode: pitch is given, nothing bends it */
+    }
+    rs_audio(mix, n);                           /* the rings */
+    vc_process(mix, n);                         /* the filter, the level LFOs */
     g = (int32_t)(((uint32_t)midi_vol_q15() * level_g) >> 15);   /* MASTER's CC 7 x the level knob, Q14 */
     for (i = 0; i < n; i++) {
         int32_t s = mix[i];
@@ -140,13 +148,25 @@ static void set_load(void)
 /* ---- notes (main loop). A key plays the member of the list its bank puts under it; the ring struck is remembered, so a
  * let-go key stops that ring even if the bank changed meanwhile. */
 static uint32_t held_notes[4];                  /* bit n of note n: the key or MIDI note is down (the lights) */
-static uint8_t note_tag[128];                   /* the voice tag (ring + 1) each held note struck */
+static uint16_t note_tag[128];                  /* the voice tag each held note struck: ring + 1, or FREE_TAG + note in the free mode */
+#define FREE_TAG 0x4000u                        /* (above the tracks' tags, track * 256 + ring + 1) */
+static uint32_t play_vel_last;                  /* the velocity of the last key struck (TOUCH shows it) */
+static uint32_t ts_last_down;                   /* when the FM-1's keys last went down: how fast you play is the velocity (DYNAMICS) */
+#define TOUCH_BITS() ((uint32_t)set.touch.hard | ((uint32_t)set.touch.bloom << 3) | ((uint32_t)set.touch.life << 6))
 
 static void play(uint32_t note, uint32_t vel)
 {
     int32_t m;
     const sp_mem *q;
     if (note > 127u || !vel) return;
+    play_vel_last = vel;
+    if (set.voice.mode) {                       /* FREE: the keys are semitones of one ring, whatever the set */
+        held_notes[note >> 5] |= 1u << (note & 31u);
+        note_tag[note] = (uint16_t)(FREE_TAG + note);
+        rs_post_ex(1u, FREE_TAG + note, vel, by_pitch[set.voice.ring_i % RS_NRINGS], vc_ratio_q16(vc_semis(note, set.voice.oct)),
+                   set.heard, set.dscale, set.damp, 0u, set.voice.att, set.voice.sus, set.voice.rel, TOUCH_BITS());
+        return;
+    }
     m = member_of(note);
     if (set.trk_keys) {                         /* one key, every track that sounds: each its own ring at its own level */
         if (trk_note_on(note, vel)) held_notes[note >> 5] |= 1u << (note & 31u);
@@ -155,8 +175,9 @@ static void play(uint32_t note, uint32_t vel)
     if (m < 0 || m >= (int32_t)list.n) return;
     q = &list.m[m];
     held_notes[note >> 5] |= 1u << (note & 31u);
-    note_tag[note] = (uint8_t)(q->ring + 1u);
-    rs_post(1u, (uint32_t)q->ring + 1u, vel, q->ring, sp_ratio(q), set.heard, set.dscale, set.damp, q->cut);
+    note_tag[note] = (uint16_t)(q->ring + 1u);
+    rs_post_ex(1u, (uint32_t)q->ring + 1u, vel, q->ring, sp_ratio(q), set.heard, set.dscale, set.damp, q->cut,
+               set.voice.att, set.voice.sus, set.voice.rel, TOUCH_BITS());
 }
 static void stop(uint32_t note)
 {
@@ -268,6 +289,8 @@ static void app_idle(void)
 }
 
 static uint32_t ui_fx_back;                     /* the page the FX page goes back to */
+static uint32_t ui_vc_back;                     /* and the LFO button's: where VOICE and LFO go back to */
+typedef char pick_pages_agree[CH_PAGES == PICK_N ? 1 : -1];
 
 /* ---- exhibition mode (setdemo.h): left alone for a minute, the FM-1 plays the collected sets, piece after piece; the first touch stops it */
 static dm_t demo;
@@ -303,13 +326,14 @@ static void app_main(void)
     click_on = set.click;
     link_set(set.link);
     fx_publish(&set.fx);
+    vc_publish(&set.voice);
     trk_apply();
 
     ui_head();
     dm_init(&demo, fm1_ms);
 
     for (;;) {
-        uint32_t keys, down, up, rel, b, lt_has = 0, lt_on = 0, st, cpu, sel_tap, chord_sel;
+        uint32_t keys, down, up, rel, b, lt_has = 0, lt_on = 0, st, cpu, sel_tap, chord_sel, kvel = 100;
         int32_t e, es0;
         ch_out_t co;
         uint32_t chg = 0;
@@ -342,11 +366,18 @@ static void app_main(void)
         down = keys & ~prev;
         up = prev & ~keys;
         prev = keys;
+#if !BOARD_SMK37
+        kvel = 100;
+        if (down) {                             /* the FM-1's keys feel no velocity: how soon they follow the last is the touch (DYNAMICS) */
+            kvel = ts_speed_vel(fm1_ms - ts_last_down, set.touch.dyn);
+            ts_last_down = fm1_ms;
+        }
+#endif
         for (k = 0; k < 27u; k++) {             /* (a key stops the note it started) */
 #if BOARD_SMK37
             uint32_t vel = fm1_in.key_vel[SMK_KEY_F3 + k];   /* the SMK's keys feel the velocity */
 #else
-            uint32_t vel = 100;
+            uint32_t vel = kvel;
 #endif
             if (down >> k & 1u) { held[k] = (uint8_t)(PAGE_NOTE0 + k); key_note(1, held[k], vel); }
             if (up >> k & 1u) key_note(0, held[k], 0);
@@ -409,7 +440,13 @@ static void app_main(void)
         }
 
         /* the bank of keys */
-        if (co.ev & CH_BANK_HOME) { if (set.bank) chg |= 2u; set.bank = 0; }   /* (both together: the first bank) */
+        if (set.voice.mode) {                   /* FREE: OCT- and OCT+ are octaves of the one ring (both together: the middle) */
+            if (co.ev & CH_BANK_HOME) { if (set.voice.oct != 3u) chg |= 4u; set.voice.oct = 3; }
+            else {
+                if (b & (1u << BTN_OCT_DOWN) && set.voice.oct > 0u) { set.voice.oct--; chg |= 4u; }
+                if (b & (1u << BTN_OCT_UP) && set.voice.oct < 6u) { set.voice.oct++; chg |= 4u; }
+            }
+        } else if (co.ev & CH_BANK_HOME) { if (set.bank) chg |= 2u; set.bank = 0; }   /* (both together: the first bank) */
         else {
             if (b & (1u << BTN_OCT_DOWN) && set.bank > 0u) { set.bank--; chg = 2; }
             if (b & (1u << BTN_OCT_UP) && (uint32_t)set.bank + 1u < banks()) { set.bank++; chg = 2; }
@@ -431,7 +468,15 @@ static void app_main(void)
             else { ui_fx_back = ui_page; ui_page = PG_FX; }
             clear = redraw = 1;
         }
-        if (b & (1u << BTN_LFO)) { ui_page = ui_page == PG_HELP ? PG_MAKE : PG_HELP; ui_help_scroll = 0; clear = redraw = 1; }
+        if (co.ev & CH_LFO_TAP) {               /* the VOICE page; again the LFO, TOUCH and SCULPT pages; again back to where it was left */
+            if (ui_page == PG_VOICE) ui_page = PG_LFO;
+            else if (ui_page == PG_LFO) ui_page = PG_TOUCH;
+            else if (ui_page == PG_TOUCH) ui_page = PG_SCULPT;
+            else if (ui_page == PG_SCULPT) ui_page = ui_vc_back % PGS;
+            else { ui_vc_back = ui_page; ui_page = PG_VOICE; }
+            clear = redraw = 1;
+        }
+        if (co.ev & CH_LFO_LONG) { ui_page = ui_page == PG_HELP ? PG_MAKE : PG_HELP; ui_help_scroll = 0; clear = redraw = 1; }   /* held: the help cards */
         if (b & (1u << BTN_GLO)) { ui_page = ui_page == PG_GLOBAL ? PG_MAKE : PG_GLOBAL; clear = redraw = 1; }
 
         /* the way: PRESETS */
@@ -460,7 +505,7 @@ static void app_main(void)
             int32_t es = es0, ea = link_enc_take(ENC_ALGORITHM);
             int32_t k1 = link_enc_take(ENC_KNOB1), k2 = link_enc_take(ENC_KNOB2), k3 = link_enc_take(ENC_KNOB3), k4 = link_enc_take(ENC_KNOB4);
 
-            if (k3 && ui_page != PG_TONE && ui_page != PG_FX) { int32_t c = (int32_t)set.level + k3; set.level = (uint8_t)(c < 0 ? 0 : c > 11 ? 11 : c); level_apply(); chg |= 4u; redraw = 1; }
+            if (k3 && ui_page != PG_TONE && ui_page != PG_FX && ui_page != PG_VOICE && ui_page != PG_LFO && ui_page != PG_TOUCH && ui_page != PG_SCULPT) { int32_t c = (int32_t)set.level + k3; set.level = (uint8_t)(c < 0 ? 0 : c > 11 ? 11 : c); level_apply(); chg |= 4u; redraw = 1; }
 
             if (co.ev & CH_SEL_KEY) {           /* SEL held, a key: the cursor goes to that key's ring (the key sounds as well) */
                 if (ui_page == PG_KEYS) ui_key_i = (uint32_t)co.key;
@@ -571,6 +616,79 @@ static void app_main(void)
                 if (fx_long) { trk_reset(); mc = 1; notice("RESET"); }
                 if (b & (1u << BTN_PLAY)) { if (trk_on) trk_stop(1u); else trk_start(); }
                 if (mc) { bank_clamp(); chg |= 4u; redraw = 1; }
+            } else if (ui_page == PG_VOICE) {   /* VOICE: SELECT the row, ALGORITHM changes it; the knobs are attack, release, cutoff, resonance */
+                uint32_t moved = 0;
+                if (es) { int32_t c = ((int32_t)ui_vc_row + es) % 8; ui_vc_row = (uint32_t)(c < 0 ? c + 8 : c); redraw = 1; }
+                if (ea) moved |= vc_adjust(&set.voice, ui_vc_row % 8u, ea);
+                if (k1) moved |= vc_adjust(&set.voice, VCR_ATT, k1);
+                if (k2) moved |= vc_adjust(&set.voice, VCR_REL, k2);
+                if (k3) moved |= vc_adjust(&set.voice, VCR_CUT, k3);
+                if (k4) moved |= vc_adjust(&set.voice, VCR_RES, k4);
+                if (b & (1u << BTN_SEL)) { set.voice.mode = set.voice.mode ? 0u : 1u; moved = 1; notice(set.voice.mode ? "FREE" : "SET"); }
+                if (b & (1u << BTN_ENV)) { set.voice.sus = set.voice.sus >= 8u ? 0u : 8u; moved = 1; notice(set.voice.sus ? "HOLD" : "RINGS"); }
+                if (fx_long) { vc_defaults(&set.voice); set.voice.ring_i = (uint8_t)vc_ring_near(261626u); moved = 1; notice("RESET"); }
+                if (b & (1u << BTN_PLAY)) { if (pb_on || trk_on) (void)play_stop(); else { sp_plan_set(&pb.plan, &list, set.way, set.heard); pb_start(1u); } }
+                if (moved) { vc_publish(&set.voice); chg |= 4u; redraw = 1; }
+            } else if (ui_page == PG_LFO) {     /* LFO: SELECT the row, ALGORITHM changes it; the knobs are each LFO's rate and depth */
+                uint32_t moved = 0, sel = ui_lf_row % 8u, n = sel >> 2;
+                if (es) { int32_t c = ((int32_t)ui_lf_row + es) % 8; ui_lf_row = (uint32_t)(c < 0 ? c + 8 : c); redraw = 1; sel = ui_lf_row % 8u; n = sel >> 2; }
+                if (ea) moved |= vc_adjust(&set.voice, VCR_RATE1 + sel, ea);
+                if (k1) moved |= vc_adjust(&set.voice, VCR_RATE1, k1);
+                if (k2) moved |= vc_adjust(&set.voice, VCR_DEPTH1, k2);
+                if (k3) moved |= vc_adjust(&set.voice, VCR_RATE2, k3);
+                if (k4) moved |= vc_adjust(&set.voice, VCR_DEPTH2, k4);
+                if (b & (1u << BTN_SEL)) {      /* where this LFO goes: nowhere, the level, the cutoff, (the pitch), the sweep */
+                    if (set.voice.dest[n] >= 4u) set.voice.dest[n] = 0; else (void)vc_adjust(&set.voice, VCR_DEST1 + 4u * n, 1);
+                    moved = 1;
+                    notice(set.voice.dest[n] ? LF_DEST_TXT[set.voice.dest[n] % 5u] : "NOWHERE");
+                }
+                if (b & (1u << BTN_ENV)) { set.voice.shape[n] = (uint8_t)((set.voice.shape[n] + 1u) % 5u); moved = 1; }
+                if (fx_long) {
+                    vc_t d;
+                    vc_defaults(&d);
+                    for (n = 0; n < 2u; n++) { set.voice.rate[n] = d.rate[n]; set.voice.depth[n] = d.depth[n]; set.voice.shape[n] = d.shape[n]; set.voice.dest[n] = d.dest[n]; }
+                    moved = 1; notice("RESET");
+                }
+                if (b & (1u << BTN_PLAY)) { if (pb_on || trk_on) (void)play_stop(); else { sp_plan_set(&pb.plan, &list, set.way, set.heard); pb_start(1u); } }
+                if (moved) { vc_publish(&set.voice); chg |= 4u; redraw = 1; }
+            } else if (ui_page == PG_TOUCH) {   /* TOUCH: SELECT the row, ALGORITHM changes it; the knobs are the four rows */
+                uint32_t moved = 0;
+                if (es) { int32_t c = ((int32_t)ui_ts_row + es) % 4; ui_ts_row = (uint32_t)(c < 0 ? c + 4 : c); redraw = 1; }
+                if (ea) moved |= ts_adjust(&set.touch, ui_ts_row % 4u, ea);
+                if (k1) moved |= ts_adjust(&set.touch, TSR_DYN, k1);
+                if (k2) moved |= ts_adjust(&set.touch, TSR_HARD, k2);
+                if (k3) moved |= ts_adjust(&set.touch, TSR_BLOOM, k3);
+                if (k4) moved |= ts_adjust(&set.touch, TSR_LIFE, k4);
+                if (b & (1u << BTN_SEL)) {      /* struck: a mallet that feels the speed of the hand */
+                    set.touch.dyn = 4; set.touch.hard = 4; set.touch.bloom = 0; set.touch.life = 3; moved = 1; notice("STRUCK");
+                }
+                if (b & (1u << BTN_ENV)) {      /* bowed: a held key, the partials coming in one by one */
+                    set.touch.dyn = 0; set.touch.hard = 0; set.touch.bloom = 5; set.touch.life = 2; set.voice.sus = 8; set.voice.att = 3; moved = 1; notice("BOWED");
+                }
+                if (fx_long) { set.touch.dyn = set.touch.hard = set.touch.bloom = set.touch.life = 0; moved = 1; notice("RESET"); }
+                if (b & (1u << BTN_PLAY)) { if (pb_on || trk_on) (void)play_stop(); else { sp_plan_set(&pb.plan, &list, set.way, set.heard); pb_start(1u); } }
+                if (moved) { vc_publish(&set.voice); chg |= 4u; redraw = 1; }
+            } else if (ui_page == PG_SCULPT) {  /* SCULPT: SELECT the drawbar, ALGORITHM moves it; the knobs: slope, where the light stands, how hard, how wide */
+                uint32_t moved = 0;
+                if (es) { int32_t c = ((int32_t)ui_sc_bar + es) % 8; ui_sc_bar = (uint32_t)(c < 0 ? c + 8 : c); redraw = 1; }
+                if (ea) moved |= ts_adjust(&set.touch, TSR_BAR0 + ui_sc_bar % 8u, ea);
+                if (k1) moved |= ts_adjust(&set.touch, TSR_SLOPE, k1);
+                if (k2) moved |= ts_adjust(&set.touch, TSR_SWPOS, k2);
+                if (k3) moved |= ts_adjust(&set.touch, TSR_SWDEP, k3);
+                if (k4) moved |= ts_adjust(&set.touch, TSR_SWWID, k4);
+                if (b & (1u << BTN_SEL)) {      /* mute this drawbar, or bring it back */
+                    uint8_t *bar = &set.touch.bar[ui_sc_bar % 8u];
+                    *bar = *bar ? 0u : 8u; moved = 1; notice(*bar ? "BACK" : "MUTED");
+                }
+                if (b & (1u << BTN_ENV)) {      /* alone: every other drawbar muted; again, all back */
+                    uint32_t i, others = 0, me = ui_sc_bar % 8u;
+                    for (i = 0; i < 8u; i++) if (i != me && set.touch.bar[i]) others = 1;
+                    for (i = 0; i < 8u; i++) set.touch.bar[i] = (uint8_t)(!others || i == me ? 8u : 0u);
+                    moved = 1; notice(others ? "ALONE" : "ALL");
+                }
+                if (fx_long) { ts_t d; ts_defaults(&d); d.dyn = set.touch.dyn; d.hard = set.touch.hard; d.bloom = set.touch.bloom; d.life = set.touch.life; set.touch = d; moved = 1; notice("RESET"); }
+                if (b & (1u << BTN_PLAY)) { if (pb_on || trk_on) (void)play_stop(); else { sp_plan_set(&pb.plan, &list, set.way, set.heard); pb_start(1u); } }
+                if (moved) { chg |= 4u; redraw = 1; }
             } else if (ui_page == PG_FX) {      /* FX: boundary, drive, echo, room */
                 uint32_t moved = 0;
                 if (es) { int32_t c = ((int32_t)ui_fx_row + es) % (int32_t)FX_ROWS; ui_fx_row = (uint32_t)(c < 0 ? c + (int32_t)FX_ROWS : c); redraw = 1; }
@@ -600,6 +718,7 @@ static void app_main(void)
         }
         if (chg) { dirty = 1; t_change = fm1_ms; status_drawn = ~0u; redraw = 1; }
         midi_ch = set.ch;
+        vc_publish(&set.voice);                 /* (a change that did not come from the panel: a restore, a set code) */
 
         switch (dm_step(&demo, fm1_ms, set.demo, made_count(), pb_on, trk_on | clk_run, !quiet())) {
         case DM_START:                          /* a quiet minute: the next piece, in the next way of listening, on the sand */
@@ -622,12 +741,16 @@ static void app_main(void)
 
         (void)lt_scan();                        /* the lights (setlights.h): a key that has a ring glows; it is full while that ring sounds */
         lt_keys(&lt_has, &lt_on);               /* (held, still ringing, or struck by a loop or a plan) */
+        if (set.voice.mode) {                   /* FREE: every key sounds, and glows while it is held */
+            lt_has = (1u << BANK_KEYS) - 1u; lt_on = 0;
+            for (k = 0; k < BANK_KEYS; k++) lt_on |= (held_notes[(PAGE_NOTE0 + k) >> 5] >> ((PAGE_NOTE0 + k) & 31u) & 1u) << k;
+        }
         for (k = 0; k < 27u; k++) {
             fm1_led_key_glow(KEY_LED(k), lt_has >> k & 1u);
             fm1_led_key(KEY_LED(k), lt_on >> k & 1u);
         }
-        fm1_led_key(BTN_OCT_DOWN, set.bank > 0u);
-        fm1_led_key(BTN_OCT_UP, (uint32_t)set.bank + 1u < banks());
+        fm1_led_key(BTN_OCT_DOWN, set.voice.mode ? set.voice.oct > 0u : set.bank > 0u);
+        fm1_led_key(BTN_OCT_UP, set.voice.mode ? set.voice.oct < 6u : (uint32_t)set.bank + 1u < banks());
         fm1_led_key(BTN_GLO, ui_page == PG_GLOBAL);
         fm1_led_key(BTN_HOME, ui_page == PG_MAKE || ui_page == PG_MAP || ui_page == PG_KEYS);
         fm1_led_key(BTN_SAVE, ui_page == PG_LABEL);
@@ -636,7 +759,7 @@ static void app_main(void)
         fm1_led_key(BTN_SEL, lt_sel());         /* what SEL acts on is on / what ENV acts on is on (setlights.h) */
         fm1_led_key(BTN_ENV, lt_env());
         fm1_led_key(BTN_FX, ui_page == PG_FX || fx_active(&set.fx));
-        fm1_led_key(BTN_LFO, ui_page == PG_HELP);
+        fm1_led_key(BTN_LFO, ui_page == PG_VOICE || ui_page == PG_LFO || ui_page == PG_TOUCH || ui_page == PG_SCULPT || (set.voice.depth[0] && set.voice.dest[0]) || (set.voice.depth[1] && set.voice.dest[1]));
         fm1_led_key(BTN_ARP, set.left_out);
         fm1_led_key(BTN_REC, ui_page != PG_GLOBAL && (set.made >> set.way & 1u));
         {
@@ -673,7 +796,7 @@ static void app_main(void)
             else if (fm1_ms - t_live >= 50u) { t_live = fm1_ms; ui_tone_live(); }   /* the live spectrum moves on its own, 20 times a second */
         }
         if ((st = (uint32_t)set.bank | (uint32_t)set.ch << 4 | (cpu / 5u) << 9 | (rs_budget < RS_PBUDGET ? 1u << 20 : 0u)
-                  | (uint32_t)(pb_on | trk_on << 1 | trk_wait << 2 | pb_mv << 3) << 21) != status_drawn) {
+                  | (uint32_t)(pb_on | trk_on << 1 | trk_wait << 2 | pb_mv << 3) << 21 | (uint32_t)(set.voice.mode ? 1u + set.voice.oct : 0u) << 25) != status_drawn) {
             status_drawn = st;
             ui_status(cpu);
         }

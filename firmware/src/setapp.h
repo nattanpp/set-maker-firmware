@@ -12,8 +12,10 @@
 #define SETAPP_H
 #include "setplay.h"
 #include "setfx.h"
+#include "setvoice.h"
+#include "settouch.h"
 
-#define SET_VER 6u
+#define SET_VER 8u
 #define TRACKS (WAYS + 1u)                      /* the four collected sets, and a fifth: the rings none of them kept */
 #define TRK_LEFT WAYS                           /* its number */
 #define PAGE_NOTE0 53u                          /* key 0 = F3: the first key of a bank */
@@ -29,6 +31,8 @@ typedef struct {
     fx_t fx;                                    /* the FX page */
     uint8_t demo;                               /* exhibition mode: 0 off, 1 the FM-1 plays what was collected when it is left alone */
     uint8_t pad2[2];
+    vc_t voice;                                 /* the VOICE and LFO pages: the free mode, the envelope, the filter, the two LFOs */
+    ts_t touch;                                 /* the TOUCH and SCULPT pages (2.8): how a key is struck, the drawbars, the spotlight */
     sm_all_t cur;                               /* the four ways' settings as the workshop has them */
     sm_all_t slot[WAYS];                        /* the settings each collected way had when it was collected */
 } set_t;
@@ -50,6 +54,13 @@ static uint16_t ex_kept[WAYS], ex_left[WAYS];
 static sm_label lab;                            /* the label last built; lab_key says whose */
 static uint8_t lab_key = 0xFFu;                 /* 0..3 the workshop's way, 0x80 | w a collected way, 0xFF none */
 
+static uint32_t vc_ring_near(uint32_t mhz)       /* a ring's place in the pitch order (0 = lowest) for the first ring at or above this pitch */
+{
+    uint32_t r, n = 0;
+    for (r = 0; r < RS_NRINGS; r++) n += RS_RINGS[r].mhz < mhz;
+    return n < RS_NRINGS ? n : RS_NRINGS - 1u;
+}
+
 static void set_defaults(void)
 {
     uint32_t i;
@@ -58,6 +69,9 @@ static void set_defaults(void)
     for (i = 0; i < TRACKS; i++) set.trk_lvl[i] = 6;
     set.trk_rate = 1;
     fx_defaults(&set.fx);
+    vc_defaults(&set.voice);
+    ts_defaults(&set.touch);
+    set.voice.ring_i = (uint8_t)vc_ring_near(261626u);   /* (middle C: the free mode starts on the ring nearest it) */
     sm_defaults(&set.cur);
     for (i = 0; i < WAYS; i++) set.slot[i] = set.cur;
 }
@@ -97,6 +111,8 @@ static void set_check(void)
     set.trk_mute &= 31u; set.trk_solo &= 31u; set.trk_keys &= 1u;
     if (set.trk_rate > 2u) set.trk_rate = 1;
     fx_check(&set.fx);
+    vc_check(&set.voice);
+    ts_check(&set.touch);
     all_check(&set.cur);
     for (i = 0; i < WAYS; i++) all_check(&set.slot[i]);
 }
