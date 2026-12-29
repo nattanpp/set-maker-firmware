@@ -39,7 +39,7 @@ lines of the label (Quotes, Fixed, Risked, Given, Chosen, Pays, Remainder), and 
 | SAVE | LABEL: the set's label, field by field. |
 | EDIT | TONE: one ring's tone. Press it again to turn through the ring's pictures: BOWL, FADE, SPECTRUM, SAND, SCOPE (the wave and the tuner), then the bars again. Held for 0.7 s: the scope at once (held again, back to the bars). |
 | SEQ | EXHIBITION: the four collected sets. Press it again for TRACKS: the four and the rings they left out as a multitrack, and again for LANES: the loops side by side. Held for 0.7 s: the lanes at once (held again, back to the exhibition). |
-| GLO | GLOBAL: MIDI channel, sync, tempo, click, VIBE LINK, and exhibition mode (ENV). Again: back to MAKE. |
+| GLO | GLOBAL: MIDI channel, sync, tempo, click, VIBE LINK, and exhibition mode (ENV). Again: back to MAKE. It acts when it is let go. Held for 0.7 s: the standby (see Start-up and standby). |
 | LFO | VOICE (see The voice): the envelope, the filter, the free mode. Again: the LFO page. Again: TOUCH. Again: SCULPT (see Touch and sculpt). Again: HANDS (see Hands). Again: back to where you were (ARP and STEPS are on the held ARP button). It acts when it is let go. Held for 0.7 s: HELP, four cards, SELECT or ALGORITHM turns them: the panel, the hidden chords, the symbols, about (held again: back to MAKE). |
 | ARP | Tap: hear what the set left out (the keys play the left-out rings instead); tap again to go back. On the ARP page it turns the arpeggio on or off; on the STEPS page it throws the dice. It acts when it is let go. Held for 0.7 s: the ARP page; held again: STEPS; held again: back to where you were (see Rhythm). |
 | REC | Collect the current set into the exhibition's slot for its way. On GLOBAL it is tap tempo. |
@@ -294,6 +294,20 @@ through the same call a key uses (`rs_post`), so a rhythm note is a voice like a
 its own earlier note first). A note's gate is a count of ticks, after which the loop lets it go. Stopping the clock, the panic keys (F3 and G5 together) and
 a new set load all release every rhythm note and turn the mode off. With VOICE's sustain at its top and the gate open, a rhythm note rings until the
 mode turns off, as a key held does; that is the envelope, not a fault. While the keys are on tracks (TRACKS' key setting) the rhythm stands aside.
+
+## Start-up and standby
+
+**From 3.0.1 the FM-1 has an on screen and an off screen.** At power-on it shows the start-up page for 1.8 seconds: the bell, SET-MAKER, the
+firmware's version, and a bar of eight segments that fills. Any touch (a key, a button, a knob, a MIDI message) ends it at once and acts as
+usual. Then the page you left is drawn.
+
+The FM-1 cannot tell when it is switched off, so the off screen is one you call: **hold GLO for 0.7 s** and it goes to **standby**. Every
+sound, loop, rhythm and the clock stop (what rings fades out as it does on the panic keys), every button and key light goes out, the screen
+turns dark, and on the FM-1 the backlight is switched off too (the SMK-37's backlight has no switch, so its screen shows a faint STANDBY).
+A change you made is saved first, once the sound has faded, so switching the FM-1 off from the standby loses nothing. **Any new touch wakes
+it, and only wakes it**: a key, a button, a knob turned, or a MIDI note or controller (the clock does not). A button that was still held
+when it went to standby does not wake it when it is let go. GLO's tap, which opens GLOBAL, now acts when it is let go (as FX, LFO and ARP do).
+The standby is not saved: a new power-on always starts as usual.
 
 ## Symbols, and what is hidden
 
@@ -570,7 +584,7 @@ On a computer (each is a script in `tests/`; the release workflow runs them):
 - **Rhythm.** `tests/rhythm_test.c`, 3,641 checks: the settings' ranges and what flash may hold; the six rates dividing a quarter evenly; every rate, swing and gate setting (270 in all) run over 60 steps of the clock, each step striking exactly once on its own tick (swing included) and let go exactly its gate later, or never at gate 0, a let-go always listed before a strike on the same tick; the arpeggio's slots and patterns (up, down, up and down, as played, random) over a pool of held keys, every slot reached and none past the end, and the order the keys were struck; the step sequencer's tables (length, rest, accent, place, the written step) and its dice. `tests/rhythm_run_test.c`, 57 checks, runs the engine tick by tick against the real ring voice: a set-mode step plays the ring it should and no other, the base and the whole keyboard's wrap, gates and rests, accents, a ring struck again while its gate is open (with the heaviest swing), each arpeggio pattern and range on held keys, the free mode's semitones, WRITE, and a stop that leaves nothing ringing.
 - **The whole keyboard.** `tests/setapp_test.c` (a default set of twelve across all the keys, the list's wrap, negative keys wrapping from the end, SET leaving the rest silent), `tests/tools_test.c` (the key lights wrap the same way) and `tests/tracks_test.c` (a track's keys wrap the same way).
 - **The chords.** `tests/chord_test.c`, 1,257 checks: the picker (HOME held, SELECT turned, HOME let go), SEL as a tap, a pick and a pin, the two octave buttons, the lowest and highest key, EDIT, SEQ and LFO held, and the interval names; and `tools/gen_glyphs.py --check`, which finds the symbol table in the firmware the generator's own.
-- **The screens.** `tests/setui_check.py` draws 209 screens with the real font and symbols into `build/ui/` (the page picker at all eighteen places, VOICE in the set and the free mode, the LFO page, TOUCH (off, struck, bowed, quiet), SCULPT (as it starts, sculpted, a bar muted, a wide light) HANDS (nothing set, a chord of set neighbours with a note kept, the free mode's chord, a glide), and ARP and STEPS (off, an arpeggio on three held keys, the free mode, a pattern running, written to), with the tab row following the pick, a pinned ring on the map, the keyboard and the scope, a frozen scope, the four help cards, every notice with its real two-word text, eleven states of GLOBAL and one with the level lowered; the TONE views, with the
+- **The screens.** `tests/setui_check.py` draws 213 screens with the real font and symbols into `build/ui/` (the page picker at all eighteen places, VOICE in the set and the free mode, the LFO page, TOUCH (off, struck, bowed, quiet), SCULPT (as it starts, sculpted, a bar muted, a wide light) HANDS (nothing set, a chord of set neighbours with a note kept, the free mode's chord, a glide), ARP and STEPS (off, an arpeggio on three held keys, the free mode, a pattern running, written to), the start-up screen (empty, half, full bar) and the standby, with the tab row following the pick, a pinned ring on the map, the keyboard and the scope, a frozen scope, the four help cards, every notice with its real two-word text, eleven states of GLOBAL and one with the level lowered; the TONE views, with the
   spectrum, the sand and the scope from rings really struck; the pitch map, the keyboard and the lanes, sounding and silent, in each way and with the keys on tracks; TRACKS muted, soloed, looping and waiting; every state of FX; and the six that the site's FM-1 page shows, with no version and no CPU figure); none runs past the 240 pixel
   width, touches the screen's edge, or goes over the title and status lines.
 - **The button reference.** `python3 tools/gen_buttons.py --check`: every card's K1 to K4, SEL and ENV chips are the

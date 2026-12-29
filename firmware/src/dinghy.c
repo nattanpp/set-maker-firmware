@@ -404,6 +404,23 @@ static dm_t demo;
 static uint32_t touch_ext;                      /* a touch the loop does not see in the panel: a set code, the SMK's extra keys and pads */
 static uint8_t demo_shown, demo_page, demo_view;   /* it took the screen over from this page (and TONE view) */
 static void notice(const char *m) { ui_msg = m; ui_msg_until = fm1_ms + 1800u; pb_changed = 1; }
+#ifdef DINGHY_HOST
+static void screen_backlight(uint32_t on) { (void)on; }
+#elif !BOARD_SMK37
+static void screen_backlight(uint32_t on)       /* the FM-1's backlight is PA2, active low (the SMK-37's is always on) */
+{
+    uint32_t k = fm1__lock();                   /* (the key scan writes the same port) */
+    if (on) FM1_LCD_PA_OUT &= ~FM1_LCD_BL; else FM1_LCD_PA_OUT |= FM1_LCD_BL;
+    fm1__unlock(k);
+}
+#else
+static void screen_backlight(uint32_t on) { (void)on; }
+#endif
+static void leds_out(void)                      /* every button and key light out (standby) */
+{
+    uint32_t id;
+    for (id = 0; id <= KEY_LED(26u); id++) { fm1_led_key(id, 0); fm1_led_key_glow(id, 0); }
+}
 
 static void app_main(void)
 {
@@ -411,6 +428,8 @@ static void app_main(void)
     uint8_t held[27] = {0};                     /* the note each key plays */
     uint32_t fx_t0 = 0, fx_armed = 0, fx_short = 0, fx_long = 0;           /* the FX button: a short press opens the page, a held one resets this page */
     uint32_t ar_t0 = 0, ar_armed = 0, ar_short = 0, ar_long = 0, rr_draw_t = 0;   /* the ARP button: a short press acts, a held one walks ARP and STEPS */
+    uint32_t gl_t0 = 0, gl_armed = 0, gl_short = 0, gl_long = 0;          /* the GLO button: a short press is GLOBAL, a held one the standby */
+    uint32_t asleep = 0, splash_t0, splash_on = 1, splash_step = 0;       /* the standby screen; the start-up screen and its bar */
     ch_t ch;                                    /* the chords and long presses (setchord.h) */
     uint32_t pick_on = 0, pick_i = 0, pick_dirty = 0;                      /* the page picker: HOME held, SELECT turned */
     ch_init(&ch);
@@ -434,7 +453,8 @@ static void app_main(void)
     rr_apply();
     rr_prev = set.rhythm.mode; rr_clk = clk_run;
 
-    ui_head();
+    splash_t0 = fm1_ms;
+    ui_splash(0);                               /* (the start-up screen: the page's own drawing waits for it) */
     dm_init(&demo, fm1_ms);
 
     for (;;) {
@@ -442,7 +462,7 @@ static void app_main(void)
         int32_t e, es0;
         ch_out_t co;
         uint32_t chg = 0;
-        if (mirror_poll()) {                    /* FM-1 Mirror opened (or rows were lost): everything drawn again */
+        if (mirror_poll() && !asleep && !splash_on) {   /* FM-1 Mirror opened (or rows were lost): everything drawn again */
             ui_head();
             status_drawn = ~0u; clear = redraw = 1;
         }
@@ -466,6 +486,29 @@ static void app_main(void)
             midi_poll(0);                       /* (MIDI in still plays nothing here: the voices were stopped) */
             all_off(); pb_stop(0);
             (void)dm_touch(&demo, fm1_ms);      /* (the panel is the VIBE's: not idle) */
+            continue;
+        }
+
+        if (asleep) {                           /* the standby: nothing sounds, nothing lights; any new touch wakes it, and only wakes it */
+            uint32_t i2, woke = (fm1_in.notes & ~prev) != 0u;
+            midi_poll(0);                       /* (a message that comes in is a touch; the clock is not) */
+            woke |= midi_act != 0u;
+            midi_act = touch_ext = 0;
+            prev = fm1_in.notes;
+            b = fm1_input_edges(&rel);
+            woke |= b != 0u;
+            for (i2 = 0; i2 < 7u; i2++) if (ENC_PENDING(i2)) { woke = 1; (void)link_enc_take(i2); }
+            if (woke) {
+                asleep = 0; gl_armed = 0;
+                all_off();                      /* (a note that came by MIDI stops with the waking) */
+                screen_backlight(1);
+                ui_head();
+                status_drawn = ~0u; clear = redraw = 1;
+                (void)dm_touch(&demo, fm1_ms);
+                continue;
+            }
+            (void)dm_touch(&demo, fm1_ms);
+            if (dirty && quiet() && fm1_ms - t_change > 500u) { set_check(); settings_save(&set, sizeof set); dirty = 0; }   /* (switched off from here: it is saved) */
             continue;
         }
 
@@ -512,6 +555,7 @@ static void app_main(void)
             uint32_t i2, touched = (keys | fm1_in.buttons | b | rel | midi_act | touch_ext) != 0u;
             for (i2 = 0; i2 < 7u; i2++) if (ENC_PENDING(i2)) touched = 1;
             midi_act = touch_ext = 0;
+            if (touched && splash_on) { splash_on = 0; ui_head(); status_drawn = ~0u; clear = redraw = 1; }   /* (a touch ends the start-up screen, and acts as usual) */
             if (touched && dm_touch(&demo, fm1_ms)) {
                 pb_stop(0);                     /* (what rings fades out on its own) */
                 if (demo_shown) { ui_page = demo_page; ui_tone_view = demo_view; demo_shown = 0; clear = redraw = 1; }
@@ -550,6 +594,12 @@ static void app_main(void)
             if (b & (1u << BTN_ARP)) { ar_t0 = fm1_ms; ar_armed = 1; }
             if (ar_armed && (fm1_in.buttons >> BTN_ARP & 1u) && fm1_ms - ar_t0 >= 700u) { ar_armed = 0; ar_long = 1; }
             if (rel & (1u << BTN_ARP)) { if (ar_armed) ar_short = 1; ar_armed = 0; }
+        }
+        {                                       /* GLO: let go quickly = GLOBAL; held 0.7 s = the standby */
+            gl_short = gl_long = 0;
+            if (b & (1u << BTN_GLO)) { gl_t0 = fm1_ms; gl_armed = 1; }
+            if (gl_armed && (fm1_in.buttons >> BTN_GLO & 1u) && fm1_ms - gl_t0 >= 700u) { gl_armed = 0; gl_long = 1; }
+            if (rel & (1u << BTN_GLO)) { if (gl_armed) gl_short = 1; gl_armed = 0; }
         }
 
         /* the bank of keys */
@@ -597,7 +647,16 @@ static void app_main(void)
             clear = redraw = 1;
         }
         if (co.ev & CH_LFO_LONG) { ui_page = ui_page == PG_HELP ? PG_MAKE : PG_HELP; ui_help_scroll = 0; clear = redraw = 1; }   /* held: the help cards */
-        if (b & (1u << BTN_GLO)) { ui_page = ui_page == PG_GLOBAL ? PG_MAKE : PG_GLOBAL; clear = redraw = 1; }
+        if (gl_short) { ui_page = ui_page == PG_GLOBAL ? PG_MAKE : PG_GLOBAL; clear = redraw = 1; }
+        if (gl_long) {                          /* held: the standby (the sound and the clock stop, the lights and the screen go out) */
+            BACKUP_STOP();
+            leds_out();
+            ui_standby();
+            screen_backlight(0);
+            asleep = 1;
+            prev = fm1_in.notes;
+            continue;
+        }
 
         /* the way: PRESETS */
         if ((e = link_enc_take(ENC_PRESETS)) != 0) {
@@ -972,14 +1031,18 @@ static void app_main(void)
 
         if (!(ui_page == PG_TONE && ui_tone_view == 5u)) ui_sc_hold = 0;   /* (a frozen scope thaws when you leave it) */
         idle_ok = 1;                            /* the drawing below may read MIDI meanwhile (LCD_IDLE) */
-        if (pick_on) {                          /* the picker is over the page: nothing else draws until HOME is let go */
+        if (splash_on) {                        /* the start-up screen: its bar fills, then the page is drawn */
+            uint32_t n = (fm1_ms - splash_t0) * 8u / SPLASH_MS;
+            if (n >= 8u) { splash_on = 0; ui_head(); status_drawn = ~0u; clear = redraw = 1; }
+            else if (n != splash_step) { splash_step = n; ui_splash(n); }
+        } else if (pick_on) {                   /* the picker is over the page: nothing else draws until HOME is let go */
             if (pick_dirty) { pick_dirty = 0; ui_picker(pick_i); }
         } else {
             if (clear) { clear = 0; lcd_fill(0, 24, 240, 198, C_BG); redraw = 1; }
             if (redraw) { redraw = 0; t_live = fm1_ms; ui_draw_page(); }
             else if (fm1_ms - t_live >= 50u) { t_live = fm1_ms; ui_tone_live(); }   /* the live spectrum moves on its own, 20 times a second */
         }
-        if ((st = (uint32_t)set.bank | (uint32_t)set.ch << 4 | (cpu / 5u) << 9 | (rs_budget < RS_PBUDGET ? 1u << 20 : 0u)
+        if (!splash_on && (st = (uint32_t)set.bank | (uint32_t)set.ch << 4 | (cpu / 5u) << 9 | (rs_budget < RS_PBUDGET ? 1u << 20 : 0u)
                   | (uint32_t)(pb_on | trk_on << 1 | trk_wait << 2 | pb_mv << 3) << 21 | (uint32_t)(set.voice.mode ? 1u + set.voice.oct : 0u) << 25) != status_drawn) {
             status_drawn = st;
             ui_status(cpu);

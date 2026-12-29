@@ -4,6 +4,16 @@ Every release. Dinghy's own packages and their build attestations are on the
 [releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
 ([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
 
+## 3.0.1 (SET-MAKER, on and off)
+
+**A start-up screen and a standby screen.** At power-on the FM-1 shows the bell, SET-MAKER, the version and a bar of eight segments for 1.8 s
+(any touch ends it and acts as usual). Hold GLO for 0.7 s and it goes to standby: the sound, the loops, the rhythm and the clock stop, the
+lights go out, the screen goes dark and, on the FM-1, the backlight is switched off (the SMK-37's has no switch). Any new touch (a key, a
+button, a knob, a MIDI message; not the clock) wakes it, and only wakes it. A change is saved before it sleeps for good, so switching the FM-1
+off from the standby loses nothing. GLO's tap, which opens GLOBAL, now acts when it is let go. The settings are not reset (version 10 as in
+3.0); the standby is not saved. 213 screens are drawn by the test (the start-up at three points of its bar, and the standby). The FM-1's
+backlight switch (one pin, PA2, active low, written inside the key scan's lock) and the wake are not run on an FM-1 yet.
+
 ## 3.0 (SET-MAKER, rhythm)
 
 **The set plays itself on the clock, the whole keyboard plays, and K3 answers.** (1) *Rhythm,* two new pages under the voice's tab, reached

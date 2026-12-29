@@ -330,6 +330,39 @@ static void ui_picker(uint32_t sel)
         st_end();
     }
 }
+/* ---- the start-up screen and the standby screen (3.0.1). The start-up shows the bell, the name and the version for 1.8 s, or until a
+ * touch, with a bar of eight segments that fills; the standby is the screen put out (and, on the FM-1, its backlight: dinghy.c). */
+#define SM_VERSION "3.0.1"
+#define SPLASH_MS 1800u
+#define C_NIGHT RGB(0, 0, 0)
+static void ui_splash(uint32_t step)            /* step 0: the whole screen; 1 to 8: only the bar, that many segments full */
+{
+    uint32_t i;
+    if (!step) {
+        lcd_fill(0, 0, 240, 240, C_BG);
+        st_begin(40, 72);
+        gl_draw_s(GL_TONE, 88, 4, C_ACT, 4);
+        st_end();
+        st_begin(124, 16);
+        ty_text((240 - ty_w("SET-MAKER", 3)) / 2, 0, "SET-MAKER", C_INK, 3);
+        st_end();
+        st_begin(150, 12);
+        ty_text((240 - ty_w("FM-1  " SM_VERSION, 2)) / 2, 0, "FM-1  " SM_VERSION, C_MID, 2);
+        st_end();
+    }
+    st_begin(184, 8);
+    for (i = 0; i < 8u; i++) cv_rect(35 + (int32_t)i * 22, 0, 16, 6, i < step ? C_ACT : C_BAR);
+    st_end();
+}
+static void ui_standby(void)
+{
+    lcd_fill(0, 0, 240, 240, C_NIGHT);
+    cv_begin(240, 44, C_NIGHT);
+    gl_draw(GL_TONE, 112, 0, RGB(52, 52, 52));
+    ty_text((240 - ty_w("STANDBY", 1)) / 2, 26, "STANDBY", RGB(52, 52, 52), 1);
+    ty_text((240 - ty_w("ANY KEY WAKES IT", 1)) / 2, 35, "ANY KEY WAKES IT", RGB(40, 40, 40), 1);
+    cv_blit(0, 98);
+}
 /* ---- the pitch field, as on the site: every ring a dot, stacked above its pitch; kept in teal, left out in grey. The tolerance band
  * (Control and Correction) is a tint of teal behind the dots with a line through the target; dotted rules mark C4, C5, C6 and C7.
  * 2 x 2 dots on a grid of 3: the densest stack is 12 rings, 36 pixels. */

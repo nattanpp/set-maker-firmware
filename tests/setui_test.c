@@ -305,6 +305,18 @@ int main(int argc, char **argv)
             ui_status(shot_cpu);
             shot(base, nm);
         }
+        {                                       /* the start-up screen (empty bar, half, full) and the standby screen (3.0.1) */
+            static const uint32_t ST[3] = {0u, 4u, 8u};
+            char nm[24];
+            for (k = 0; k < 3u; k++) {
+                ui_splash(0);
+                if (ST[k]) ui_splash(ST[k]);
+                snprintf(nm, sizeof nm, "startup-%u", ST[k]);
+                shot(base, nm);
+            }
+            ui_standby();
+            shot(base, "standby");
+        }
         ui_help_scroll = 1; page(base, "help-hidden", PG_HELP);
         ui_help_scroll = 2; page(base, "help-symbols", PG_HELP);
         ui_help_scroll = 3; page(base, "help-about", PG_HELP);
