@@ -14,8 +14,9 @@
 #include "setfx.h"
 #include "setvoice.h"
 #include "settouch.h"
+#include "sethands.h"
 
-#define SET_VER 8u
+#define SET_VER 9u
 #define TRACKS (WAYS + 1u)                      /* the four collected sets, and a fifth: the rings none of them kept */
 #define TRK_LEFT WAYS                           /* its number */
 #define PAGE_NOTE0 53u                          /* key 0 = F3: the first key of a bank */
@@ -33,6 +34,7 @@ typedef struct {
     uint8_t pad2[2];
     vc_t voice;                                 /* the VOICE and LFO pages: the free mode, the envelope, the filter, the two LFOs */
     ts_t touch;                                 /* the TOUCH and SCULPT pages (2.8): how a key is struck, the drawbars, the spotlight */
+    hd_t hands;                                 /* the HANDS page (2.9): hold, chords, glide */
     sm_all_t cur;                               /* the four ways' settings as the workshop has them */
     sm_all_t slot[WAYS];                        /* the settings each collected way had when it was collected */
 } set_t;
@@ -71,6 +73,7 @@ static void set_defaults(void)
     fx_defaults(&set.fx);
     vc_defaults(&set.voice);
     ts_defaults(&set.touch);
+    hd_defaults(&set.hands);
     set.voice.ring_i = (uint8_t)vc_ring_near(261626u);   /* (middle C: the free mode starts on the ring nearest it) */
     sm_defaults(&set.cur);
     for (i = 0; i < WAYS; i++) set.slot[i] = set.cur;
@@ -113,6 +116,7 @@ static void set_check(void)
     fx_check(&set.fx);
     vc_check(&set.voice);
     ts_check(&set.touch);
+    hd_check(&set.hands);
     all_check(&set.cur);
     for (i = 0; i < WAYS; i++) all_check(&set.slot[i]);
 }

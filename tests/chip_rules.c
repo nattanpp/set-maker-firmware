@@ -15,6 +15,7 @@ void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c) { (voi
 void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px) { (void)x; (void)y; (void)w; (void)h; (void)px; }
 volatile uint32_t trk_on;
 uint32_t play_vel_last;
+uint32_t latch[4];
 uint32_t ui_bpm(void) { return 120; }
 #define CV_MAX (240u * 80u)
 #include "gfx.c"

@@ -68,6 +68,8 @@ jobs:
           build/voice_test
           cc -O2 -Wall -Wno-unused-function -Ifirmware/src -Ifirmware/gen -o build/touch_test tests/touch_test.c -lm
           build/touch_test
+          cc -O2 -Wall -Wno-unused-function -Ifirmware/src -Ifirmware/gen -o build/hands_test tests/hands_test.c -lm
+          build/hands_test
           cc -O2 -Wall -Ifirmware/src -o build/chord_test tests/chord_test.c
           build/chord_test
           cc -O2 -Wall -Ifirmware/src -Ifirmware/gen -o build/beat_test tests/beat_test.c -lm

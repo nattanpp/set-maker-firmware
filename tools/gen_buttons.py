@@ -34,7 +34,7 @@ WORD = {
     "depth": "depth", "shape": "shape", "dest": "destination", "bend": "bend", "octave": "octave", "shsine": "sine",
     "shtri": "triangle", "shsq": "square", "shsaw": "falling saw", "shsteps": "steps",
     "touch": "touch", "sculpt": "sculpt", "dyn": "dynamics", "hard": "hardness", "bloom": "bloom", "life": "life", "slope": "slope",
-    "sweep": "sweep",
+    "sweep": "sweep", "hands": "hands", "hold": "hold", "chord": "chord", "glide": "glide",
 }
 
 # A card: slug, title, the title's symbol, the screen it shows (a name in build/ui), what is lit, the rows.
@@ -48,10 +48,10 @@ CARDS = [
         ("EDIT", "tone", "TONE. Again: the next picture (bars, bowl, decay, spectrum, sand, scope). Held 0.7 s: the scope; held again: back to the bars."),
         ("SEQ", "exhib", "EXHIBITION. Again: TRACKS, again: LANES. Held 0.7 s: LANES; held again: back to EXHIBITION."),
         ("FX", "fx", "Tap: EFFECTS, and back to where you were. Held 0.7 s: reset the page you are on (each card says what that does)."),
-        ("LFO", "voice", "Tap: VOICE; again: LFO; again: TOUCH; again: SCULPT; again: back to where you were. It acts when it is let go. Held 0.7 s: HELP, four cards (the panel, what is hidden, the symbols, about; SELECT or ALGORITHM turns them); held again: back to MAKE."),
+        ("LFO", "voice", "Tap: VOICE; again: LFO; again: TOUCH; again: SCULPT; again: HANDS; again: back to where you were. It acts when it is let go. Held 0.7 s: HELP, four cards (the panel, what is hidden, the symbols, about; SELECT or ALGORITHM turns them); held again: back to MAKE."),
         ("GLO", "global", "GLOBAL. Again: back to MAKE."),
         ("PRESETS", None, "The way: Control, Correction, Gathering, Ordering. On GLOBAL it also returns to MAKE."),
-    ], "HOME lit on MAKE, PITCH MAP and KEYBOARD; SAVE on LABEL; EDIT on TONE; SEQ on EXHIBITION, TRACKS and LANES; FX on its page and while any effect is on; LFO on VOICE, LFO, TOUCH and SCULPT, and while an LFO is going somewhere; GLO on GLOBAL."),
+    ], "HOME lit on MAKE, PITCH MAP and KEYBOARD; SAVE on LABEL; EDIT on TONE; SEQ on EXHIBITION, TRACKS and LANES; FX on its page and while any effect is on; LFO on VOICE, LFO, TOUCH, SCULPT and HANDS, and while an LFO is going somewhere; GLO on GLOBAL."),
     ("everywhere-sound", "Every page: the sound", "play", "make-playing", None, [
         ("Keys", None, "Each key plays its ring. SEL held and a key: the cursor goes to that ring (TONE, PITCH MAP, KEYBOARD)."),
         ("F3 + G5", "stop", "The lowest and the highest key together: silence. Every ring, loop and the clock stop."),
@@ -59,14 +59,14 @@ CARDS = [
         ("PLAY", "play", "Play the set, or stop. EXHIBITION: all four sets together. TRACKS and LANES: the loops. GLOBAL: the clock."),
         ("ARP", "left", "Hear the rings the set left out; again: back to the set. Not on GLOBAL."),
         ("REC", "collect", "Collect this way's set in the exhibition. On GLOBAL: tap the tempo."),
-        ("K3", "level", "The level, on every page except FX (echo), VOICE (cutoff), LFO (the second LFO's rate), TOUCH (bloom), SCULPT (the light's depth) and GLOBAL (tempo)."),
+        ("K3", "cutoff", "The brightness, which is the filter's cutoff (the same one VOICE shows), on every page except FX (echo), VOICE (cutoff itself), LFO (the second LFO's rate), TOUCH (bloom), SCULPT (the light's depth), HANDS (glide) and GLOBAL (tempo). From fully open, turn it down to close a low-pass; turn it up to open it again. It is never the volume: the panel's MASTER knob is that, and the software level is on GLOBAL (ALGORITHM)."),
     ], "OCT- and OCT+ lit while there is a bank (or, in the free mode, an octave) that way; ARP lit while you hear what the set left out; REC lit when this way's set is collected; PLAY lit while sound plays and blinking on the beat while the clock runs; each key glows where it has a ring and brightly while that ring sounds."),
 
     ("make-control", "MAKE: Control", "control", "make-0", "ENV lit while the set plays as one.", [
         ("SELECT", None, "The target, from ring to ring."),
         ("ALGORITHM", None, "The target, in cents."),
         ("K1", "tol", "Tolerance, in cents (0 to 300): how far from the target a ring may be and stay."),
-        ("K3", "level", "Level."),
+        ("K3", "cutoff", "Brightness: the filter's cutoff (see VOICE)."),
         ("ENV", "asone", "Play the set as one, all rings at once; again: stop."),
         ("FX", None, "Held: the way back to where it started."),
     ]),
@@ -75,7 +75,7 @@ CARDS = [
         ("ALGORITHM", None, "The target, in cents."),
         ("K1", "tol", "Tolerance, in cents (5 to 200)."),
         ("K2", "range", "Range, in cents (40 to 400): how far a ring may be cut to reach the target."),
-        ("K3", "level", "Level."),
+        ("K3", "cutoff", "Brightness: the filter's cutoff (see VOICE)."),
         ("SEL", "cut", "Cut every ring that needs it."),
         ("ENV", "asone", "Play the set as one, all rings at once; again: stop."),
         ("FX", None, "Held: take every cut back."),
@@ -83,7 +83,7 @@ CARDS = [
     ("make-gathering", "MAKE: Gathering", "gathering", "make-2", "ENV lit while the set plays as one.", [
         ("SELECT", None, "The cursor, over the sixteen chips."),
         ("ALGORITHM", None, "The cursor, as SELECT."),
-        ("K3", "level", "Level."),
+        ("K3", "cutoff", "Brightness: the filter's cutoff (see VOICE)."),
         ("SEL", "check", "Switch the chip under the cursor on or off."),
         ("ENV", "asone", "Play the set as one, all rings at once; again: stop."),
         ("FX", None, "Held: every chip back to where it started."),
@@ -93,7 +93,7 @@ CARDS = [
         ("ALGORITHM", None, "The value of the row under the cursor."),
         ("K1", "tol", "Duplicate width, in cents (0 to 100): rings this close count as duplicates."),
         ("K2", "gap", "Gap, in cents (50 to 400): a jump wider than this is a gap."),
-        ("K3", "level", "Level."),
+        ("K3", "cutoff", "Brightness: the filter's cutoff (see VOICE)."),
         ("SEL", "up", "Flip the direction of the order."),
         ("ENV", "asone", "Play the set as one, all rings at once; again: stop."),
         ("FX", None, "Held: the order back to where it started."),
@@ -102,21 +102,21 @@ CARDS = [
     ("map", "PITCH MAP", "map", "map-pinned", "SEL lit while the ring under the cursor sounds.", [
         ("SELECT", None, "The cursor: the next ring, or the one before."),
         ("ALGORITHM", None, "The cursor, ten rings at a time."),
-        ("K3", "level", "Level."),
+        ("K3", "cutoff", "Brightness: the filter's cutoff (see VOICE)."),
         ("SEL", "strike", "Tap: strike the ring under the cursor. Held with a key: the cursor goes to that key's ring. Held 0.7 s: pin the ring (again: let it go); the map then says, for the ring under the cursor, its interval to the pinned one and the beat between the two (in Hz: how often a second their nearest loud partials wobble against each other; the symbol goes grey when none are within 20 Hz)."),
         ("ENV", "asone", "Play the set as one, all rings at once; again: stop."),
     ]),
     ("keys", "KEYBOARD", "keys", "keys-pinned", "SEL lit while the key's ring sounds.", [
         ("SELECT", None, "The cursor: the next key, or the one before."),
         ("ALGORITHM", None, "The cursor, nine keys at a time."),
-        ("K3", "level", "Level."),
+        ("K3", "cutoff", "Brightness: the filter's cutoff (see VOICE)."),
         ("SEL", "strike", "Tap: strike what the key under the cursor reaches. Held 0.7 s: pin that ring (again: let it go); the key under the cursor then shows its interval to it and the beat between the two, in Hz."),
         ("ENV", "asone", "Play the set as one, all rings at once; again: stop."),
     ]),
     ("label", "LABEL", "label", "label-03", None, [
         ("SELECT", None, "The field of the label (eleven of them)."),
         ("ALGORITHM", None, "Scroll a long field."),
-        ("K3", "level", "Level (no chip: the label has none)."),
+        ("K3", "cutoff", "Brightness (no chip: the label has none)."),
         ("ENV", None, "Play the set as one, all rings at once; again: stop (no chip)."),
     ]),
 
@@ -125,18 +125,18 @@ CARDS = [
         ("ALGORITHM", None, "The ring, ten at a time."),
         ("K1", "parts", "Partials heard (1 to 8)."),
         ("K2", "fade", "Decay: how long the ring is left to fade (x0.25 to x4)."),
-        ("K3", "level", "Level."),
+        ("K3", "cutoff", "Brightness: the filter's cutoff (see VOICE)."),
         ("K4", "damp", "Damping, on or off."),
         ("SEL", "strike", "Tap: strike the ring. Held with a key: the cursor goes to that ring. Held 0.7 s: pin it (again: let it go)."),
         ("ENV", "asone", "Play the set as one; again: stop."),
         ("EDIT", "tone", "Again: the next picture. Held 0.7 s: the scope."),
-        ("FX", None, "Held: partials, decay, level and damping back to where they started."),
+        ("FX", None, "Held: partials, decay and damping back to where they started."),
     ]),
     ("scope", "TONE: scope and tuner", "scope", "scope-pinned-target", "SEL lit while the ring sounds; ENV lit while the trace is frozen.", [
         ("SELECT", None, "The ring: next, or before."),
         ("K1", "parts", "Partials heard (1 to 8)."),
         ("K2", "fade", "Decay (x0.25 to x4)."),
-        ("K3", "level", "Level."),
+        ("K3", "cutoff", "Brightness: the filter's cutoff (see VOICE)."),
         ("K4", "damp", "Damping, on or off."),
         ("SEL", "strike", "Strike the ring (held 0.7 s: pin it). A pinned ring is what the tuner measures against, within 10 cents; without a pin it is the way's target."),
         ("ENV", "freeze", "Freeze the trace to read it; again: let it run. Leaving the page lets it run."),
@@ -147,7 +147,7 @@ CARDS = [
         ("SELECT", None, "The way (four rows)."),
         ("ALGORITHM", None, "The listening mode: concert, all as one, layered, in sequence, in dialogue."),
         ("K1", "exhib", "The listening mode, as ALGORITHM."),
-        ("K3", "level", "Level."),
+        ("K3", "cutoff", "Brightness: the filter's cutoff (see VOICE)."),
         ("SEL", "play", "Play the selected way's set; again: stop. Not made yet: a notice says so."),
         ("ENV", "make", "Edit that set in the workshop: it opens on MAKE."),
         ("PLAY", "play", "All four sets together, in the chosen mode. Until all four are made, a notice counts them (n of 4)."),
@@ -158,7 +158,7 @@ CARDS = [
         ("ALGORITHM", None, "The selected track's level."),
         ("K1", "level", "The selected track's level."),
         ("K2", "tempo", "The loops' speed (three steps)."),
-        ("K3", "level", "The level of everything."),
+        ("K3", "cutoff", "Brightness: the filter's cutoff (see VOICE)."),
         ("K4", "keys", "What the keys play: the working set, or every track that sounds (one key strikes that ring on each track)."),
         ("SEL", "mute", "Mute the track, or let it play."),
         ("ENV", "solo", "Solo the track, or let the others play."),
@@ -170,7 +170,7 @@ CARDS = [
         ("ALGORITHM", None, "The selected track's level."),
         ("K1", "level", "The selected track's level."),
         ("K2", "tempo", "The loops' speed (three steps)."),
-        ("K3", "level", "The level of everything."),
+        ("K3", "cutoff", "Brightness: the filter's cutoff (see VOICE)."),
         ("K4", "keys", "What the keys play: the working set, or every track that sounds (one key strikes that ring on each track)."),
         ("SEL", "mute", "Mute the track, or let it play."),
         ("ENV", "solo", "Solo the track, or let the others play."),
@@ -183,7 +183,7 @@ CARDS = [
         ("ALGORITHM", None, "The value of the row under the cursor."),
         ("K1", "attack", "Attack: how long a key takes to come up, from none to 2.5 seconds."),
         ("K2", "release", "Release: how long a let-go key takes to fade, from the quick damp to 10 seconds. Set, it beats the damping."),
-        ("K3", "cutoff", "The filter's cutoff, from 100 Hz to 16 kHz. Here, not the level."),
+        ("K3", "cutoff", "The filter's cutoff, from 100 Hz to 16 kHz. The other pages' K3 turns this same cutoff, as a brightness."),
         ("K4", "reso", "The filter's resonance (0 to 7)."),
         ("SEL", "free", "SET (a key plays the set's ring as measured, nothing bends it) or FREE (the keys are semitones of one ring, the wheel bends it). The mode row's value picks how far the wheel reaches: 2, 7 or 12 semitones."),
         ("ENV", "sustain", "Hold (sustain at its top: a held key does not die away) or let it ring as the ring does. Sustain between: the decay slows by that much while the key is held."),
@@ -196,7 +196,7 @@ CARDS = [
         ("ALGORITHM", None, "The value of the row under the cursor. A rate is 0.05 to 20 Hz, or on the beat (a bar, 2 beats, 1, a half, a quarter) at the tempo of the clock."),
         ("K1", "rate", "The first LFO's rate."),
         ("K2", "depth", "The first LFO's depth (0 to 8)."),
-        ("K3", "rate", "The second LFO's rate. Here, not the level."),
+        ("K3", "rate", "The second LFO's rate."),
         ("K4", "depth", "The second LFO's depth."),
         ("SEL", "dest", "Where the LFO under the cursor goes: nowhere, the level (a tremolo), the cutoff, the pitch (free mode only: a vibrato of up to a semitone) or the sweep (the light of SCULPT moves along the partials, up to eight either way)."),
         ("ENV", "shape", "The shape of that LFO: sine, triangle, square, falling saw, steps (a new level each cycle)."),
@@ -209,7 +209,7 @@ CARDS = [
         ("ALGORITHM", None, "The value of the row under the cursor (0 to 7). The strip below shows the last key's strike and the eight partials as they sound now."),
         ("K1", "dyn", "Dynamics: how much the speed of your playing matters. The FM-1's keys are switches, with no pressure, so a roll of keys is struck hard and slow single keys softly. At 0 every key is struck as before. A keyboard with velocity or MIDI brings its own."),
         ("K2", "hard", "Hardness: how much a soft strike darkens the ring, by holding back its higher partials. A hard strike is the ring as measured."),
-        ("K3", "bloom", "Bloom: how slowly a held key opens. The partials come in one after another from the ring's own pitch upward, a step taking 17 ms to 1.4 s. Here, not the level."),
+        ("K3", "bloom", "Bloom: how slowly a held key opens. The partials come in one after another from the ring's own pitch upward, a step taking 17 ms to 1.4 s."),
         ("K4", "life", "Life: how much each strike differs from the last, in loudness and decay of each partial and in the tuning of every partial but the ring's own pitch, which is never moved."),
         ("SEL", "strike", "STRUCK: a mallet that feels the speed of the hand (dynamics 4, hardness 4, bloom off, life 3)."),
         ("ENV", "sustain", "BOWED: a held key that opens slowly and stays (dynamics 0, hardness 0, bloom 5, life 2, and on VOICE an attack of 3 and the sustain at its top)."),
@@ -219,9 +219,9 @@ CARDS = [
     ("sculpt", "SCULPT", "sculpt", "sculpt-sculpted", "SEL lit while the drawbar under the cursor is muted; ENV lit while it sounds alone.", [
         ("SELECT", None, "The drawbar (eight): one for each of a ring's eight partials, the first being the ring's own pitch, the rest in the order the ring's data lists them, roughly the strongest first."),
         ("ALGORITHM", None, "That drawbar's level, 0 to 10: 0 mutes it, 8 is the ring as measured, 10 is 6 dB up. It acts at once, on a ring that is ringing, and glides. Only loudness moves: the pitch is the ring's."),
-        ("K1", "slope", "Slope (minus 8 to 8): tilts the whole ring. The higher a partial, the more it is lowered or lifted, up to 14 dB at the eighth. Here, not the level."),
+        ("K1", "slope", "Slope (minus 8 to 8): tilts the whole ring. The higher a partial, the more it is lowered or lifted, up to 14 dB at the eighth."),
         ("K2", "sweep", "The light: a spotlight that stands on one place along the partials, in quarter steps. The LFO's sweep destination moves it for you."),
-        ("K3", "depth", "The light's depth (0 to 7): the partials inside it stand up and the others sit down, by up to 10 dB. Here, not the level."),
+        ("K3", "depth", "The light's depth (0 to 7): the partials inside it stand up and the others sit down, by up to 10 dB."),
         ("K4", "range", "The light's width, in four steps, from one partial either side to four."),
         ("SEL", "mute", "Mute the drawbar under the cursor, or bring it back."),
         ("ENV", "solo", "That drawbar alone, every other muted; again: all back."),
@@ -229,21 +229,35 @@ CARDS = [
         ("FX", None, "Held: the drawbars, the slope and the light back to where they started (TOUCH's four stay)."),
     ]),
 
+    ("hands", "HANDS", "hands", "hands-set-chord", "SEL lit while HOLD is on; ENV lit while a note is kept.", [
+        ("SELECT", None, "The row (three): hold, chord, glide."),
+        ("ALGORITHM", None, "The value of the row under the cursor."),
+        ("K1", "hold", "Hold: off, or latch. With latch on, a key let go keeps ringing, and the next press of the same key lets it go. With VOICE's sustain at its top a kept ring never dies: a drone. Turning hold off lets everything go."),
+        ("K2", "chord", "Chord (0 to 7): one key sounds more rings. In the set mode they are the rings next to it in the set's own list (the key's own, then one, two or three further up), each exactly as measured, so a chord never moves a ring's pitch; the picture shows where they sit. In the free mode, where pitch moves, they are semitones above the key: off, a fifth, an octave, major, minor, suspended, major seventh, minor seventh."),
+        ("K3", "glide", "Glide (0 to 7): in the free mode only, a key slides to its pitch from the note before it, if that was struck in the last two and a half seconds; the higher, the slower, from about a thirtieth of a second to about two seconds. The set mode never glides: a ring's pitch is given."),
+        ("K4", None, "Not used on this page."),
+        ("SEL", "hold", "Hold on, or off."),
+        ("ENV", "release", "LET GO: every kept note."),
+        ("PLAY", "play", "Play the set, to hear it."),
+        ("FX", None, "Held: hold, chord and glide back to off."),
+    ]),
+
     ("fx", "EFFECTS", "fx", "fx-on", "SEL lit while the effects are bypassed.", [
         ("SELECT", None, "The row (eight): the boundary (off, leaves out above, leaves out below), its pitch, drive, echo mix, echo time, repeats, room mix, size."),
         ("ALGORITHM", None, "The value of the row under the cursor."),
         ("K1", "pitch", "The boundary's pitch, from 100 Hz to 16 kHz."),
         ("K2", "drive", "Drive (0 to 7)."),
-        ("K3", "echo", "Echo mix (0 to 8). Here, not the level."),
+        ("K3", "echo", "Echo mix (0 to 8)."),
         ("K4", "room", "Room mix (0 to 8)."),
         ("SEL", "bypass", "Bypass all four effects, or bring them back."),
         ("PLAY", "play", "Play the set, to hear them."),
         ("FX", None, "Tap: back to the page you came from. Held: every effect off."),
     ]),
     ("global", "GLOBAL", "global", "global-everything", None, [
+        ("ALGORITHM", None, "The software level, 0 to 11 (8 is the sound as it is, 11 is 1.9 times); the bar beside the click. It is the only place the level is. The panel's MASTER knob is the volume."),
         ("K1", "midi", "The MIDI channel: Omni (all sixteen), then 1 to 16."),
         ("K2", "sync", "Tempo from here (INT), or from the clock that comes in (AUTO)."),
-        ("K3", "tempo", "The tempo, 40 to 240 BPM. Here, not the level."),
+        ("K3", "tempo", "The tempo, 40 to 240 BPM."),
         ("K4", "click", "The click, on or off."),
         ("SEL", "link", "The VIBE FM link: off; on (the FM-1 sounds and its panel also goes out as controls); control (only a controller for the VIBE FM, no sound of its own; OCT- and OCT+ held for a second come back)."),
         ("ENV", "demo", "Exhibition mode, on or off. On: left alone for a minute (no key, button, knob or MIDI), the FM-1 plays the collected sets, piece after piece, each in the next way of listening, with the sand on the screen. Any touch stops it, and that touch only wakes it; the page you were on comes back."),
@@ -261,7 +275,7 @@ CARDS = [
 # the chips each card draws: K1 to K4, SEL, ENV in that order (N: none); where a page draws a different last chip for a view, a source pattern follows
 HINT_SRC_ENV = {"scope": "ui_tone_view == 5u ? GL_FREEZE : GL_ASONE"}
 CHIP_CARDS = {"make-control", "make-correction", "make-gathering", "make-ordering", "map", "keys", "tone", "scope", "exhibition",
-              "tracks", "lanes", "voice", "lfo", "touch", "sculpt", "fx", "global"}
+              "tracks", "lanes", "voice", "lfo", "touch", "sculpt", "hands", "fx", "global"}
 CHIP_ORDER = ("K1", "K2", "K3", "K4", "SEL", "ENV")
 
 
@@ -278,7 +292,7 @@ def glyph_word(g):
 def markdown():
     L = []
     L.append("# The FM-1 panel, page by page\n")
-    L.append("Every button, knob and key, on every page, as the SET-MAKER firmware 2.8 does it. Each card is the page's screen as the device")
+    L.append("Every button, knob and key, on every page, as the SET-MAKER firmware 2.9 does it. Each card is the page's screen as the device")
     L.append("draws it, and beside it each control with the symbol its chip carries on that screen. The chips are checked against the screens'")
     L.append("code (`python3 tools/gen_buttons.py --check`); the sentences come from reading `firmware/src/dinghy.c`, and none of it has been")
     L.append("run on an FM-1 yet. Made by `tools/gen_buttons.py`; do not edit this file by hand.\n")

@@ -69,6 +69,7 @@ static uint32_t lt_sel(void)
     case PG_LFO: return set.voice.dest[(ui_lf_row >> 2) & 1u] != 0u;   /* this LFO goes somewhere */
     case PG_TOUCH: return set.touch.dyn && set.touch.hard;      /* struck */
     case PG_SCULPT: return set.touch.bar[ui_sc_bar % 8u] == 0u;  /* this drawbar is muted */
+    case PG_HANDS: return set.hands.hold != 0u;                 /* HOLD is on */
     default: return 0;
     }
 }
@@ -80,6 +81,7 @@ static uint32_t lt_env(void)
     case PG_VOICE: return set.voice.sus >= 8u;               /* HOLD */
     case PG_LFO: return 0;
     case PG_TOUCH: return set.touch.bloom != 0u;               /* bowed */
+    case PG_HANDS: return hd_latched(latch) != 0u;             /* something is kept */
     case PG_SCULPT: { uint32_t i, n = 0; for (i = 0; i < 8u; i++) n += set.touch.bar[i] != 0u; return n == 1u && set.touch.bar[ui_sc_bar % 8u]; }   /* this one alone */
     default: return pb_on && pb_kind == 2u;
     }

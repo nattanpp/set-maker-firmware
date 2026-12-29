@@ -29,6 +29,7 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 #include "setapp.h"
 #include "settracks.h"
 static volatile uint32_t trk_on;
+static uint32_t latch[4];                     /* (dinghy.c's: the notes HOLD keeps) */
 static uint32_t play_vel_last = 100;           /* (dinghy.c's: the last key's velocity, which TOUCH's strip shows) */
 static uint32_t ui_bpm(void) { return 120; }
 #include "setui.h"

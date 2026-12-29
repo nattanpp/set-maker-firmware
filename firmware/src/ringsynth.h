@@ -29,7 +29,12 @@
  * And for everything that sounds: rs_mask_tgt, the drawbars of SCULPT. Eight gains, one for each partial slot of a ring (the 1st is
  * the ring's pitch partial, the rest follow in the order its data lists them, roughly the strongest first), live: they move toward
  * the target a quarter of the way each block, so a turned knob glides. rs_lv gives the loudness of each slot, across every voice,
- * for the screen. */
+ * for the screen.
+ *
+ * 2.9, glide. An event may start away from its pitch (fields gs, gd: a speed 1..7 and the semitones it starts from, as the
+ * `touch` word's bits 9..11 and 12..19) and slide to it, closing a part of the gap each block: from a half of it (speed 1, about
+ * 30 ms to close most of it) down to a 128th (speed 7, about 1.7 s). The gap is a ratio, so the slide is even in pitch. The app asks for it in the free
+ * mode only, where pitch moves; the set mode never does, and a voice with no glide runs exactly as it did. */
 #ifndef RINGSYNTH_H
 #define RINGSYNTH_H
 #include <stdint.h>
@@ -60,6 +65,8 @@ typedef struct {
     uint8_t vel, ring, heard, dscale, damp, cut;
     uint8_t att, sus, rel;                      /* the envelope: attack 0..7, sustain 0..8, release 0..7 (all 0: the bell as it was) */
     uint8_t hd, bl, lf;                         /* touch: hardness 0..7, bloom 0..7, life 0..7 (all 0: the bell as it was) */
+    uint8_t gs;                                 /* glide: 0 none, 1..7 slower (the free mode only: the app never asks for it in the set mode) */
+    int8_t gd;                                  /* glide: the semitones the note starts away from its pitch */
     uint16_t tag;                               /* who struck it: a key's ring + 1, or the track's number x 256 + the ring + 1 */
     uint32_t ratio;                             /* Q16: 65536 plays the ring as measured; a Correction cut moves it */
 } rs_ev;
@@ -68,7 +75,8 @@ typedef struct {
     uint32_t step[RS_NP], ph[RS_NP], a[RS_NP], loss[RS_NP];
     uint32_t age, env, att_inc;                 /* env: the attack's rise so far, Q16 (65536 once it is up) */
     uint16_t tag, hold;                         /* hold: blocks since the strike (stops at 65535), what the bloom runs on */
-    uint8_t live, released, fade, has_pend, damp, pc, sus, rel, bl;
+    uint8_t live, released, fade, has_pend, damp, pc, sus, rel, bl, gs;
+    int32_t gl;                                 /* glide: how far the pitch is from where it is going, as a ratio less 65536 (Q16); 0 once it has arrived */
     rs_ev pend;
 } rs_voice;
 
@@ -82,6 +90,21 @@ static volatile uint32_t rs_mask_tgt[RS_NP] = {65536u, 65536u, 65536u, 65536u, 6
 static uint32_t rs_mask_cur[RS_NP] = {65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u};          /* where they are now */
 static volatile uint8_t rs_lv[RS_NP];           /* how loud each partial slot sounds now, over all voices (0..255), for the screen */
 static uint32_t rs_rng = 0x9E3779B9u;           /* the life's chance */
+
+/* 2^(semis / 12) in Q16 less 1.0, for the glide's start: up to four octaves either way */
+static const uint32_t RS_SEMI[12] = {65536u, 69433u, 73562u, 77936u, 82570u, 87480u, 92682u, 98193u, 104032u, 110218u, 116772u, 123715u};
+static int32_t rs_semi_delta(int32_t semis)
+{
+    int32_t oct = 0;
+    uint32_t r;
+    if (semis < -48) semis = -48;
+    if (semis > 48) semis = 48;
+    while (semis < 0) { semis += 12; oct--; }
+    while (semis >= 12) { semis -= 12; oct++; }
+    r = RS_SEMI[semis];
+    r = oct >= 0 ? r << oct : r >> -oct;
+    return (int32_t)r - 65536;
+}
 
 static int32_t rs_rand(void)                    /* -127..127 */
 {
@@ -169,6 +192,8 @@ static void rs_init_voice(rs_voice *v, const rs_ev *e)
     }
     v->pc = (uint8_t)pc;
     v->tag = e->tag;
+    v->gs = e->gs > 7u ? 7u : e->gs;
+    v->gl = v->gs ? rs_semi_delta(e->gd) : 0;
     v->bl = e->bl > 7u ? 7u : e->bl;
     v->hold = 0;
     v->damp = e->damp;
@@ -237,6 +262,7 @@ static void rs_post_ex(uint32_t type, uint32_t tag, uint32_t vel, uint32_t ring,
     e->heard = (uint8_t)heard; e->dscale = (uint8_t)dscale; e->damp = (uint8_t)damp; e->cut = (uint8_t)cut;
     e->att = (uint8_t)att; e->sus = (uint8_t)sus; e->rel = (uint8_t)rel;
     e->hd = (uint8_t)(touch & 7u); e->bl = (uint8_t)((touch >> 3) & 7u); e->lf = (uint8_t)((touch >> 6) & 7u);   /* (touch: hardness | bloom << 3 | life << 6) */
+    e->gs = (uint8_t)((touch >> 9) & 7u); e->gd = (int8_t)(uint8_t)((touch >> 12) & 255u);   /* (glide: speed << 9 | start semitones << 12) */
     e->ratio = ratio_q16;
 #ifdef RING_PUBLISH
     RING_PUBLISH();                             /* (the compiler may not move the stores above past the counter) */
@@ -288,6 +314,10 @@ static void rs_audio(int32_t *mix, uint32_t n)
         for (p = 0; p < RS_NP; p++) {
             uint32_t a0 = v->a[p], a1, st = v->step[p], g0 = 65536u, g1 = 65536u, begun = 1;
             if (!a0) continue;
+            if (v->gl && st) {                  /* the glide: still on its way from the last note's pitch */
+                uint64_t s1 = ((uint64_t)st * (uint32_t)(65536 + v->gl)) >> 16;
+                st = s1 < RS_NYQ_INIT ? (uint32_t)s1 : 0u;
+            }
             if (v->bl && p) {                   /* the bloom: this partial comes in a little after the one before it */
                 uint32_t s0 = p * RS_BL_DELAY[v->bl & 7u], h0 = v->hold, ii = RS_BL_INC[v->bl & 7u];
                 g0 = h0 <= s0 ? 0u : (h0 - s0) * ii;
@@ -336,6 +366,11 @@ static void rs_audio(int32_t *mix, uint32_t n)
             if (a1 >= RS_A_FLOOR) { any = 1; pc++; }
         }
         v->env = e1;
+        if (v->gl) {                            /* the glide closes a part of the gap each block (never past it); at the end it is exactly there */
+            int32_t d = v->gl, sp = d >> v->gs;
+            if (!sp) sp = d > 0 ? 1 : -1;
+            v->gl = d - sp;
+        }
         if (v->hold < 65535u) v->hold++;
         v->pc = (uint8_t)pc;
         if (v->fade) {

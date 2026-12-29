@@ -32,7 +32,7 @@
 #define C_PLATE RGB(244, 244, 242)              /*           #f4f4f2: the plate itself */
 #define C_TLINE RGB(166, 201, 202)              /*           #a6c9ca: the line through its target (the kept dots show on it) */
 
-enum { PG_MAKE, PG_LABEL, PG_TONE, PG_EXHIB, PG_GLOBAL, PG_HELP, PG_MIX, PG_FX, PG_MAP, PG_KEYS, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PGS };
+enum { PG_MAKE, PG_LABEL, PG_TONE, PG_EXHIB, PG_GLOBAL, PG_HELP, PG_MIX, PG_FX, PG_MAP, PG_KEYS, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PG_HANDS, PGS };
 #define Y_TITLE 24
 #define Y_ROW0 42
 #define Y_CHART 152
@@ -48,6 +48,7 @@ static uint32_t ui_mix_sel;                     /* MIX: the track under the curs
 static uint32_t ui_fx_row;                      /* FX: the setting under the cursor (0..7) */
 static uint32_t ui_vc_row, ui_lf_row;           /* VOICE and LFO: the setting under the cursor (0..7 on each) */
 static uint32_t ui_ts_row, ui_sc_bar;           /* TOUCH: its row (0..3); SCULPT: the drawbar under the cursor (0..7) */
+static uint32_t ui_hd_row;                      /* HANDS: its row (0..2) */
 static uint32_t ui_key_i;                       /* KEYBOARD: the key under the cursor (0..26) */
 static uint32_t ui_pin = 0xFFu;                 /* the pinned ring (0xFF none): SEL held on TONE, MAP, KEYS; the interval and the tuner use it */
 static uint32_t ui_sc_hold;                     /* the scope is frozen (ENV on the scope) */
@@ -163,7 +164,7 @@ static uint32_t ui_tab_of(uint32_t pg)
     case PG_LABEL: return 1;
     case PG_TONE: return 2;
     case PG_EXHIB: case PG_MIX: case PG_LANES: return 3;
-    case PG_VOICE: case PG_LFO: case PG_TOUCH: case PG_SCULPT: return 4;
+    case PG_VOICE: case PG_LFO: case PG_TOUCH: case PG_SCULPT: case PG_HANDS: return 4;
     case PG_FX: return 5;
     case PG_GLOBAL: return 6;
     default: return 7;
@@ -305,24 +306,24 @@ static void ui_status(uint32_t cpu)
 }
 
 /* ---- the page picker (HOME held, SELECT turned): every page as a symbol, the chosen one a teal block */
-#define PICK_N 15u
-static const uint8_t PICK_PAGE[PICK_N] = {PG_MAKE, PG_MAP, PG_KEYS, PG_LABEL, PG_TONE, PG_EXHIB, PG_MIX, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PG_FX, PG_GLOBAL, PG_HELP};
-static const uint8_t PICK_GL[PICK_N] = {GL_MAKE, GL_MAP, GL_KEYS, GL_LABEL, GL_TONE, GL_EXHIB, GL_TRACKS, GL_LANES, GL_VOICE, GL_LFO, GL_TOUCH, GL_SCULPT, GL_FX, GL_GLOBAL, GL_HELP};
-static const char *const PICK_NAME[PICK_N] = {"MAKE", "MAP", "KEYS", "LABEL", "TONE", "EXHIBIT", "TRACKS", "LANES", "VOICE", "LFO", "TOUCH", "SCULPT", "FX", "GLOBAL", "HELP"};
+#define PICK_N 16u
+static const uint8_t PICK_PAGE[PICK_N] = {PG_MAKE, PG_MAP, PG_KEYS, PG_LABEL, PG_TONE, PG_EXHIB, PG_MIX, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PG_HANDS, PG_FX, PG_GLOBAL, PG_HELP};
+static const uint8_t PICK_GL[PICK_N] = {GL_MAKE, GL_MAP, GL_KEYS, GL_LABEL, GL_TONE, GL_EXHIB, GL_TRACKS, GL_LANES, GL_VOICE, GL_LFO, GL_TOUCH, GL_SCULPT, GL_HANDS, GL_FX, GL_GLOBAL, GL_HELP};
+static const char *const PICK_NAME[PICK_N] = {"MAKE", "MAP", "KEYS", "LABEL", "TONE", "EXHIBIT", "TRACKS", "LANES", "VOICE", "LFO", "TOUCH", "SCULPT", "HANDS", "FX", "GLOBAL", "HELP"};
 static void ui_picker(uint32_t sel)
 {
     uint32_t i, r, keep = ui_page;
     ui_page = PICK_PAGE[sel % PICK_N]; ui_tabs(); ui_page = keep;   /* (the tab row follows the pick) */
     lcd_fill(0, 24, 240, 198, C_BG);
-    for (r = 0; r < 3u; r++) {
-        st_begin(30u + r * 62u, 58);
+    for (r = 0; r < 4u; r++) {                  /* sixteen places: four rows of five */
+        st_begin(28u + r * 46u, 44);
         for (i = 0; i < 5u; i++) {
             uint32_t n = r * 5u + i;
             int32_t x = 3 + (int32_t)i * 47;
             if (n >= PICK_N) break;
-            if (n == sel) gl_box(x, 0, 45, 58, C_ACT, 1);
-            gl_draw_s(PICK_GL[n], x + 6, 4, n == sel ? C_BG : C_OFF, 2);
-            ty_text(x + 22 - ty_w(PICK_NAME[n], 1) / 2, 44, PICK_NAME[n], n == sel ? C_BG : C_MID, 1);
+            if (n == sel) gl_box(x, 0, 45, 44, C_ACT, 1);
+            gl_draw_s(PICK_GL[n], x + 6, 1, n == sel ? C_BG : C_OFF, 2);
+            ty_text(x + 22 - ty_w(PICK_NAME[n], 1) / 2, 36, PICK_NAME[n], n == sel ? C_BG : C_MID, 1);
         }
         st_end();
     }
@@ -541,10 +542,10 @@ static void ui_make(void)
     }
 
     ui_chart(Y_CHART);
-    if (w == WAY_CONTROL) ui_hint(GL_TOL, GL_N, GL_LEVEL, GL_N, GL_N, GL_ASONE);
-    else if (w == WAY_CORRECTION) ui_hint(GL_TOL, GL_RANGE, GL_LEVEL, GL_N, GL_CUT, GL_ASONE);
-    else if (w == WAY_GATHERING) ui_hint(GL_N, GL_N, GL_LEVEL, GL_N, GL_CHECK, GL_ASONE);
-    else ui_hint(GL_TOL, GL_GAP, GL_LEVEL, GL_N, GL_UP, GL_ASONE);   /* (K1 is the duplicates' width: the row that carries the tolerance symbol) */
+    if (w == WAY_CONTROL) ui_hint(GL_TOL, GL_N, GL_CUTOFF, GL_N, GL_N, GL_ASONE);
+    else if (w == WAY_CORRECTION) ui_hint(GL_TOL, GL_RANGE, GL_CUTOFF, GL_N, GL_CUT, GL_ASONE);
+    else if (w == WAY_GATHERING) ui_hint(GL_N, GL_N, GL_CUTOFF, GL_N, GL_CHECK, GL_ASONE);
+    else ui_hint(GL_TOL, GL_GAP, GL_CUTOFF, GL_N, GL_UP, GL_ASONE);   /* (K1 is the duplicates' width: the row that carries the tolerance symbol) */
 }
 /* ---- running text, wrapped to 29 characters, with a line scroll */
 static uint16_t wl_s[128], wl_n[128];
@@ -785,7 +786,7 @@ static void ui_tone(void)
         ui_title(GL_TONE, "Tone");
         ui_title_end();
         st_begin(84, 32); gl_draw_s(GL_LEFT, 104, 0, C_OFF, 2); st_end();
-        ui_hint(GL_N, GL_N, GL_LEVEL, GL_N, GL_N, GL_N);
+        ui_hint(GL_N, GL_N, GL_CUTOFF, GL_N, GL_N, GL_N);
         return;
     }
     if (ui_tone_i >= list.n) ui_tone_i = list.n - 1u;
@@ -798,7 +799,7 @@ static void ui_tone(void)
     ui_title_end();
     if (ui_tone_view) {
         ui_tone_pic(m, r);
-        ui_hint(GL_PARTS, GL_FADE, GL_LEVEL, GL_DAMP, GL_STRIKE, ui_tone_view == 5u ? GL_FREEZE : GL_ASONE);
+        ui_hint(GL_PARTS, GL_FADE, GL_CUTOFF, GL_DAMP, GL_STRIKE, ui_tone_view == 5u ? GL_FREEZE : GL_ASONE);
         return;
     }
     st_begin(44, 22);
@@ -825,12 +826,12 @@ static void ui_tone(void)
     st_begin(162, 20);
     gl_draw(GL_FADE, 4, 2, C_ACT);
     gl_segs(24, 6, set.dscale % 5u + 1u, 5, 7, 8, 9, C_ACC, C_BAR);
-    gl_draw(GL_LEVEL, 80, 2, C_ACT);
-    gl_segs(100, 6, (uint32_t)set.level + 1u, 12, 4, 8, 5, C_ACC, C_BAR);
+    gl_draw(GL_CUTOFF, 80, 2, C_ACT);           /* K3: the brightness, the filter's cutoff (VOICE's), all 12 lit while the filter is off */
+    gl_segs(100, 6, set.voice.ftype ? 1u + (uint32_t)set.voice.cut * 11u / 31u : 12u, 12, 4, 8, 5, C_ACC, C_BAR);
     ui_chip(176, 2, 34, set.damp, 0);
     gl_draw(GL_DAMP, 185, 2, set.damp ? C_BG : C_OFF);
     st_end();
-    ui_hint(GL_PARTS, GL_FADE, GL_LEVEL, GL_DAMP, GL_STRIKE, GL_ASONE);
+    ui_hint(GL_PARTS, GL_FADE, GL_CUTOFF, GL_DAMP, GL_STRIKE, GL_ASONE);
 }
 
 /* ---- EXHIBITION: the four collected sets, side by side */
@@ -870,7 +871,7 @@ static void ui_exhib(void)
     for (i = 0; i < MODES; i++) gl_dot(28 + (int32_t)i * 9, 6, 6, made == 4u ? C_ACT : C_OFF, i == set.listen % MODES);
     cv_text(84, 1, &FONT_S, MODE_UP[set.listen % MODES], made == 4u ? C_INK : C_OFF);
     st_end();
-    ui_hint(GL_EXHIB, GL_N, GL_LEVEL, GL_N, GL_PLAY, GL_MAKE);
+    ui_hint(GL_EXHIB, GL_N, GL_CUTOFF, GL_N, GL_PLAY, GL_MAKE);
 }
 
 /* ---- TRACKS: the four collected sets and the left out as five tracks, played together (SEQ again, on the Exhibition) */
@@ -916,7 +917,7 @@ static void ui_mix(void)
     gl_draw(set.trk_keys ? GL_ALL : GL_KEPT, 120, 3, C_INK);
     if (trk_on) { gl_draw(GL_LOOP, 170, 3, C_ACT); if (trk_wait) gl_draw(GL_TEMPO, 190, 3, C_OFF); }
     st_end();
-    ui_hint(GL_LEVEL, GL_TEMPO, GL_LEVEL, GL_KEYS, GL_MUTE, GL_SOLO);
+    ui_hint(GL_LEVEL, GL_TEMPO, GL_CUTOFF, GL_KEYS, GL_MUTE, GL_SOLO);
 }
 
 /* ---- FX: boundary, drive, echo, room */
@@ -1180,6 +1181,55 @@ static void ui_sculpt(void)
     ui_hint(GL_SLOPE, GL_SWEEP, GL_DEPTH, GL_RANGE, GL_MUTE, GL_SOLO);
 }
 
+/* ---- HANDS (2.9): hold, chords, glide */
+static void ui_gchoice(int32_t x, int32_t w, uint32_t on, uint32_t gl, const char *word);
+static void ui_hands(void)
+{
+    const hd_t *h = &set.hands;
+    uint32_t i, sel = ui_hd_row % HD_ROWS, fr = set.voice.mode != 0u, c = h->chord % HD_CHORDS, nk = hd_latched(latch);
+    lb_t *b;
+    ui_title(GL_HANDS, "Hands");
+    ui_title_end();
+    st_begin(42, 24);                           /* HOLD: a key let go keeps ringing; the next press lets it go */
+    ui_rowbg(0, 24, sel == HDR_HOLD);
+    gl_draw(GL_HOLD, 8, 4, h->hold ? C_ACT : C_OFF);
+    ui_gchoice(32, 50, !h->hold, GL_N, "OFF");
+    ui_gchoice(88, 62, h->hold, GL_N, "LATCH");
+    if (nk) { b = u_start(); lb_u(b, nk); lb_s(b, " KEPT"); ty_text(164, 9, ub_buf, C_INK, 1); }
+    st_end();
+    st_begin(70, 52);                           /* CHORD: the shape, and where its rings sit above the key */
+    ui_rowbg(0, 52, sel == HDR_CHORD);
+    gl_draw(GL_CHORD, 8, 2, c ? C_ACT : C_OFF);
+    if (!c) ty_text(32, 7, "OFF", C_OFF, 1);
+    else if (fr) cv_text(32, 2, &FONT_S, HD_FREE_TXT[c], C_INK);
+    else {
+        b = u_start();
+        for (i = 0; i < 3u && HD_SET[c][i]; i++) { lb_c(b, '+'); lb_u(b, HD_SET[c][i]); lb_c(b, ' '); }
+        cv_text(32, 2, &FONT_S, ub_buf, C_INK);
+    }
+    gl_segs(164, 6, c, 7, 7, 8, 9, c ? C_ACC : C_OFF, C_BAR);
+    {
+        uint32_t cells = fr ? 13u : 9u;         /* the key's own place, then what the chord adds: semitones (free) or the next rings (set) */
+        int32_t pitch = fr ? 17 : 25, w = fr ? 14 : 22;
+        for (i = 0; i < cells; i++) {
+            uint32_t k, on = 0;
+            for (k = 0; k < 3u; k++) { uint32_t o = fr ? HD_FREE[c][k] : HD_SET[c][k]; if (o && o == i) on = 1; }
+            cv_rect(8 + (int32_t)i * pitch, 26, w, 10, i == 0u ? C_INK : on ? C_ACC : C_BAR);
+        }
+    }
+    ty_text(8, 41, fr ? "FREE: SEMITONES ABOVE THE KEY" : "SET: THE NEXT RINGS IN THE SET", C_MID, 1);
+    st_end();
+    st_begin(126, 24);                          /* GLIDE: free mode only */
+    ui_rowbg(0, 24, sel == HDR_GLIDE);
+    gl_draw(GL_GLIDE, 8, 4, h->glide && fr ? C_ACT : C_OFF);
+    if (!h->glide) ty_text(32, 9, "OFF", C_OFF, 1);
+    else cv_text(32, 4, &FONT_S, fm_u(h->glide), fr ? C_INK : C_OFF);
+    gl_segs(164, 8, h->glide, 7, 7, 8, 9, fr ? C_ACC : C_OFF, C_BAR);
+    st_end();
+    if (!fr) { st_begin(152, 12); ty_text(8, 2, "GLIDE NEEDS THE FREE MODE ON VOICE", C_MID, 1); st_end(); }
+    ui_hint(GL_HOLD, GL_CHORD, GL_GLIDE, GL_N, GL_HOLD, GL_RELEASE);
+}
+
 /* ---- GLOBAL (the template's): MIDI, sync, tempo, click, link */
 static void ui_gchoice(int32_t x, int32_t w, uint32_t on, uint32_t gl, const char *word)
 {
@@ -1210,6 +1260,8 @@ static void ui_global(void)
     gl_draw(GL_CLICK, 4, 2, C_ACT);
     ui_gchoice(28, 46, !set.click, GL_N, "OFF");
     ui_gchoice(80, 46, set.click, GL_N, "ON");
+    gl_draw(GL_LEVEL, 136, 2, C_ACT);           /* the software level (ALGORITHM): the panel's MASTER knob is the volume */
+    gl_bar(158, 7, 76, 8, set.level, 11u, C_ACC);
     st_end();
 #if !BOARD_SMK37
     st_begin(140, 20);                          /* the VIBE FM link */
@@ -1345,6 +1397,7 @@ static void ui_draw_page(void)
     case PG_LFO: ui_lfo(); break;
     case PG_TOUCH: ui_touch(); break;
     case PG_SCULPT: ui_sculpt(); break;
+    case PG_HANDS: ui_hands(); break;
     case PG_MAP: ui_map(); break;
     case PG_KEYS: ui_keys(); break;
     case PG_LANES: ui_lanes(); break;

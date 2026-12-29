@@ -835,6 +835,36 @@ def g_sweep(c):                                    # a spotlight over some parti
     for x, h in ((1, 4), (6, 12), (8, 9), (13, 5)):
         c.line(x, 15, x, 15 - h)
 
+
+@glyph
+def g_hands(c):                                    # an open hand: four fingers over a palm
+    for x, top in ((2, 3), (5, 1), (8, 0), (11, 2)):
+        c.rect(x, top, 2, 9 - top, True)
+    c.rect(2, 8, 11, 7)
+
+
+@glyph
+def g_hold(c):                                     # a key pressed down and kept: a bar with a lock line under it
+    c.rect(3, 1, 10, 8, True)
+    c.line(1, 12, 14, 12)
+    c.line(1, 14, 14, 14)
+
+
+@glyph
+def g_chord(c):                                    # three notes stacked on one stem
+    for y in (3, 8, 13):
+        c.circle(4, y, 1.7, True)
+    c.line(7, 0, 7, 14)
+    c.line(8, 1, 12, 4)
+
+
+@glyph
+def g_glide(c):                                    # a slide from a low note to a high one
+    c.circle(2, 13, 2, True)
+    c.circle(13, 3, 2, True)
+    c.line(4, 12, 11, 4)
+    c.line(5, 13, 12, 5)
+
 NAMES = list(G)
 
 

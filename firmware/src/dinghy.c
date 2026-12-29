@@ -151,6 +151,11 @@ static uint32_t held_notes[4];                  /* bit n of note n: the key or M
 static uint16_t note_tag[128];                  /* the voice tag each held note struck: ring + 1, or FREE_TAG + note in the free mode */
 #define FREE_TAG 0x4000u                        /* (above the tracks' tags, track * 256 + ring + 1) */
 static uint32_t play_vel_last;                  /* the velocity of the last key struck (TOUCH shows it) */
+static uint32_t latch[4];                       /* HOLD: bit n of note n: the key is up, the note is kept (it is in held_notes too, for the lights) */
+static uint8_t note_ex[128][3];                 /* a chord's added rings by note: the set mode keeps each one's tag (ring + 1), the free mode just a 1 */
+static int32_t gl_semis;                        /* GLIDE: the free mode's last note, in semitones from the ring, and when it was struck */
+static uint32_t gl_ms, gl_have;
+static void stop_now(uint32_t note);
 static uint32_t ts_last_down;                   /* when the FM-1's keys last went down: how fast you play is the velocity (DYNAMICS) */
 #define TOUCH_BITS() ((uint32_t)set.touch.hard | ((uint32_t)set.touch.bloom << 3) | ((uint32_t)set.touch.life << 6))
 
@@ -158,15 +163,28 @@ static void play(uint32_t note, uint32_t vel)
 {
     int32_t m;
     const sp_mem *q;
+    uint32_t k, nx, idx[3];
     if (note > 127u || !vel) return;
+    if (hd_press(&set.hands, latch, note)) { stop_now(note); return; }     /* HOLD: this press lets a kept note go */
     play_vel_last = vel;
     if (set.voice.mode) {                       /* FREE: the keys are semitones of one ring, whatever the set */
+        int32_t semis = vc_semis(note, set.voice.oct), ex[3];
+        uint32_t tb = TOUCH_BITS(), ring = by_pitch[set.voice.ring_i % RS_NRINGS];
+        if (gl_have && fm1_ms - gl_ms < HD_GLIDE_MS) tb |= hd_glide_bits(&set.hands, gl_semis, semis);   /* GLIDE: from the note before */
+        gl_semis = semis; gl_ms = fm1_ms; gl_have = 1;
         held_notes[note >> 5] |= 1u << (note & 31u);
         note_tag[note] = (uint16_t)(FREE_TAG + note);
-        rs_post_ex(1u, FREE_TAG + note, vel, by_pitch[set.voice.ring_i % RS_NRINGS], vc_ratio_q16(vc_semis(note, set.voice.oct)),
-                   set.heard, set.dscale, set.damp, 0u, set.voice.att, set.voice.sus, set.voice.rel, TOUCH_BITS());
+        rs_post_ex(1u, FREE_TAG + note, vel, ring, vc_ratio_q16(semis),
+                   set.heard, set.dscale, set.damp, 0u, set.voice.att, set.voice.sus, set.voice.rel, tb);
+        nx = hd_extras_free(&set.hands, ex);    /* CHORD: semitones above the key, each its own voice */
+        for (k = 0; k < nx; k++) {
+            note_ex[note][k] = 1;
+            rs_post_ex(1u, FREE_TAG + 128u * (k + 1u) + note, hd_extra_vel(vel), ring, vc_ratio_q16(vc_semis(note + (uint32_t)ex[k], set.voice.oct)),
+                       set.heard, set.dscale, set.damp, 0u, set.voice.att, set.voice.sus, set.voice.rel, tb);
+        }
         return;
     }
+    gl_have = 0;                                /* (the set mode never glides: the next free note starts where it is) */
     m = member_of(note);
     if (set.trk_keys) {                         /* one key, every track that sounds: each its own ring at its own level */
         if (trk_note_on(note, vel)) held_notes[note >> 5] |= 1u << (note & 31u);
@@ -178,20 +196,47 @@ static void play(uint32_t note, uint32_t vel)
     note_tag[note] = (uint16_t)(q->ring + 1u);
     rs_post_ex(1u, (uint32_t)q->ring + 1u, vel, q->ring, sp_ratio(q), set.heard, set.dscale, set.damp, q->cut,
                set.voice.att, set.voice.sus, set.voice.rel, TOUCH_BITS());
+    nx = hd_extras_set(&set.hands, (uint32_t)m, list.n, idx);   /* CHORD: the members next to it, each ring as measured */
+    for (k = 0; k < nx; k++) {
+        const sp_mem *q2 = &list.m[idx[k]];
+        note_ex[note][k] = (uint8_t)(q2->ring + 1u);
+        rs_post_ex(1u, (uint32_t)q2->ring + 1u, hd_extra_vel(vel), q2->ring, sp_ratio(q2), set.heard, set.dscale, set.damp, q2->cut,
+                   set.voice.att, set.voice.sus, set.voice.rel, TOUCH_BITS());
+    }
+}
+static void stop_now(uint32_t note)
+{
+    uint32_t k, tag;
+    if (note > 127u) return;
+    tag = note_tag[note];
+    held_notes[note >> 5] &= ~(1u << (note & 31u));
+    latch[note >> 5] &= ~(1u << (note & 31u));
+    if (tag) rs_post(2u, tag, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
+    for (k = 0; k < 3u; k++) {                  /* a chord's added rings go with it */
+        if (note_ex[note][k]) rs_post(2u, tag >= FREE_TAG ? FREE_TAG + 128u * (k + 1u) + note : note_ex[note][k], 0u, 0u, 0u, 0u, 0u, 0u, 0u);
+        note_ex[note][k] = 0;
+    }
+    note_tag[note] = 0;
+    trk_note_off(note);                         /* (a note held while the keys changed between set and tracks stops what it struck) */
 }
 static void stop(uint32_t note)
 {
     if (note > 127u) return;
-    held_notes[note >> 5] &= ~(1u << (note & 31u));
-    if (note_tag[note]) rs_post(2u, note_tag[note], 0u, 0u, 0u, 0u, 0u, 0u, 0u);
-    note_tag[note] = 0;
-    trk_note_off(note);                         /* (a note held while the keys changed between set and tracks stops what it struck) */
+    if (hd_release(&set.hands, latch, held_notes, note)) return;   /* HOLD: the key is up, the note stays */
+    stop_now(note);
+}
+static void let_go(void)                        /* every kept note (HOLD turned off, or the panic) */
+{
+    uint32_t n;
+    for (n = 0; n < 128u; n++) if (latch[n >> 5] >> (n & 31u) & 1u) stop_now(n);
 }
 static void all_off(void)
 {
     uint32_t i;
     held_notes[0] = held_notes[1] = held_notes[2] = held_notes[3] = 0;
-    for (i = 0; i < 128u; i++) note_tag[i] = 0;
+    latch[0] = latch[1] = latch[2] = latch[3] = 0;
+    for (i = 0; i < 128u; i++) { note_tag[i] = 0; note_ex[i][0] = note_ex[i][1] = note_ex[i][2] = 0; }
+    gl_have = 0;
     trk_notes_clear();
     rs_post(3u, 0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
 }
@@ -468,11 +513,12 @@ static void app_main(void)
             else { ui_fx_back = ui_page; ui_page = PG_FX; }
             clear = redraw = 1;
         }
-        if (co.ev & CH_LFO_TAP) {               /* the VOICE page; again the LFO, TOUCH and SCULPT pages; again back to where it was left */
+        if (co.ev & CH_LFO_TAP) {               /* the VOICE page; again the LFO, TOUCH, SCULPT and HANDS pages; again back to where it was left */
             if (ui_page == PG_VOICE) ui_page = PG_LFO;
             else if (ui_page == PG_LFO) ui_page = PG_TOUCH;
             else if (ui_page == PG_TOUCH) ui_page = PG_SCULPT;
-            else if (ui_page == PG_SCULPT) ui_page = ui_vc_back % PGS;
+            else if (ui_page == PG_SCULPT) ui_page = PG_HANDS;
+            else if (ui_page == PG_HANDS) ui_page = ui_vc_back % PGS;
             else { ui_vc_back = ui_page; ui_page = PG_VOICE; }
             clear = redraw = 1;
         }
@@ -498,14 +544,21 @@ static void app_main(void)
             if (b & (1u << BTN_REC)) { clock_tap(); set.tempo = (uint8_t)clk_tempo; g = 1; }
             if (b & (1u << BTN_SEL)) { link_set(link_mode + 1u); set.link = link_mode; g = 1; }
             if (b & (1u << BTN_ENV)) { set.demo ^= 1u; g = 1; notice(set.demo ? "EXHIBITION ON" : "EXHIBITION OFF"); }
-            (void)link_enc_take(ENC_SELECT); (void)link_enc_take(ENC_ALGORITHM);
+            if ((e = link_enc_take(ENC_ALGORITHM)) != 0) { c = (int32_t)set.level + e; set.level = (uint8_t)(c < 0 ? 0 : c > 11 ? 11 : c); level_apply(); g = 1; }   /* the software level: ALGORITHM, here only */
+            (void)link_enc_take(ENC_SELECT);
             if (g) { dirty = 1; t_change = fm1_ms; redraw = 1; status_drawn = ~0u; }
             if (link_mode == 2u) { all_off(); continue; }
         } else {
             int32_t es = es0, ea = link_enc_take(ENC_ALGORITHM);
             int32_t k1 = link_enc_take(ENC_KNOB1), k2 = link_enc_take(ENC_KNOB2), k3 = link_enc_take(ENC_KNOB3), k4 = link_enc_take(ENC_KNOB4);
 
-            if (k3 && ui_page != PG_TONE && ui_page != PG_FX && ui_page != PG_VOICE && ui_page != PG_LFO && ui_page != PG_TOUCH && ui_page != PG_SCULPT) { int32_t c = (int32_t)set.level + k3; set.level = (uint8_t)(c < 0 ? 0 : c > 11 ? 11 : c); level_apply(); chg |= 4u; redraw = 1; }
+            /* K3 is the brightness (the filter's cutoff) on every page where it has no job of its own; the level lives on GLOBAL, and the
+             * panel's MASTER knob is the volume. From fully open (the filter off), turning it down closes the low-pass; turning it up
+             * does nothing there. */
+            if (k3 && ui_page != PG_FX && ui_page != PG_VOICE && ui_page != PG_LFO && ui_page != PG_TOUCH && ui_page != PG_SCULPT && ui_page != PG_HANDS) {
+                if (!set.voice.ftype && k3 < 0) { set.voice.ftype = 1; set.voice.cut = 31; }
+                if (set.voice.ftype && vc_adjust(&set.voice, VCR_CUT, k3)) { vc_publish(&set.voice); chg |= 4u; redraw = 1; }
+            }
 
             if (co.ev & CH_SEL_KEY) {           /* SEL held, a key: the cursor goes to that key's ring (the key sounds as well) */
                 if (ui_page == PG_KEYS) ui_key_i = (uint32_t)co.key;
@@ -547,13 +600,12 @@ static void app_main(void)
                 if (list.n && ui_tone_i >= list.n) ui_tone_i = list.n - 1u;
                 if (k1) { c = (int32_t)set.heard + k1; set.heard = (uint8_t)(c < 1 ? 1 : c > (int32_t)RS_NP ? (int32_t)RS_NP : c); chg |= 4u; redraw = 1; }
                 if (k2) { c = (int32_t)set.dscale + k2; set.dscale = (uint8_t)(c < 0 ? 0 : c > 4 ? 4 : c); chg |= 4u; redraw = 1; }
-                if (k3) { c = (int32_t)set.level + k3; set.level = (uint8_t)(c < 0 ? 0 : c > 11 ? 11 : c); level_apply(); chg |= 4u; redraw = 1; }
                 if (k4) { set.damp = k4 > 0; chg |= 4u; redraw = 1; }
                 if (sel_tap && list.n) {   /* strike the ring: as the keys do, released a moment later by the plan's end */
                     const sp_mem *q = &list.m[ui_tone_i];
                     rs_post(1u, (uint32_t)q->ring + 1u, 100u, q->ring, sp_ratio(q), set.heard, set.dscale, 0u, q->cut);
                 }
-                if (fx_long) { set.heard = RS_NP; set.dscale = 2; set.level = 8; set.damp = 0; level_apply(); chg |= 4u; redraw = 1; notice("RESET"); }
+                if (fx_long) { set.heard = RS_NP; set.dscale = 2; set.damp = 0; chg |= 4u; redraw = 1; notice("RESET"); }
                 if (b & (1u << BTN_PLAY)) { if (pb_on || trk_on) (void)play_stop(); else { sp_plan_set(&pb.plan, &list, set.way, set.heard); pb_start(1u); } }
                 if (b & (1u << BTN_ENV)) {
                     if (ui_tone_view == 5u) { ui_sc_hold ^= 1u; redraw = 1; }       /* on the scope: freeze the trace, or let it run */
@@ -668,6 +720,19 @@ static void app_main(void)
                 if (fx_long) { set.touch.dyn = set.touch.hard = set.touch.bloom = set.touch.life = 0; moved = 1; notice("RESET"); }
                 if (b & (1u << BTN_PLAY)) { if (pb_on || trk_on) (void)play_stop(); else { sp_plan_set(&pb.plan, &list, set.way, set.heard); pb_start(1u); } }
                 if (moved) { vc_publish(&set.voice); chg |= 4u; redraw = 1; }
+            } else if (ui_page == PG_HANDS) {   /* HANDS: SELECT the row, ALGORITHM changes it; the knobs: hold, chord, glide */
+                uint32_t moved = 0, was = set.hands.hold;
+                if (es) { int32_t c = ((int32_t)ui_hd_row + es) % (int32_t)HD_ROWS; ui_hd_row = (uint32_t)(c < 0 ? c + (int32_t)HD_ROWS : c); redraw = 1; }
+                if (ea) moved |= hd_adjust(&set.hands, ui_hd_row % HD_ROWS, ea);
+                if (k1) moved |= hd_adjust(&set.hands, HDR_HOLD, k1);
+                if (k2) moved |= hd_adjust(&set.hands, HDR_CHORD, k2);
+                if (k3) moved |= hd_adjust(&set.hands, HDR_GLIDE, k3);
+                if (b & (1u << BTN_SEL)) { set.hands.hold ^= 1u; moved = 1; notice(set.hands.hold ? "HOLD" : "FREE HANDS"); }
+                if (b & (1u << BTN_ENV)) { let_go(); redraw = 1; notice("LET GO"); }   /* every kept note */
+                if (fx_long) { hd_defaults(&set.hands); moved = 1; notice("RESET"); }
+                if (b & (1u << BTN_PLAY)) { if (pb_on || trk_on) (void)play_stop(); else { sp_plan_set(&pb.plan, &list, set.way, set.heard); pb_start(1u); } }
+                if (was && !set.hands.hold) let_go();      /* (HOLD turned off lets what it kept go) */
+                if (moved) { chg |= 4u; redraw = 1; }
             } else if (ui_page == PG_SCULPT) {  /* SCULPT: SELECT the drawbar, ALGORITHM moves it; the knobs: slope, where the light stands, how hard, how wide */
                 uint32_t moved = 0;
                 if (es) { int32_t c = ((int32_t)ui_sc_bar + es) % 8; ui_sc_bar = (uint32_t)(c < 0 ? c + 8 : c); redraw = 1; }
@@ -759,7 +824,7 @@ static void app_main(void)
         fm1_led_key(BTN_SEL, lt_sel());         /* what SEL acts on is on / what ENV acts on is on (setlights.h) */
         fm1_led_key(BTN_ENV, lt_env());
         fm1_led_key(BTN_FX, ui_page == PG_FX || fx_active(&set.fx));
-        fm1_led_key(BTN_LFO, ui_page == PG_VOICE || ui_page == PG_LFO || ui_page == PG_TOUCH || ui_page == PG_SCULPT || (set.voice.depth[0] && set.voice.dest[0]) || (set.voice.depth[1] && set.voice.dest[1]));
+        fm1_led_key(BTN_LFO, ui_page == PG_VOICE || ui_page == PG_LFO || ui_page == PG_TOUCH || ui_page == PG_SCULPT || ui_page == PG_HANDS || (set.voice.depth[0] && set.voice.dest[0]) || (set.voice.depth[1] && set.voice.dest[1]));
         fm1_led_key(BTN_ARP, set.left_out);
         fm1_led_key(BTN_REC, ui_page != PG_GLOBAL && (set.made >> set.way & 1u));
         {

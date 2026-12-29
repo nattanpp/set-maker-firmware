@@ -92,7 +92,7 @@ static void ch_step(ch_t *c, ch_out_t *o, uint32_t held, uint32_t press, uint32_
 }
 
 /* the page picker's order, and what SELECT does to it */
-#define CH_PAGES 15u
+#define CH_PAGES 16u
 static uint32_t ch_pick_wrap(uint32_t i, int32_t d) { int32_t c = ((int32_t)i + d) % (int32_t)CH_PAGES; return (uint32_t)(c < 0 ? c + (int32_t)CH_PAGES : c); }
 
 #endif

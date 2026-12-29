@@ -43,6 +43,7 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 #define TRK_TAG_UI(w, r) TRK_TAG(w, r)
 static volatile uint32_t trk_on;                /* (dinghy.c's: the loops run) */
 static uint32_t ui_bpm(void) { return 120; }
+static uint32_t latch[4];                     /* (dinghy.c's: the notes HOLD keeps) */
 static uint32_t play_vel_last = 87;             /* (dinghy.c's: the last key's velocity) */
 #include "setui.h"
 
@@ -295,7 +296,7 @@ int main(int argc, char **argv)
         page(base, "scope-pinned-target", PG_TONE);
         ui_sc_hold = 1; FEED(60); ui_tone_live(); page(base, "scope-frozen", PG_TONE);
         ui_sc_hold = 0; ui_pin = 0xFFu; ui_tone_view = 0; SILENCE(); way_pick(WAY_CONTROL); recompute();
-        for (k = 0; k < PICK_N; k++) {          /* the picker, at each of its fifteen places */
+        for (k = 0; k < PICK_N; k++) {          /* the picker, at each of its sixteen places */
             char nm[24];
             lcd_fill(0, 0, 240, 240, C_BG);
             ui_page = PG_MAKE; ui_head(); ui_picker(k);   /* (as the app does it: the page it came from, then the picker alone) */
@@ -369,6 +370,20 @@ int main(int argc, char **argv)
         page(base, "touch-quiet", PG_TOUCH);
         play_vel_last = 87;
     }
+    {                                           /* HANDS (2.9): nothing set; a chord of set neighbours with a note kept; the free mode's chord and glide */
+        hd_t *h = &set.hands;
+        uint32_t keep_mode = set.voice.mode;
+        hd_defaults(h); ui_hd_row = 0; latch[0] = latch[1] = latch[2] = latch[3] = 0; set.voice.mode = 0;
+        page(base, "hands-off", PG_HANDS);
+        h->hold = 1; h->chord = 4; h->glide = 3; ui_hd_row = 1; latch[1] = 0x5u;
+        page(base, "hands-set-chord", PG_HANDS);
+        set.voice.mode = 1; h->chord = 6; ui_hd_row = 2;
+        page(base, "hands-free-chord", PG_HANDS);
+        h->chord = 3; h->glide = 7; h->hold = 0; ui_hd_row = 0;
+        page(base, "hands-free-glide", PG_HANDS);
+        hd_defaults(h); latch[1] = 0; set.voice.mode = (uint8_t)keep_mode; ui_hd_row = 0;
+        set.level = 3; page(base, "global-level", PG_GLOBAL); set.level = 8;
+    }
     {                                           /* every notice the app raises (dinghy.c), on the page where it arises */
         uint32_t k;
         static const struct { const char *msg; uint32_t pg; } N[] = {
@@ -378,7 +393,7 @@ int main(int argc, char **argv)
             {"EXHIBITION", PG_TONE}, {"STOPPED", PG_MAKE}, {"EXHIBITION ON", PG_GLOBAL}, {"EXHIBITION OFF", PG_GLOBAL},
             {"FREE", PG_VOICE}, {"SET", PG_VOICE}, {"HOLD", PG_VOICE}, {"RINGS", PG_VOICE}, {"LEVEL", PG_LFO}, {"CUTOFF", PG_LFO},
             {"PITCH", PG_LFO}, {"NOWHERE", PG_LFO}, {"SWEEP", PG_LFO}, {"STRUCK", PG_TOUCH}, {"BOWED", PG_TOUCH},
-            {"MUTED", PG_SCULPT}, {"BACK", PG_SCULPT}, {"ALONE", PG_SCULPT}, {"ALL", PG_SCULPT}};
+            {"MUTED", PG_SCULPT}, {"BACK", PG_SCULPT}, {"ALONE", PG_SCULPT}, {"ALL", PG_SCULPT}, {"FREE HANDS", PG_HANDS}, {"LET GO", PG_HANDS}};
         char nm[32];
         for (k = 0; k < sizeof N / sizeof N[0]; k++) {
             char *q;

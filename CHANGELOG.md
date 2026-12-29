@@ -4,6 +4,26 @@ Every release. Dinghy's own packages and their build attestations are on the
 [releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
 ([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
 
+## 2.9 (SET-MAKER, hands)
+
+**KNOB 3 is no longer the volume, and the keys learn to hold, to chord and to glide.** (1) *K3.* Until 2.8 KNOB 3 was a software level
+on most pages, which duplicated the panel's MASTER knob. Now, on every page where it has no job of its own (MAKE, TONE, EXHIBITION,
+TRACKS, LANES, the pitch map, the keyboard, LABEL), K3 is the brightness: the filter's cutoff, the same one VOICE's K3 turns (with
+the filter off, turning it down closes a low-pass from fully open). The software level moved to GLOBAL: ALGORITHM turns it, and a bar
+beside the click shows it. (2) *HANDS,* a new page (a tap of LFO now goes VOICE, LFO, TOUCH, SCULPT, HANDS, then back): **hold**
+(a key let go keeps ringing, the next press lets it go; ENV lets all go), **chords** (in the set mode a key also sounds the rings next
+to it in the set's own list, each exactly as measured; in the free mode, semitones above it: a fifth, an octave, major, minor,
+suspended, two sevenths) and **glide** (the free mode only: a key slides to its pitch from the note before it, a thirtieth of a
+second to two seconds). The pitch rule holds: a ring's pitch is never moved in the set mode, by a chord or by anything else.
+The page picker has sixteen pages (four rows of five); the tab bar is still eight, and HANDS sits under the voice's tab. Four new
+symbols (hands, hold, chord, glide), 99 in all. The button reference and the guide have a HANDS card and say K3 is the brightness.
+Behaviour that changed: **the saved settings are reset once** (the settings' version is 9: HANDS' 4 bytes are new); TONE's held FX no
+longer resets the level.
+With hold, chord and glide off the sound is bit for bit what 2.8 made (the engine of 2.8 and of 2.9 were run side by side over
+1,500 blocks of random strikes using every 2.8 option, and gave the same samples). `tests/hands_test.c` (150 checks) tests the
+chord tables, the hold's moments, the voice tags and the glide in the engine. RAM: 344 bytes more in what the chip rules measure,
+and 384 for the chord tags and a little state in `dinghy.c`, which that measure leaves out. Not run on an FM-1.
+
 ## 2.8 (SET-MAKER, touch)
 
 **The screen as an instrument.** Two new pages and a destination, all on top of the set. (1) *TOUCH.* The FM-1's keys have no velocity

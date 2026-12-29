@@ -52,7 +52,7 @@ int main(void)
     CHECK(O.ev == CH_PICK_COMMIT);
     pass(0, 0, 0, 0, 3, 0, 10);                      /* SELECT alone is not a picker step */
     CHECK(O.ev == 0);
-    CHECK(ch_pick_wrap(14, 1) == 0 && ch_pick_wrap(0, -1) == 14 && ch_pick_wrap(3, 4) == 7 && CH_PAGES == 15u);
+    CHECK(ch_pick_wrap(15, 1) == 0 && ch_pick_wrap(0, -1) == 15 && ch_pick_wrap(3, 4) == 7 && CH_PAGES == 16u);
 
     /* SEL where it only strikes: acts at once, once */
     ch_init(&C);

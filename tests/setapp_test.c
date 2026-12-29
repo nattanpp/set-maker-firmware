@@ -335,7 +335,7 @@ int main(void)
         set = keep;
         set_defaults();
         CK("a fresh start: every track at 6, the keys on the working set, loops on the eighth, no effect on", set.trk_lvl[2] == 6u && !set.trk_keys && set.trk_rate == 1u && !fx_active(&set.fx) && !set.trk_mute && !set.trk_solo);
-        CK("a settings blob of the old version (7, no touch) is not read as this one", SET_VER == 8u && set.trk_lvl[TRK_LEFT] == 6u);
+        CK("a settings blob of the old version (8, no hands) is not read as this one", SET_VER == 9u && set.trk_lvl[TRK_LEFT] == 6u);
         CK("a fresh start: no touch, no sculpting (every drawbar as measured, the light off)", ts_neutral(&set.touch) && set.touch.bar[0] == 8u && set.touch.bar[7] == 8u && !set.touch.sw_dep);
         CK("a fresh start: the set mode, no envelope, no filter, both LFOs at no depth", set.voice.mode == 0u && !set.voice.att && !set.voice.sus && !set.voice.rel
            && !set.voice.ftype && !set.voice.depth[0] && !set.voice.depth[1]);

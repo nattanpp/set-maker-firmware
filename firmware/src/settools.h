@@ -192,7 +192,7 @@ static void ui_map(void)
     if (pinned && cur) tl_interval_in(cur);     /* (with the beat in the legend's place) */
     else tl_legend_in();
     st_end();
-    ui_hint(GL_N, GL_N, GL_LEVEL, GL_N, GL_STRIKE, GL_ASONE);
+    ui_hint(GL_N, GL_N, GL_CUTOFF, GL_N, GL_STRIKE, GL_ASONE);
 }
 
 /* ---- KEYBOARD */
@@ -286,7 +286,7 @@ static void ui_keys(void)
         }
         st_end();
     }
-    ui_hint(GL_N, GL_N, GL_LEVEL, GL_N, GL_STRIKE, GL_ASONE);
+    ui_hint(GL_N, GL_N, GL_CUTOFF, GL_N, GL_STRIKE, GL_ASONE);
 }
 
 /* ---- LANES */
@@ -362,7 +362,7 @@ static void ui_lanes(void)
         ui_ro(176, 2, GL_TEMPO, fm_u(ui_bpm() ? ui_bpm() : 120u), 0, C_TXT);
     }
     st_end();
-    ui_hint(GL_LEVEL, GL_TEMPO, GL_LEVEL, GL_KEYS, GL_MUTE, GL_SOLO);
+    ui_hint(GL_LEVEL, GL_TEMPO, GL_CUTOFF, GL_KEYS, GL_MUTE, GL_SOLO);
 }
 
 /* ---- SCOPE (TONE's sixth view) */
