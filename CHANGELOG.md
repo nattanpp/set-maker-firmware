@@ -4,6 +4,27 @@ Every release. Dinghy's own packages and their build attestations are on the
 [releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
 ([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
 
+## 3.0 (SET-MAKER, rhythm)
+
+**The set plays itself on the clock, the whole keyboard plays, and K3 answers.** (1) *Rhythm,* two new pages under the voice's tab, reached
+by holding the ARP button for 0.7 s (hold it again for the next page, again to go back) and from the page picker. **ARP** is an arpeggio:
+the keys you hold are the notes, walked up, down, up and down, as played or at random, at a quarter down to a thirty-second of the clock, over
+one to four ranges, with a gate (an eighth to the whole step, or the ring rings out), swing, and a hold that keeps it going when you let
+go. **STEPS** is a sixteen-step sequencer: each step a rest or a note, its place up the set's list (0 to 24), an accent, a length of 1 to 16, the
+same rate, gate and swing, a dice that throws a new pattern, the lowest key you hold as the base, and a WRITE mode (REC) in which the keys
+you strike write the steps. The first key (or PLAY on STEPS) starts the clock if it is stopped and stops it again when the rhythm stops. The
+pitch rule holds: in the set mode a note is a ring of the set's own list, exactly as measured; only the free mode moves pitch, in semitones.
+The mode is off whenever the FM-1 starts, and F3 + G5 together, a new set and a stopped clock all silence it. (2) *The whole keyboard.* Until
+now only the keys at the left, as many as the set has rings, played; the rest were silent. A new HANDS row, KEYS (K4), is WHOLE by
+default: every key past the set's end plays the set again from its start, each ring exactly as measured. SET brings back the old behaviour.
+Track keys, the key lights and the rhythm follow the same rule. (3) *K3.* Every turn now says BRIGHTNESS and the percent on the screen, and
+ARP (the range) and STEPS (the gate) keep K3 for their own job. The button reference and the guide have the two pages (24 cards); eight
+new symbols (arpeggio, steps, gate, swing, accent, rest, dice, write), 107 in all; the page picker has eighteen pages.
+Behaviour that changed: **the saved settings are reset once** (the settings' version is 10: the rhythm's 24 bytes and the keys row are
+new); the ARP button's old job (hear what the set left out) now acts when it is let go, as the FX button's does.
+`tests/rhythm_test.c` (3,641 checks) tests the arithmetic and patterns; `tests/rhythm_run_test.c` (57) runs the engine tick by tick against the
+real ring voice. RAM: 196 bytes more in what the chip rules measure, and about 50 in `dinghy.c`, which that measure leaves out. Not run on an FM-1.
+
 ## 2.9 (SET-MAKER, hands)
 
 **KNOB 3 is no longer the volume, and the keys learn to hold, to chord and to glide.** (1) *K3.* Until 2.8 KNOB 3 was a software level

@@ -39,6 +39,7 @@ static const sp_mem *lt_key_mem(uint32_t k, uint32_t w)
 {
     int32_t m = (int32_t)((uint32_t)set.bank * BANK_KEYS + k);
     if (set.trk_keys) return trk_member(w, m);
+    m = wrap_member(m, list.n);
     return w == 0u && m >= 0 && (uint32_t)m < list.n ? &list.m[m] : 0;
 }
 #define LT_TRACKS() (set.trk_keys ? TRACKS : 1u)
@@ -70,6 +71,8 @@ static uint32_t lt_sel(void)
     case PG_TOUCH: return set.touch.dyn && set.touch.hard;      /* struck */
     case PG_SCULPT: return set.touch.bar[ui_sc_bar % 8u] == 0u;  /* this drawbar is muted */
     case PG_HANDS: return set.hands.hold != 0u;                 /* HOLD is on */
+    case PG_ARP: return set.rhythm.swing != 0u;                 /* swung */
+    case PG_STEPS: return rh_step_acc(set.rhythm.step[rr_cur & 15u]);   /* the step under the cursor is accented */
     default: return 0;
     }
 }
@@ -82,6 +85,8 @@ static uint32_t lt_env(void)
     case PG_LFO: return 0;
     case PG_TOUCH: return set.touch.bloom != 0u;               /* bowed */
     case PG_HANDS: return hd_latched(latch) != 0u;             /* something is kept */
+    case PG_ARP: return set.hands.hold != 0u;                  /* HOLD: it plays on its own */
+    case PG_STEPS: return !rh_step_on(set.rhythm.step[rr_cur & 15u]);   /* the step under the cursor is a rest */
     case PG_SCULPT: { uint32_t i, n = 0; for (i = 0; i < 8u; i++) n += set.touch.bar[i] != 0u; return n == 1u && set.touch.bar[ui_sc_bar % 8u]; }   /* this one alone */
     default: return pb_on && pb_kind == 2u;
     }

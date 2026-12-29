@@ -4,8 +4,8 @@ The whole of [Set-maker](https://www.set-maker.eu/) on an M-VAVE FM-1: you make 
 ways, read what it leaves out, hear it on the keys, collect four sets in an exhibition, play the four together (and what
 they left out) as the tracks of a multitrack, send a set to the site and back as a code, leave it playing on its own in a
 room, shape the sound with four effects, an envelope, a filter and two LFOs, play it free of the set (VOICE), play it with touch: a strike that feels
-the hand and drawbars that change a ringing bell (TOUCH and SCULPT), and with the hands: keys that stay down, chords and a glide (HANDS). The site is the
-demo. This firmware is the instrument.
+the hand and drawbars that change a ringing bell (TOUCH and SCULPT), with the hands: keys that stay down, chords and a glide (HANDS), and with a pulse: an
+arpeggio and a sixteen-step sequencer that play the set on the clock (ARP and STEPS). The site is the demo. This firmware is the instrument.
 
 It is a fork of [Dinghy](https://github.com/zvenson/dinghy) (GPL-3.0): the update path, the USB rescue, MIDI, USB audio,
 the panel and the screen driver are Dinghy's. The app on top (`firmware/src/dinghy.c` and the headers it includes) is new.
@@ -40,8 +40,8 @@ lines of the label (Quotes, Fixed, Risked, Given, Chosen, Pays, Remainder), and 
 | EDIT | TONE: one ring's tone. Press it again to turn through the ring's pictures: BOWL, FADE, SPECTRUM, SAND, SCOPE (the wave and the tuner), then the bars again. Held for 0.7 s: the scope at once (held again, back to the bars). |
 | SEQ | EXHIBITION: the four collected sets. Press it again for TRACKS: the four and the rings they left out as a multitrack, and again for LANES: the loops side by side. Held for 0.7 s: the lanes at once (held again, back to the exhibition). |
 | GLO | GLOBAL: MIDI channel, sync, tempo, click, VIBE LINK, and exhibition mode (ENV). Again: back to MAKE. |
-| LFO | VOICE (see The voice): the envelope, the filter, the free mode. Again: the LFO page. Again: TOUCH. Again: SCULPT (see Touch and sculpt). Again: HANDS (see Hands). Again: back to where you were. It acts when it is let go. Held for 0.7 s: HELP, four cards, SELECT or ALGORITHM turns them: the panel, the hidden chords, the symbols, about (held again: back to MAKE). |
-| ARP | Hear what the set left out: the keys play the left-out rings instead. |
+| LFO | VOICE (see The voice): the envelope, the filter, the free mode. Again: the LFO page. Again: TOUCH. Again: SCULPT (see Touch and sculpt). Again: HANDS (see Hands). Again: back to where you were (ARP and STEPS are on the held ARP button). It acts when it is let go. Held for 0.7 s: HELP, four cards, SELECT or ALGORITHM turns them: the panel, the hidden chords, the symbols, about (held again: back to MAKE). |
+| ARP | Tap: hear what the set left out (the keys play the left-out rings instead); tap again to go back. On the ARP page it turns the arpeggio on or off; on the STEPS page it throws the dice. It acts when it is let go. Held for 0.7 s: the ARP page; held again: STEPS; held again: back to where you were (see Rhythm). |
 | REC | Collect the current set into the exhibition's slot for its way. On GLOBAL it is tap tempo. |
 | PLAY | Play the set (again to stop). On GLOBAL it starts and stops the transport. On EXHIBITION it plays all four together. On TRACKS it starts and stops the loops (and the transport with them). |
 | ENV | Play the set as one (all rings at once). On EXHIBITION it edits the selected way's collected set in the workshop. On TRACKS and LANES it solos the track. On the SCOPE it freezes the trace (again, to let it run). On GLOBAL it switches exhibition mode on or off. |
@@ -233,7 +233,9 @@ volume), which made KNOB 3 do the same thing as MASTER almost everywhere. Now:
   it is the **brightness**: the filter's cutoff, the same one VOICE's K3 turns. With the filter off, turning K3 down switches the
   low-pass on from fully open and closes it; turning it up does nothing until then. The VOICE page remains the place to choose the
   filter's type and resonance. K3 keeps its own job on FX (the echo), VOICE (the cutoff), LFO (the second LFO's rate), TOUCH (the
-  bloom), SCULPT (the light's depth), HANDS (the glide) and GLOBAL (the tempo).
+  bloom), SCULPT (the light's depth), HANDS (the glide), ARP (the range), STEPS (the gate) and GLOBAL (the tempo).
+- **From 3.0 every turn answers on the screen:** a notice says BRIGHTNESS and the percent (100 when the filter is fully open, where turning
+  up changes nothing). The panel's MASTER is a separate encoder and is still the volume.
 - The software **level** (0 to 11, 8 the sound as it is, 11 about 1.9 times) is on GLOBAL: ALGORITHM turns it, and a bar beside the click
   shows it. It is the only place. TONE's held FX no longer touches it.
 - The saved settings are reset once (version 9), as at each version that changed them.
@@ -241,28 +243,66 @@ volume), which made KNOB 3 do the same thing as MASTER almost everywhere. Now:
 ## Hands
 
 **From 2.9 a key can do more than strike.** One more page, HANDS (the LFO button, tapped: VOICE, LFO, TOUCH, SCULPT, HANDS, then back to
-where you were), with three rows. SELECT chooses the row and ALGORITHM changes it; the knobs are K1 hold, K2 chord, K3 glide; SEL
-turns hold on and off, ENV lets every kept note go, PLAY plays the set, held FX puts the three back to off.
+where you were), with four rows. SELECT chooses the row and ALGORITHM changes it; the knobs are K1 hold, K2 chord, K3 glide, K4 keys; SEL
+turns hold on and off, ENV lets every kept note go, PLAY plays the set, held FX puts hold, chord and glide back to off and the keys back to WHOLE.
 
 | Row | What it does |
 | --- | --- |
 | Hold | Off, or latch. With latch on, a key let go keeps ringing, and the next press of the same key lets it go (and strikes nothing). The kept notes stay lit on the keys and are counted on the page. It works for the FM-1's keys and for MIDI notes alike. With VOICE's sustain at its top a kept ring never dies: a drone. Turning hold off, or ENV, lets everything go. |
 | Chord | 0 to 7: one key sounds more rings, a little softer than its own (13/16 of the velocity). **In the set mode** they are the rings next to it in the set's own list: the key's ring, then the one above it (+1), two above (+2), and so on (+1 +2, +2 +4, +1 +2 +3, +2 +4 +6, +3 +6): each one **exactly as measured**, with its Correction cut if it has one, so a chord never moves a ring's pitch. A member past the top of the list is left out. **In the free mode**, where pitch moves, they are semitones above the key: off, a fifth (+7), an octave (+12), major (+4 +7), minor (+3 +7), suspended (+5 +7), major seventh (+4 +7 +11), minor seventh (+3 +7 +10). A key's chord stops with it, however the setting changed meanwhile. The picture on the page shows where the rings sit above the key. Not with the keys on the tracks. |
 | Glide | 0 to 7, in the free mode only: a key slides to its pitch from the note before it, if that was struck in the last two and a half seconds, closing a half (1) down to a 128th (7) of the gap each 5.8 ms block, so about a thirtieth of a second to about two seconds, evenly in pitch (the gap is a ratio). A chord's voices all slide from the same place. In the set mode a ring's pitch is given: there is no glide, whatever the row says, and the row is shown dimmed. |
+| Keys | SET or WHOLE (the default). SET: the keys play the set under its own first keys and the rest stay silent, as before 3.0. WHOLE: every key past the set's end plays the set again from its start (with a set of 12, the 13th key plays the first ring again, and so on round), each ring exactly as measured, so the whole piano plays and no ring is ever moved. A track's keys, the key lights and chords follow the same rule. |
 
 How it is done: a glide is two numbers on the strike (a speed and the semitones it starts away), read when the voice starts; the voice keeps
 the gap as a ratio and closes it a little each block, and ends exactly on the ring's pitch. A voice with no glide runs exactly as it did:
 the engine of 2.8 and of 2.9 were run beside each other over 1,500 blocks of random strikes with every 2.8 option in use, and gave the same
 samples. The hold is a bit per note; a chord's added rings keep their tags per note (384 bytes) so that letting the key go stops all of them.
 
+## Rhythm
+
+**From 3.0 the set can play itself on the clock.** Two more pages, ARP and STEPS, sit under the voice's tab. Hold the ARP button for 0.7 s to
+open ARP, hold it again for STEPS, hold it again to go back to where you were; the page picker has both too. A rhythm uses the one
+clock (the tempo and the sync are on GLOBAL), and it never moves a ring's pitch in the set mode: a note it plays is a ring of the set's own list,
+exactly as measured. In the free mode (VOICE) a note is a semitone of the one ring you chose. Off is the default, and the mode is always off
+when the FM-1 starts, so a saved set never wakes up playing.
+
+**ARP, the arpeggio.** The keys you hold are the notes it walks. SELECT chooses a row (mode, pattern, rate, range, gate, swing) and ALGORITHM
+changes it; K1 is the pattern, K2 the rate, K3 the range, K4 the gate; SEL steps the swing; ENV turns hold on (the arpeggio keeps playing when
+you let go; the next keys replace it); the ARP button, tapped on this page, turns it on or off; held FX puts the five back. The first key held starts the clock
+if it is stopped, and the clock stops again when the arpeggio does (a clock you started yourself, or loops that are playing, are left alone).
+
+| Row | What it does |
+| --- | --- |
+| Mode | Off, ARP or STEPS. |
+| Pattern | Up, down, up and down, as played (the order you struck them), random. |
+| Rate | A quarter, an eighth, an eighth triplet, a sixteenth, a sixteenth triplet, a thirty-second, of the clock. |
+| Range | 1 to 4. In the set mode each step up the range is two places further up the set's own list; in the free mode it is an octave. Past the list's end it plays the set again from its start when the whole keyboard is on (HANDS, Keys). |
+| Gate | How long a note rings: 1/8 to 8/8 of its step, or open (0), where the ring rings out by its own envelope. |
+| Swing | Straight (0) to 4: the off-beat steps come later, by up to a third of a step. |
+
+**STEPS, the step sequencer.** Sixteen steps. Each is a rest or a note, with a place (0 to 24: how many rings up the set's list, or semitones in the
+free mode, from the base) and an accent (louder: velocity 127 against 90). SELECT moves the cursor along the steps; ALGORITHM sets the
+step's place; K1 is the pattern's length (1 to 16), K2 the rate, K3 the gate, K4 the swing; SEL accents the step, ENV makes it a rest or a note; the ARP button
+throws the dice (a new pattern of the same length: about three steps in four sound, the first always, an accent now and then, the places drawn from a pentatonic spread); PLAY runs or stops it (running it starts the clock if it is stopped); held FX puts the pattern
+back to its default. The base is the lowest key you hold (the first key of the bank if none): a held key moves the whole pattern. REC turns
+WRITE on or off: while it is on, each key you strike writes the step under the cursor (its place in the bank) and the cursor moves on, so
+a pattern is played in. The screen shows the sixteen steps as bars, the pale column following the step that sounds, and says in words how it is played.
+
+How it is done (`setrhythm.h`, `setrhythm_run.h`, `dinghy.c`): the clock's tick, which runs in the audio interrupt, only decides *which* notes
+begin on this tick, from the pattern and the clock (integers, no division by a variable) and puts them in a queue of sixteen; the main loop sounds them
+through the same call a key uses (`rs_post`), so a rhythm note is a voice like any other, with its own tag (the ring's, or the semitone's, so a re-struck ring stops
+its own earlier note first). A note's gate is a count of ticks, after which the loop lets it go. Stopping the clock, the panic keys (F3 and G5 together) and
+a new set load all release every rhythm note and turn the mode off. With VOICE's sustain at its top and the gate open, a rhythm note rings until the
+mode turns off, as a key held does; that is the envelope, not a fault. While the keys are on tracks (TRACKS' key setting) the rhythm stands aside.
+
 ## Symbols, and what is hidden
 
 **The screen speaks in symbols.** From 2.5 every page of the FM-1 is drawn as pictures and numbers; a value is a symbol
 and a figure, and a word appears only where a symbol would be ambiguous (the way's name, the ring's name, "Omni"). Units
-stay (Hz, ms, dB, cents, %, BPM). The set has 99 symbols of 16 by 16 pixels, drawn with the same plain shapes as the site's
+stay (Hz, ms, dB, cents, %, BPM). The set has 107 symbols of 16 by 16 pixels, drawn with the same plain shapes as the site's
 marks (`tools/gen_glyphs.py` is their one source and writes `firmware/gen/glyph_data.h`; `python3 tools/gen_glyphs.py --sheet
 out.png` draws them all) and a tiny 3 by 5 type for ratios and button names. Every page has the same frame: a row of eight
-tabs (MAKE and the pitch map and keyboard, LABEL, TONE, the exhibition and tracks and lanes, VOICE with LFO, TOUCH, SCULPT and HANDS, FX, GLOBAL, HELP), the page's
+tabs (MAKE and the pitch map and keyboard, LABEL, TONE, the exhibition and tracks and lanes, VOICE with LFO, TOUCH, SCULPT, HANDS, ARP and STEPS, FX, GLOBAL, HELP), the page's
 own symbol and name, what it counts at the right, and a status row (the bank n of m, the MIDI channel, whether a loop is
 playing, and the audio's load). Above the status row six small chips show what K1 to K4, SEL and ENV do on this page, each
 a symbol; a chip is left out when the page has nothing there. A notice is two words at most and a tick.
@@ -274,7 +314,7 @@ The LABEL page is the exception: it is the text of the set's label, word for wor
 
 | Do | What happens |
 | --- | --- |
-| Hold HOME, turn SELECT | The page picker: all sixteen pages as icons, SELECT walks them, letting go of HOME goes to the one lit. |
+| Hold HOME, turn SELECT | The page picker: all eighteen pages as icons, SELECT walks them, letting go of HOME goes to the one lit. |
 | Hold SEL, press a key | The cursor goes to that key's ring (on TONE, PITCH MAP and KEYBOARD). The key sounds as well. |
 | Hold SEL for 0.7 s | Pins the ring under the cursor (again, lets it go). The pitch map and the keyboard bracket the cursor's ring to the pinned one and say the interval as a ratio when there is a simple one (3:2, 5:4, an octave and a fifth), else in cents, and the beat between the two in Hz; the scope's tuner measures against the pinned ring, plus or minus 10 cents. The pin is not saved. |
 | OCT- and OCT+ together | Back to the first bank (in the free mode, to the middle octave). |
@@ -338,7 +378,7 @@ collected in each of the five modes (75 plans, the longest 29.9 s).
 ## Every button, page by page
 
 `docs/FM1-BUTTONS.md` says what every button, knob and key does on every page, with the page's screen and, beside each control,
-the symbol its chip carries there (22 cards, as pictures in `docs/fm1-buttons/`). It is made by `tools/gen_buttons.py` and not
+the symbol its chip carries there (24 cards, as pictures in `docs/fm1-buttons/`). It is made by `tools/gen_buttons.py` and not
 edited by hand. Its chips are checked against the screens' code: `--check` finds the six chips of each card (K1 to K4, SEL, ENV)
 in a `ui_hint(...)` call in `setui.h` or `settools.h`, and finds every symbol it names in `tools/gen_glyphs.py`. The sentences
 are not checked by a machine: they come from reading `dinghy.c`, and none of it has been run on an FM-1. A tap of HOME, EDIT,
@@ -519,7 +559,7 @@ On a computer (each is a script in `tests/`; the release workflow runs them):
   defaults giving the same samples as no touch at all); the screen's levels; and the sweep LFO's range at two depths, in both modes.
   It found two faults in the first version, both fixed: the screen's bars stuck at their peak, and a quieter life gain was not the
   mirror of a louder one.
-- **Hands.** `tests/hands_test.c`, 150 checks: the settings' ranges and what flash may hold; every chord's places rising with no gaps, a set chord
+- **Hands.** `tests/hands_test.c`, 154 checks: the settings' ranges and what flash may hold; every chord's places rising with no gaps, a set chord
   never adding a member outside the list or at or below the key's own (for every key of a list of 40), the list's top cutting a chord short,
   the free chords' semitones; the 512 voice tags of 128 notes and three chord voices all different; hold's moments (a press, a release that
   keeps, the next press that lets go, the release after that doing nothing, notes in every word of the table); the engine's semitone table
@@ -527,13 +567,15 @@ On a computer (each is a script in `tests/`; the release workflow runs them):
   closing the gap and never crossing it, arriving exactly, slower at each higher speed, the phase advancing by the pitch times the gap in
   every block, two glided voices ending on the same pitch beside a plain one, and a glide that starts above the Nyquist limit being heard
   once it comes down.
+- **Rhythm.** `tests/rhythm_test.c`, 3,641 checks: the settings' ranges and what flash may hold; the six rates dividing a quarter evenly; every rate, swing and gate setting (270 in all) run over 60 steps of the clock, each step striking exactly once on its own tick (swing included) and let go exactly its gate later, or never at gate 0, a let-go always listed before a strike on the same tick; the arpeggio's slots and patterns (up, down, up and down, as played, random) over a pool of held keys, every slot reached and none past the end, and the order the keys were struck; the step sequencer's tables (length, rest, accent, place, the written step) and its dice. `tests/rhythm_run_test.c`, 57 checks, runs the engine tick by tick against the real ring voice: a set-mode step plays the ring it should and no other, the base and the whole keyboard's wrap, gates and rests, accents, a ring struck again while its gate is open (with the heaviest swing), each arpeggio pattern and range on held keys, the free mode's semitones, WRITE, and a stop that leaves nothing ringing.
+- **The whole keyboard.** `tests/setapp_test.c` (a default set of twelve across all the keys, the list's wrap, negative keys wrapping from the end, SET leaving the rest silent), `tests/tools_test.c` (the key lights wrap the same way) and `tests/tracks_test.c` (a track's keys wrap the same way).
 - **The chords.** `tests/chord_test.c`, 1,257 checks: the picker (HOME held, SELECT turned, HOME let go), SEL as a tap, a pick and a pin, the two octave buttons, the lowest and highest key, EDIT, SEQ and LFO held, and the interval names; and `tools/gen_glyphs.py --check`, which finds the symbol table in the firmware the generator's own.
-- **The screens.** `tests/setui_check.py` draws 190 screens with the real font and symbols into `build/ui/` (the page picker at all sixteen places, VOICE in the set and the free mode, the LFO page, TOUCH (off, struck, bowed, quiet), SCULPT (as it starts, sculpted, a bar muted, a wide light) and HANDS (nothing set, a chord of set neighbours with a note kept, the free mode's chord, a glide), with the tab row following the pick, a pinned ring on the map, the keyboard and the scope, a frozen scope, the four help cards, every notice with its real two-word text, eleven states of GLOBAL and one with the level lowered; the TONE views, with the
+- **The screens.** `tests/setui_check.py` draws 209 screens with the real font and symbols into `build/ui/` (the page picker at all eighteen places, VOICE in the set and the free mode, the LFO page, TOUCH (off, struck, bowed, quiet), SCULPT (as it starts, sculpted, a bar muted, a wide light) HANDS (nothing set, a chord of set neighbours with a note kept, the free mode's chord, a glide), and ARP and STEPS (off, an arpeggio on three held keys, the free mode, a pattern running, written to), with the tab row following the pick, a pinned ring on the map, the keyboard and the scope, a frozen scope, the four help cards, every notice with its real two-word text, eleven states of GLOBAL and one with the level lowered; the TONE views, with the
   spectrum, the sand and the scope from rings really struck; the pitch map, the keyboard and the lanes, sounding and silent, in each way and with the keys on tracks; TRACKS muted, soloed, looping and waiting; every state of FX; and the six that the site's FM-1 page shows, with no version and no CPU figure); none runs past the 240 pixel
   width, touches the screen's edge, or goes over the title and status lines.
 - **The button reference.** `python3 tools/gen_buttons.py --check`: every card's K1 to K4, SEL and ENV chips are the
   ones a `ui_hint(...)` call in the source draws (a wrong chip is caught: tried by changing one), every symbol named exists, and
-  `docs/FM1-BUTTONS.md` is what the generator makes. The 22 pictures are 480 by 480 and every symbol has a word. What no machine checks: that the sentences say
+  `docs/FM1-BUTTONS.md` is what the generator makes. The 24 pictures are 480 by 480 and every symbol has a word. What no machine checks: that the sentences say
   what `dinghy.c` does (they were written from reading it).
 - **The pictures on the site are the pictures on the FM-1.** `tests/viz_parity.py` draws 23 cases (bowl, plate, fade, spectrum,
   many rings and settings) in C and in JavaScript and compares every pixel: 356,622 pixels, 0 pictures differ. It also
@@ -542,7 +584,7 @@ On a computer (each is a script in `tests/`; the release workflow runs them):
   pictures differ, so the comparison does catch a difference.)
 - **The chip's rules.** `tests/chip_rules.py` compiles the new code for a 32-bit soft-float target and finds no float
   or 64-bit division helper. Compiled as the real app (without the hardware headers' chip-only instructions), RAM
-  `.data` + `.bss` comes to about 94 KB of the 96 KB budget (95,140 bytes at 2.9, 344 more than at 2.8's 94,796 (the voices' glide, a wider event, HANDS' settings; the app's own chord tags, 384 bytes, and its hold and glide state are in `dinghy.c`, which this measure leaves out); 94,796 bytes at 2.8, 428 more than at 2.7's 94,368: the touch's settings, each voice's hold and bloom, the eight drawbar gains and the screen's levels; 94,368 bytes at 2.7, 404 more than at 2.6's 93,964: the voices' envelope, the LFO and filter state, a wider tag for each held note; 93,964 bytes at 2.6, 1,736 more than at 2.5's 92,228: the fifth track's list, a table of notes by five, the set code's reply; 84 more at 2.5 than at 2.4; about 67 KB before FX and the tracks, which add 23 KB, 22 of
+  `.data` + `.bss` comes to about 94 KB of the 96 KB budget (95,336 bytes at 3.0, 196 more than at 2.9's 95,140: the rhythm's settings, 24 bytes, and the engine's queue and state, which `dinghy.c`'s own order and flags (about 50 bytes) are not in; 95,140 bytes at 2.9, 344 more than at 2.8's 94,796 (the voices' glide, a wider event, HANDS' settings; the app's own chord tags, 384 bytes, and its hold and glide state are in `dinghy.c`, which this measure leaves out); 94,796 bytes at 2.8, 428 more than at 2.7's 94,368: the touch's settings, each voice's hold and bloom, the eight drawbar gains and the screen's levels; 94,368 bytes at 2.7, 404 more than at 2.6's 93,964: the voices' envelope, the LFO and filter state, a wider tag for each held note; 93,964 bytes at 2.6, 1,736 more than at 2.5's 92,228: the fifth track's list, a table of notes by five, the set code's reply; 84 more at 2.5 than at 2.4; about 67 KB before FX and the tracks, which add 23 KB, 22 of
   them the effects' lines, and 1.3 KB for the tools; the symbols are constants in flash, about 2 KB); the screen strip is in the pool. It is tight. If the real build runs out, `FX_EN` in `setfx.h`
   is the echo's line: 6144 saves 4 KB and shortens the longest echo to 278 ms.
 
@@ -559,6 +601,7 @@ Not checked:
   like part of the instrument, and what the new work costs the audio block with every voice on (the voices' budget backs off by
   itself when the load runs high; the bar will show it). The strip's and the drawbars' pictures were looked at on a computer, not
   on the panel. The release workflow's JieLi build of 2.8 was seen starting, not finishing.
+- **Rhythm on an FM-1.** The arpeggio and the steps are tested as logic and, tick by tick, against the real voices; never played on the chip. The wiring in `dinghy.c` (the clock's hook, the keys that join the arpeggio or write a step, the ARP button's tap and hold, the two pages, K3's notice) was compiled for both boards and has not run (the host build that would run it waits for a yes). How tight the rhythm is against the clock on the chip, what a sixteenth arpeggio over four keys and a range of four costs the audio block, how the page reads on the panel, and whether the whole keyboard's wrap is musical in each set are unknown until it is played.
 - **Hands on an FM-1.** Hold, chords and glide are tested as logic and as signals, never played on the chip: the app's wiring of them into the keys
   (`play` and `stop` in `dinghy.c`) was compiled for both boards and has not run (the host build that would run it waits for a yes). Whether
   the chords' neighbours are musical in each set, how the glide feels with the hand, what a four-voice chord costs the audio block, and

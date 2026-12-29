@@ -27,7 +27,7 @@ static void test_settings(void)
     uint32_t i;
     hd_defaults(&h);
     CHECK(sizeof(hd_t) == 4u, "the settings are 4 bytes: %u", (unsigned)sizeof(hd_t));
-    CHECK(!h.hold && !h.chord && !h.glide, "the defaults do nothing");
+    CHECK(!h.hold && !h.chord && !h.glide && h.fill == 1u, "the defaults do nothing, and the keys are the whole keyboard");
     CHECK(hd_adjust(&h, HDR_HOLD, 1) && h.hold == 1u, "hold on");
     CHECK(!hd_adjust(&h, HDR_HOLD, 1) && h.hold == 1u, "... and no further");
     CHECK(hd_adjust(&h, HDR_HOLD, -5) && h.hold == 0u, "... and off");
@@ -35,13 +35,16 @@ static void test_settings(void)
     CHECK(hd_adjust(&h, HDR_CHORD, -99) && h.chord == 0u, "... and at 0");
     CHECK(hd_adjust(&h, HDR_GLIDE, 99) && h.glide == 7u, "the glide stops at 7");
     CHECK(hd_adjust(&h, HDR_GLIDE, -99) && h.glide == 0u, "... and at 0");
+    CHECK(hd_adjust(&h, HDR_KEYS, -5) && h.fill == 0u, "the keys can be only the set's");
+    CHECK(!hd_adjust(&h, HDR_KEYS, -1) && h.fill == 0u, "... and no lower");
+    CHECK(hd_adjust(&h, HDR_KEYS, 5) && h.fill == 1u, "... and the whole keyboard again");
     CHECK(!hd_adjust(&h, 99, 1), "a row out of range does nothing");
-    for (i = 0; i < 3u; i++) { d = h; ((uint8_t *)&d)[i] = 200; hd_check(&d); CHECK(!d.hold && !d.chord && !d.glide, "a setting out of range from flash (byte %u) becomes the defaults", i); }
-    d = h; d.hold = 1; d.chord = 5; d.glide = 3; hd_check(&d);
-    CHECK(d.hold == 1u && d.chord == 5u && d.glide == 3u, "a good setting is kept");
+    for (i = 0; i < 4u; i++) { d = h; ((uint8_t *)&d)[i] = 200; hd_check(&d); CHECK(!d.hold && !d.chord && !d.glide && d.fill == 1u, "a setting out of range from flash (byte %u) becomes the defaults", i); }
+    d = h; d.hold = 1; d.chord = 5; d.glide = 3; d.fill = 0; hd_check(&d);
+    CHECK(d.hold == 1u && d.chord == 5u && d.glide == 3u && d.fill == 0u, "a good setting is kept");
     for (i = 0; i < 4u; i++) ((uint8_t *)&d)[i] = (uint8_t)(i * 97u + 31u);
     hd_check(&d);
-    CHECK(d.hold <= 1u && d.chord < HD_CHORDS && d.glide <= 7u && d.pad == 0u, "noise too");
+    CHECK(d.hold <= 1u && d.chord < HD_CHORDS && d.glide <= 7u && d.fill <= 1u, "noise too");
 }
 
 static void test_chords(void)

@@ -865,6 +865,61 @@ def g_glide(c):                                    # a slide from a low note to 
     c.line(4, 12, 11, 4)
     c.line(5, 13, 12, 5)
 
+@glyph
+def g_arp(c):                                      # an arpeggio: four notes, up and over, one after another
+    for x, y in ((2, 11), (6, 5), (10, 1), (14, 7)):
+        c.circle(x, y, 1.7, True)
+    c.line(0, 15, 15, 15)
+
+
+@glyph
+def g_steps(c):                                    # a pattern of steps: two rows of four, some lit
+    for i in range(4):
+        c.rect(i * 4, 2, 3, 5, i in (0, 2))
+        c.rect(i * 4, 9, 3, 5, i in (1, 3))
+
+
+@glyph
+def g_gate(c):                                     # a gate: a pulse that opens and closes
+    c.poly([(0, 13), (4, 13), (4, 3), (11, 3), (11, 13), (15, 13)])
+    c.line(5, 13, 10, 13)
+
+
+@glyph
+def g_swing(c):                                    # a pendulum: a rod, a weight, the way it goes
+    c.line(8, 0, 4, 11)
+    c.circle(4, 12, 2.4, True)
+    c.arc(8, 0, 14, 62, 88)
+    c.set(12, 14)
+
+
+@glyph
+def g_accent(c):                                   # an accent: a mark leaning in on a note
+    c.poly([(1, 2), (14, 7), (1, 12)])
+    c.line(1, 15, 14, 15)
+
+
+@glyph
+def g_rest(c):                                     # a rest: the quarter rest's zigzag
+    c.poly([(7, 0), (10, 4), (6, 8), (10, 12)])
+    c.line(10, 12, 7, 12)
+    c.line(7, 12, 7, 15)
+
+
+@glyph
+def g_dice(c):                                     # a die, five pips
+    c.rect(1, 1, 14, 14)
+    for x, y in ((4, 4), (10, 4), (7, 7), (4, 10), (10, 10)):
+        c.rect(x, y, 2, 2, True)
+
+
+@glyph
+def g_write(c):                                    # a pencil
+    c.poly([(2, 14), (3, 9), (11, 1), (14, 4), (6, 12), (2, 14)])
+    c.line(9, 3, 12, 6)
+    c.line(3, 9, 6, 12)
+
+
 NAMES = list(G)
 
 

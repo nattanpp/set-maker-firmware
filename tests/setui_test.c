@@ -44,6 +44,7 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 static volatile uint32_t trk_on;                /* (dinghy.c's: the loops run) */
 static uint32_t ui_bpm(void) { return 120; }
 static uint32_t latch[4];                     /* (dinghy.c's: the notes HOLD keeps) */
+static uint32_t held_notes[4];                /* (and the keys that are down) */
 static uint32_t play_vel_last = 87;             /* (dinghy.c's: the last key's velocity) */
 #include "setui.h"
 
@@ -296,7 +297,7 @@ int main(int argc, char **argv)
         page(base, "scope-pinned-target", PG_TONE);
         ui_sc_hold = 1; FEED(60); ui_tone_live(); page(base, "scope-frozen", PG_TONE);
         ui_sc_hold = 0; ui_pin = 0xFFu; ui_tone_view = 0; SILENCE(); way_pick(WAY_CONTROL); recompute();
-        for (k = 0; k < PICK_N; k++) {          /* the picker, at each of its sixteen places */
+        for (k = 0; k < PICK_N; k++) {          /* the picker, at each of its eighteen places */
             char nm[24];
             lcd_fill(0, 0, 240, 240, C_BG);
             ui_page = PG_MAKE; ui_head(); ui_picker(k);   /* (as the app does it: the page it came from, then the picker alone) */
@@ -384,6 +385,27 @@ int main(int argc, char **argv)
         hd_defaults(h); latch[1] = 0; set.voice.mode = (uint8_t)keep_mode; ui_hd_row = 0;
         set.level = 3; page(base, "global-level", PG_GLOBAL); set.level = 8;
     }
+    {                                           /* ARP and STEPS (3.0): off; an arpeggio on three keys held on; the free mode; a pattern stopped, running, written to */
+        rh_t *h = &set.rhythm;
+        uint32_t keep_mode = set.voice.mode;
+        set.voice.mode = 0; rh_defaults(h); ui_ar_row = 0; rr_cur = 0; rr_write = 0; rr_pos = 0;
+        held_notes[0] = held_notes[1] = held_notes[2] = held_notes[3] = 0; set.hands.hold = 0;
+        page(base, "arp-off", PG_ARP);
+        h->mode = RH_ARP; h->pat = 2; h->rate = 3; h->range = 2; h->gate = 4; h->swing = 2; ui_ar_row = 1; set.hands.hold = 1;
+        held_notes[1] = 0x1Cu << 21;            /* (three keys down) */
+        page(base, "arp-set-updown", PG_ARP);
+        set.voice.mode = 1; h->pat = 4; h->range = 3; h->gate = 0; h->swing = 0; ui_ar_row = 3; set.hands.hold = 0;
+        page(base, "arp-free-random", PG_ARP);
+        held_notes[0] = held_notes[1] = held_notes[2] = held_notes[3] = 0;
+        set.voice.mode = 0; rh_defaults(h); rr_cur = 0;
+        page(base, "steps-default", PG_STEPS);
+        h->mode = RH_STEPS; h->len = 12; h->rate = 3; h->gate = 5; h->swing = 2; rr_cur = 5; rr_pos = 3;
+        h->step[2] = (uint8_t)rh_step_make(0u, 0u, 0u); h->step[5] = (uint8_t)rh_step_make(1u, 1u, 11u); h->step[9] = (uint8_t)rh_step_make(1u, 0u, 24u);
+        page(base, "steps-running", PG_STEPS);
+        set.voice.mode = 1; rr_write = 1; rr_cur = 2; h->gate = 0; h->swing = 0;
+        page(base, "steps-free-write", PG_STEPS);
+        set.voice.mode = (uint8_t)keep_mode; rr_write = 0; rr_cur = 0; rr_pos = 0; rh_defaults(h); ui_ar_row = 0; set.hands.hold = 0;
+    }
     {                                           /* every notice the app raises (dinghy.c), on the page where it arises */
         uint32_t k;
         static const struct { const char *msg; uint32_t pg; } N[] = {
@@ -393,7 +415,9 @@ int main(int argc, char **argv)
             {"EXHIBITION", PG_TONE}, {"STOPPED", PG_MAKE}, {"EXHIBITION ON", PG_GLOBAL}, {"EXHIBITION OFF", PG_GLOBAL},
             {"FREE", PG_VOICE}, {"SET", PG_VOICE}, {"HOLD", PG_VOICE}, {"RINGS", PG_VOICE}, {"LEVEL", PG_LFO}, {"CUTOFF", PG_LFO},
             {"PITCH", PG_LFO}, {"NOWHERE", PG_LFO}, {"SWEEP", PG_LFO}, {"STRUCK", PG_TOUCH}, {"BOWED", PG_TOUCH},
-            {"MUTED", PG_SCULPT}, {"BACK", PG_SCULPT}, {"ALONE", PG_SCULPT}, {"ALL", PG_SCULPT}, {"FREE HANDS", PG_HANDS}, {"LET GO", PG_HANDS}};
+            {"MUTED", PG_SCULPT}, {"BACK", PG_SCULPT}, {"ALONE", PG_SCULPT}, {"ALL", PG_SCULPT}, {"FREE HANDS", PG_HANDS}, {"LET GO", PG_HANDS},
+            {"BRIGHTNESS 45%", PG_MAKE}, {"BRIGHTNESS 100%", PG_TONE}, {"ARP ON", PG_ARP}, {"ARP OFF", PG_ARP}, {"SWING", PG_ARP}, {"STRAIGHT", PG_ARP},
+            {"DICE", PG_STEPS}, {"WRITE ON", PG_STEPS}, {"WRITE OFF", PG_STEPS}, {"RUN", PG_STEPS}, {"STOP", PG_STEPS}};
         char nm[32];
         for (k = 0; k < sizeof N / sizeof N[0]; k++) {
             char *q;

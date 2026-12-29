@@ -15,8 +15,9 @@
 #include "setvoice.h"
 #include "settouch.h"
 #include "sethands.h"
+#include "setrhythm.h"
 
-#define SET_VER 9u
+#define SET_VER 10u
 #define TRACKS (WAYS + 1u)                      /* the four collected sets, and a fifth: the rings none of them kept */
 #define TRK_LEFT WAYS                           /* its number */
 #define PAGE_NOTE0 53u                          /* key 0 = F3: the first key of a bank */
@@ -34,7 +35,8 @@ typedef struct {
     uint8_t pad2[2];
     vc_t voice;                                 /* the VOICE and LFO pages: the free mode, the envelope, the filter, the two LFOs */
     ts_t touch;                                 /* the TOUCH and SCULPT pages (2.8): how a key is struck, the drawbars, the spotlight */
-    hd_t hands;                                 /* the HANDS page (2.9): hold, chords, glide */
+    hd_t hands;                                 /* the HANDS page (2.9): hold, chords, glide, the whole keyboard */
+    rh_t rhythm;                                /* the ARP and STEPS pages (3.0): the arpeggiator and the step sequencer */
     sm_all_t cur;                               /* the four ways' settings as the workshop has them */
     sm_all_t slot[WAYS];                        /* the settings each collected way had when it was collected */
 } set_t;
@@ -74,6 +76,7 @@ static void set_defaults(void)
     vc_defaults(&set.voice);
     ts_defaults(&set.touch);
     hd_defaults(&set.hands);
+    rh_defaults(&set.rhythm);
     set.voice.ring_i = (uint8_t)vc_ring_near(261626u);   /* (middle C: the free mode starts on the ring nearest it) */
     sm_defaults(&set.cur);
     for (i = 0; i < WAYS; i++) set.slot[i] = set.cur;
@@ -117,6 +120,7 @@ static void set_check(void)
     vc_check(&set.voice);
     ts_check(&set.touch);
     hd_check(&set.hands);
+    rh_check(&set.rhythm);
     all_check(&set.cur);
     for (i = 0; i < WAYS; i++) all_check(&set.slot[i]);
 }
@@ -177,9 +181,19 @@ static uint32_t key_total(void)                 /* how many members the keys rea
     for (w = 0; w < TRACKS; w++) if (trk_audible(w) && xl[w].n > n) n = xl[w].n;
     return n;
 }
+/* THE WHOLE KEYBOARD (HANDS, 3.0): a key past the end of a list of n plays the list again from its start (and a MIDI note below the
+ * bank's first key plays it from the end). The ring is the same one, as measured: nothing is transposed. */
+static int32_t wrap_member(int32_t m, uint32_t n)
+{
+    if (!set.hands.fill || !n) return m;
+    m %= (int32_t)n;
+    return m < 0 ? m + (int32_t)n : m;
+}
 static const sp_mem *trk_member(uint32_t w, int32_t idx)   /* the member a key's index reaches in track w (0: none) */
 {
-    return trk_audible(w) && idx >= 0 && (uint32_t)idx < xl[w].n ? &xl[w].m[idx] : 0;
+    if (!trk_audible(w)) return 0;
+    idx = wrap_member(idx, xl[w].n);
+    return idx >= 0 && (uint32_t)idx < xl[w].n ? &xl[w].m[idx] : 0;
 }
 static const sp_mem *trk_loop_member(uint32_t w, uint32_t step)   /* what track w sounds on a loop's step: its set, lowest to highest, round */
 {

@@ -107,6 +107,7 @@ int main(void)
         n = trk_note_on(53u, 100u); trk_note_off(53u);
         CK("a soloed track is the only one", n == 1u, "%u", n);
         set.trk_solo = 0; set.bank = 0;
+        set.hands.fill = 0;                     /* (the keys that stop at a track's end; the whole keyboard is tested below) */
         n = trk_note_on(53u + 20u, 100u); trk_note_off(53u + 20u);   /* member 20: track 0 has 12 */
         CK("a key past a short track's end strikes only the longer tracks", n == 3u, "%u", n);
         silence();
@@ -117,6 +118,20 @@ int main(void)
         set.bank = 2;
         n = trk_note_on(53u, 100u); trk_note_off(53u);
         CK("bank 3 (members 54 and up): the 12 and 40 are past their ends", n == 2u, "%u", n);
+        set.bank = 0;
+        silence();
+        set.hands.fill = 1;                     /* THE WHOLE KEYBOARD: every track plays on past its end, from its start */
+        n = trk_note_on(53u + 20u, 100u);
+        CK("whole keyboard: a key past a short track's end strikes every track", n == 4u, "%u", n);
+        CK("... track 0 (12 rings) plays its member 8, track 1 (40) its member 20", note_trk[53u + 20u][0] == xl[0].m[20u % 12u].ring + 1u && note_trk[53u + 20u][1] == xl[1].m[20].ring + 1u);
+        trk_note_off(53u + 20u);
+        silence();
+        n = trk_note_on(53u - 5u, 100u); trk_note_off(53u - 5u);
+        CK("whole keyboard: a note below the first key plays from the end of each track", n == 4u, "%u", n);
+        set.bank = 2;
+        n = trk_note_on(53u, 100u);
+        CK("whole keyboard: bank 3, members 54 and up, every track plays on", n == 4u && note_trk[53u][0] == xl[0].m[54u % 12u].ring + 1u && note_trk[53u][1] == xl[1].m[54u % 40u].ring + 1u, "%u", n);
+        trk_note_off(53u);
         set.bank = 0;
         silence();
     }

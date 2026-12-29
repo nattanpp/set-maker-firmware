@@ -35,6 +35,7 @@ WORD = {
     "shtri": "triangle", "shsq": "square", "shsaw": "falling saw", "shsteps": "steps",
     "touch": "touch", "sculpt": "sculpt", "dyn": "dynamics", "hard": "hardness", "bloom": "bloom", "life": "life", "slope": "slope",
     "sweep": "sweep", "hands": "hands", "hold": "hold", "chord": "chord", "glide": "glide",
+    "arp": "arpeggio", "steps": "steps", "gate": "gate", "swing": "swing", "accent": "accent", "rest": "rest", "dice": "dice", "write": "write",
 }
 
 # A card: slug, title, the title's symbol, the screen it shows (a name in build/ui), what is lit, the rows.
@@ -51,16 +52,16 @@ CARDS = [
         ("LFO", "voice", "Tap: VOICE; again: LFO; again: TOUCH; again: SCULPT; again: HANDS; again: back to where you were. It acts when it is let go. Held 0.7 s: HELP, four cards (the panel, what is hidden, the symbols, about; SELECT or ALGORITHM turns them); held again: back to MAKE."),
         ("GLO", "global", "GLOBAL. Again: back to MAKE."),
         ("PRESETS", None, "The way: Control, Correction, Gathering, Ordering. On GLOBAL it also returns to MAKE."),
-    ], "HOME lit on MAKE, PITCH MAP and KEYBOARD; SAVE on LABEL; EDIT on TONE; SEQ on EXHIBITION, TRACKS and LANES; FX on its page and while any effect is on; LFO on VOICE, LFO, TOUCH, SCULPT and HANDS, and while an LFO is going somewhere; GLO on GLOBAL."),
+    ], "HOME lit on MAKE, PITCH MAP and KEYBOARD; SAVE on LABEL; EDIT on TONE; SEQ on EXHIBITION, TRACKS and LANES; FX on its page and while any effect is on; LFO on VOICE, LFO, TOUCH, SCULPT, HANDS, ARP and STEPS, and while an LFO is going somewhere; GLO on GLOBAL."),
     ("everywhere-sound", "Every page: the sound", "play", "make-playing", None, [
         ("Keys", None, "Each key plays its ring. SEL held and a key: the cursor goes to that ring (TONE, PITCH MAP, KEYBOARD)."),
         ("F3 + G5", "stop", "The lowest and the highest key together: silence. Every ring, loop and the clock stop."),
         ("OCT- OCT+", "bank", "The bank of 27 keys, down or up: the keys play the next 27 rings. Both together: the first bank. In the free mode (VOICE) they are the octave instead, and both together are the middle."),
         ("PLAY", "play", "Play the set, or stop. EXHIBITION: all four sets together. TRACKS and LANES: the loops. GLOBAL: the clock."),
-        ("ARP", "left", "Hear the rings the set left out; again: back to the set. Not on GLOBAL."),
+        ("ARP", "left", "Tap: hear the rings the set left out; again: back to the set (not on GLOBAL). On the ARP page: the arpeggio on or off; on the STEPS page: the dice. Held 0.7 s: the ARP page; held again: STEPS; held again: back to where you were."),
         ("REC", "collect", "Collect this way's set in the exhibition. On GLOBAL: tap the tempo."),
-        ("K3", "cutoff", "The brightness, which is the filter's cutoff (the same one VOICE shows), on every page except FX (echo), VOICE (cutoff itself), LFO (the second LFO's rate), TOUCH (bloom), SCULPT (the light's depth), HANDS (glide) and GLOBAL (tempo). From fully open, turn it down to close a low-pass; turn it up to open it again. It is never the volume: the panel's MASTER knob is that, and the software level is on GLOBAL (ALGORITHM)."),
-    ], "OCT- and OCT+ lit while there is a bank (or, in the free mode, an octave) that way; ARP lit while you hear what the set left out; REC lit when this way's set is collected; PLAY lit while sound plays and blinking on the beat while the clock runs; each key glows where it has a ring and brightly while that ring sounds."),
+        ("K3", "cutoff", "The brightness, which is the filter's cutoff (the same one VOICE shows), on every page except FX (echo), VOICE (cutoff itself), LFO (the second LFO's rate), TOUCH (bloom), SCULPT (the light's depth), HANDS (glide), ARP (range), STEPS (gate) and GLOBAL (tempo). Each turn says BRIGHTNESS and the percent. From fully open, turn it down to close a low-pass; turn it up to open it again. It is never the volume: the panel's MASTER knob is that, and the software level is on GLOBAL (ALGORITHM)."),
+    ], "OCT- and OCT+ lit while there is a bank (or, in the free mode, an octave) that way; ARP lit while you hear what the set left out, while the arpeggio runs, and on the ARP and STEPS pages; REC lit when this way's set is collected; PLAY lit while sound plays and blinking on the beat while the clock runs; each key glows where it has a ring and brightly while that ring sounds."),
 
     ("make-control", "MAKE: Control", "control", "make-0", "ENV lit while the set plays as one.", [
         ("SELECT", None, "The target, from ring to ring."),
@@ -230,16 +231,45 @@ CARDS = [
     ]),
 
     ("hands", "HANDS", "hands", "hands-set-chord", "SEL lit while HOLD is on; ENV lit while a note is kept.", [
-        ("SELECT", None, "The row (three): hold, chord, glide."),
+        ("SELECT", None, "The row (four): hold, chord, glide, keys."),
         ("ALGORITHM", None, "The value of the row under the cursor."),
         ("K1", "hold", "Hold: off, or latch. With latch on, a key let go keeps ringing, and the next press of the same key lets it go. With VOICE's sustain at its top a kept ring never dies: a drone. Turning hold off lets everything go."),
         ("K2", "chord", "Chord (0 to 7): one key sounds more rings. In the set mode they are the rings next to it in the set's own list (the key's own, then one, two or three further up), each exactly as measured, so a chord never moves a ring's pitch; the picture shows where they sit. In the free mode, where pitch moves, they are semitones above the key: off, a fifth, an octave, major, minor, suspended, major seventh, minor seventh."),
         ("K3", "glide", "Glide (0 to 7): in the free mode only, a key slides to its pitch from the note before it, if that was struck in the last two and a half seconds; the higher, the slower, from about a thirtieth of a second to about two seconds. The set mode never glides: a ring's pitch is given."),
-        ("K4", None, "Not used on this page."),
+        ("K4", "keys", "Keys: SET, the keys play the set under its own first keys and the rest stay silent; WHOLE (the default), every key past the set's end plays the set again from its start, each ring exactly as measured, so the whole piano is playable."),
         ("SEL", "hold", "Hold on, or off."),
         ("ENV", "release", "LET GO: every kept note."),
         ("PLAY", "play", "Play the set, to hear it."),
-        ("FX", None, "Held: hold, chord and glide back to off."),
+        ("FX", None, "Held: hold, chord and glide back to off, and keys back to WHOLE."),
+    ]),
+
+    ("arp", "ARPEGGIO", "arp", "arp-set-updown", "SEL lit while swing is on; ENV lit while hold is on; ARP lit while the arpeggio runs.", [
+        ("SELECT", None, "The row (six): mode (off, arpeggio, steps), pattern, rate, range, gate, swing."),
+        ("ALGORITHM", None, "The value of the row under the cursor."),
+        ("K1", "arp", "Pattern: up, down, up and down, as played, random. The keys you hold are the notes it walks; let go of them and it stops, unless hold is on."),
+        ("K2", "tempo", "Rate, from the clock: a quarter, an eighth, an eighth triplet, a sixteenth, a sixteenth triplet, a thirty-second. The first key held starts the clock if it is stopped, and it stops again when the arpeggio does."),
+        ("K3", "range", "Range (1 to 4). In the set mode each step up the range is two rings further up the set's own list, each exactly as measured, so no ring's pitch moves. In the free mode it is an octave each."),
+        ("K4", "gate", "Gate: how long a note rings, from open (it rings out) to 8/8 of its step."),
+        ("SEL", "swing", "Swing: straight, then four steps of late off-beats."),
+        ("ENV", "hold", "Hold on or off. On: the arpeggio keeps playing after you let go of the keys; the next keys replace it."),
+        ("PLAY", "play", "Play the set, to hear it."),
+        ("ARP", "arp", "Tap: arpeggio on or off. Held 0.7 s: the STEPS page."),
+        ("FX", None, "Held: pattern, rate, range, gate and swing back to where they started."),
+    ]),
+
+    ("steps", "STEPS", "steps", "steps-running", "SEL lit while the step under the cursor is accented; ENV lit while it is a rest; ARP lit while the pattern runs.", [
+        ("SELECT", None, "The step under the cursor (16)."),
+        ("ALGORITHM", None, "The place the step plays: up the set's own list (in the free mode, in semitones). The key you hold, or the first key if none, is where the pattern starts."),
+        ("K1", "steps", "Length of the pattern, 1 to 16 steps."),
+        ("K2", "tempo", "Rate, from the clock, as on the arpeggio page."),
+        ("K3", "gate", "Gate, as on the arpeggio page."),
+        ("K4", "swing", "Swing, as on the arpeggio page."),
+        ("SEL", "accent", "The step under the cursor: accented, or not (louder)."),
+        ("ENV", "rest", "The step under the cursor: a rest, or a note again."),
+        ("REC", "write", "Write on or off. On: each key you strike writes the step under the cursor (its place in the bank) and the cursor moves on."),
+        ("PLAY", "play", "Run or stop the pattern. Running it starts the clock if it is stopped."),
+        ("ARP", "dice", "Tap: the dice, a new pattern. Held 0.7 s: back to where you were."),
+        ("FX", None, "Held: the pattern back to the default."),
     ]),
 
     ("fx", "EFFECTS", "fx", "fx-on", "SEL lit while the effects are bypassed.", [
@@ -275,7 +305,7 @@ CARDS = [
 # the chips each card draws: K1 to K4, SEL, ENV in that order (N: none); where a page draws a different last chip for a view, a source pattern follows
 HINT_SRC_ENV = {"scope": "ui_tone_view == 5u ? GL_FREEZE : GL_ASONE"}
 CHIP_CARDS = {"make-control", "make-correction", "make-gathering", "make-ordering", "map", "keys", "tone", "scope", "exhibition",
-              "tracks", "lanes", "voice", "lfo", "touch", "sculpt", "hands", "fx", "global"}
+              "tracks", "lanes", "voice", "lfo", "touch", "sculpt", "hands", "arp", "steps", "fx", "global"}
 CHIP_ORDER = ("K1", "K2", "K3", "K4", "SEL", "ENV")
 
 
@@ -292,7 +322,7 @@ def glyph_word(g):
 def markdown():
     L = []
     L.append("# The FM-1 panel, page by page\n")
-    L.append("Every button, knob and key, on every page, as the SET-MAKER firmware 2.9 does it. Each card is the page's screen as the device")
+    L.append("Every button, knob and key, on every page, as the SET-MAKER firmware 3.0 does it. Each card is the page's screen as the device")
     L.append("draws it, and beside it each control with the symbol its chip carries on that screen. The chips are checked against the screens'")
     L.append("code (`python3 tools/gen_buttons.py --check`); the sentences come from reading `firmware/src/dinghy.c`, and none of it has been")
     L.append("run on an FM-1 yet. Made by `tools/gen_buttons.py`; do not edit this file by hand.\n")

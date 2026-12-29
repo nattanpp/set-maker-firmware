@@ -193,6 +193,27 @@ int main(void)
         }
     }
 
+    printf("the whole keyboard (HANDS, 3.0): the keys past a set's end play it again\n");
+    {
+        uint32_t k, ok = 1, n;
+        sm_defaults(&set.cur); set.way = (uint8_t)WAY_CONTROL; set.bank = 0; set.left_out = 0; recompute();   /* (the default Control set: 12 rings) */
+        n = list.n;
+        set.hands.fill = 1;
+        CK("the set is under its own keys", n >= 2u && n < BANK_KEYS && wrap_member(member_of(53), n) == 0 && wrap_member(member_of(53 + n - 1u), n) == (int32_t)n - 1 && n == 12u, "%u rings", n);
+        CK("the key after the last plays member 0 again, then member 1", wrap_member(member_of(53 + n), n) == 0 && wrap_member(member_of(53 + n + 1u), n) == 1);
+        for (k = 0; k < BANK_KEYS; k++) { int32_t m = wrap_member(member_of(53 + k), n); if (m < 0 || (uint32_t)m >= n || (uint32_t)m != k % n) ok = 0; }
+        CK("every one of the 27 keys has a ring, key k plays member k mod n", ok);
+        CK("a note below the first key plays from the end (MIDI): note 52 is the last member, and n below that is the last again", wrap_member(member_of(52), n) == (int32_t)n - 1 && wrap_member(member_of(52 - n), n) == (int32_t)n - 1 && wrap_member(member_of(53 - n), n) == 0);
+        set.hands.fill = 0;
+        CK("with the whole keyboard off a key past the end plays nothing", wrap_member(member_of(53 + 12), n) == 12);
+        set.hands.fill = 1;
+        CK("an empty list stays empty (no division by zero)", wrap_member(5, 0u) == 5 && wrap_member(-3, 0u) == -3);
+        way_pick(WAY_ORDERING);
+        set.bank = 7;
+        CK("the last bank of a long set: 11 rings, the other 16 keys carry on from the start", wrap_member(member_of(53 + 10), list.n) == 199 && wrap_member(member_of(53 + 11), list.n) == 0 && wrap_member(member_of(53 + 26), list.n) == 15);
+        set.bank = 0;
+        way_pick(WAY_CONTROL);
+    }
     printf("tracks: the four collected sets played together\n");
     {
         static const uint32_t N[4] = {12, 40, 60, 200};
@@ -204,6 +225,7 @@ int main(void)
         CK("all four collected: all four sound", made_count() == 4u && trk_count() == 4u);
         CK("a track holds its set", xl[0].n == N[0] && xl[1].n == N[1] && xl[2].n == N[2] && xl[3].n == N[3], "%u %u %u %u", xl[0].n, xl[1].n, xl[2].n, xl[3].n);
         CK("keys on the working set: the working set's count", key_total() == list.n);
+        set.hands.fill = 0;                     /* (these checks are of the keys that stop at a set's end: the whole keyboard is tested below) */
         set.trk_keys = 1;
         CK("keys on the tracks: the longest track's count", key_total() == 200u && banks() == 8u, "%u members, %u banks", key_total(), banks());
         CK("a key reaches the same member of every track that has one", trk_member(0, 5) == &xl[0].m[5] && trk_member(3, 5) == &xl[3].m[5] && trk_member(1, 39) == &xl[1].m[39]);
@@ -331,11 +353,13 @@ int main(void)
         set_check();
         good = set.trk_mute <= 31u && set.trk_solo <= 31u && set.trk_keys <= 1u && set.trk_rate <= 2u;
         for (w = 0; w < TRACKS; w++) if (set.trk_lvl[w] > 8u) good = 0;
+        CK("noise too: the rhythm in range", set.rhythm.mode < RH_MODES && set.rhythm.rate < RH_RATES && set.rhythm.len >= 1u && set.rhythm.len <= 16u && set.hands.fill <= 1u);
         CK("noise too", good && set.fx.bnd_mode <= 2u && set.fx.drive <= 7u && set.fx.echo_mix <= 8u && set.fx.room_mix <= 8u && set.fx.bypass <= 1u);
         set = keep;
         set_defaults();
         CK("a fresh start: every track at 6, the keys on the working set, loops on the eighth, no effect on", set.trk_lvl[2] == 6u && !set.trk_keys && set.trk_rate == 1u && !fx_active(&set.fx) && !set.trk_mute && !set.trk_solo);
-        CK("a settings blob of the old version (8, no hands) is not read as this one", SET_VER == 9u && set.trk_lvl[TRK_LEFT] == 6u);
+        CK("a settings blob of the old version (9, no rhythm) is not read as this one", SET_VER == 10u && set.trk_lvl[TRK_LEFT] == 6u);
+        CK("a fresh start: the rhythm off, a pattern of eight in place, the eighth", set.rhythm.mode == RH_OFF && set.rhythm.len == 8u && set.rhythm.rate == 1u && rh_step_on(set.rhythm.step[0]));
         CK("a fresh start: no touch, no sculpting (every drawbar as measured, the light off)", ts_neutral(&set.touch) && set.touch.bar[0] == 8u && set.touch.bar[7] == 8u && !set.touch.sw_dep);
         CK("a fresh start: the set mode, no envelope, no filter, both LFOs at no depth", set.voice.mode == 0u && !set.voice.att && !set.voice.sus && !set.voice.rel
            && !set.voice.ftype && !set.voice.depth[0] && !set.voice.depth[1]);

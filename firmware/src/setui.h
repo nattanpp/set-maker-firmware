@@ -15,6 +15,7 @@
 #include "setviz.h"                             /* the pictures made from a ring */
 #include "setsand.h"                            /* the sand on a plate, from what sounds now */
 #include "setscope.h"                           /* the output's last 20 ms, and the tuner */
+#include "setrhythm_run.h"                       /* the arpeggio and the steps (their state the pages show) */
 
 /* The look is the site's (set-maker.eu): ink on white paper, one teal for what is kept or selected, greys for what is left out, a pale
  * rule and a tint of teal. Same colours as the site's own style sheet. The font is the FM-1's (8 x 16, one weight): the site's
@@ -32,7 +33,7 @@
 #define C_PLATE RGB(244, 244, 242)              /*           #f4f4f2: the plate itself */
 #define C_TLINE RGB(166, 201, 202)              /*           #a6c9ca: the line through its target (the kept dots show on it) */
 
-enum { PG_MAKE, PG_LABEL, PG_TONE, PG_EXHIB, PG_GLOBAL, PG_HELP, PG_MIX, PG_FX, PG_MAP, PG_KEYS, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PG_HANDS, PGS };
+enum { PG_MAKE, PG_LABEL, PG_TONE, PG_EXHIB, PG_GLOBAL, PG_HELP, PG_MIX, PG_FX, PG_MAP, PG_KEYS, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PG_HANDS, PG_ARP, PG_STEPS, PGS };
 #define Y_TITLE 24
 #define Y_ROW0 42
 #define Y_CHART 152
@@ -48,7 +49,8 @@ static uint32_t ui_mix_sel;                     /* MIX: the track under the curs
 static uint32_t ui_fx_row;                      /* FX: the setting under the cursor (0..7) */
 static uint32_t ui_vc_row, ui_lf_row;           /* VOICE and LFO: the setting under the cursor (0..7 on each) */
 static uint32_t ui_ts_row, ui_sc_bar;           /* TOUCH: its row (0..3); SCULPT: the drawbar under the cursor (0..7) */
-static uint32_t ui_hd_row;                      /* HANDS: its row (0..2) */
+static uint32_t ui_hd_row;                      /* HANDS: its row (0..3) */
+static uint32_t ui_ar_row;                      /* ARP: its row (0..5) */
 static uint32_t ui_key_i;                       /* KEYBOARD: the key under the cursor (0..26) */
 static uint32_t ui_pin = 0xFFu;                 /* the pinned ring (0xFF none): SEL held on TONE, MAP, KEYS; the interval and the tuner use it */
 static uint32_t ui_sc_hold;                     /* the scope is frozen (ENV on the scope) */
@@ -164,7 +166,7 @@ static uint32_t ui_tab_of(uint32_t pg)
     case PG_LABEL: return 1;
     case PG_TONE: return 2;
     case PG_EXHIB: case PG_MIX: case PG_LANES: return 3;
-    case PG_VOICE: case PG_LFO: case PG_TOUCH: case PG_SCULPT: case PG_HANDS: return 4;
+    case PG_VOICE: case PG_LFO: case PG_TOUCH: case PG_SCULPT: case PG_HANDS: case PG_ARP: case PG_STEPS: return 4;
     case PG_FX: return 5;
     case PG_GLOBAL: return 6;
     default: return 7;
@@ -306,16 +308,16 @@ static void ui_status(uint32_t cpu)
 }
 
 /* ---- the page picker (HOME held, SELECT turned): every page as a symbol, the chosen one a teal block */
-#define PICK_N 16u
-static const uint8_t PICK_PAGE[PICK_N] = {PG_MAKE, PG_MAP, PG_KEYS, PG_LABEL, PG_TONE, PG_EXHIB, PG_MIX, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PG_HANDS, PG_FX, PG_GLOBAL, PG_HELP};
-static const uint8_t PICK_GL[PICK_N] = {GL_MAKE, GL_MAP, GL_KEYS, GL_LABEL, GL_TONE, GL_EXHIB, GL_TRACKS, GL_LANES, GL_VOICE, GL_LFO, GL_TOUCH, GL_SCULPT, GL_HANDS, GL_FX, GL_GLOBAL, GL_HELP};
-static const char *const PICK_NAME[PICK_N] = {"MAKE", "MAP", "KEYS", "LABEL", "TONE", "EXHIBIT", "TRACKS", "LANES", "VOICE", "LFO", "TOUCH", "SCULPT", "HANDS", "FX", "GLOBAL", "HELP"};
+#define PICK_N 18u
+static const uint8_t PICK_PAGE[PICK_N] = {PG_MAKE, PG_MAP, PG_KEYS, PG_LABEL, PG_TONE, PG_EXHIB, PG_MIX, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PG_HANDS, PG_ARP, PG_STEPS, PG_FX, PG_GLOBAL, PG_HELP};
+static const uint8_t PICK_GL[PICK_N] = {GL_MAKE, GL_MAP, GL_KEYS, GL_LABEL, GL_TONE, GL_EXHIB, GL_TRACKS, GL_LANES, GL_VOICE, GL_LFO, GL_TOUCH, GL_SCULPT, GL_HANDS, GL_ARP, GL_STEPS, GL_FX, GL_GLOBAL, GL_HELP};
+static const char *const PICK_NAME[PICK_N] = {"MAKE", "MAP", "KEYS", "LABEL", "TONE", "EXHIBIT", "TRACKS", "LANES", "VOICE", "LFO", "TOUCH", "SCULPT", "HANDS", "ARP", "STEPS", "FX", "GLOBAL", "HELP"};
 static void ui_picker(uint32_t sel)
 {
     uint32_t i, r, keep = ui_page;
     ui_page = PICK_PAGE[sel % PICK_N]; ui_tabs(); ui_page = keep;   /* (the tab row follows the pick) */
     lcd_fill(0, 24, 240, 198, C_BG);
-    for (r = 0; r < 4u; r++) {                  /* sixteen places: four rows of five */
+    for (r = 0; r < 4u; r++) {                  /* eighteen places (room for twenty): four rows of five */
         st_begin(28u + r * 46u, 44);
         for (i = 0; i < 5u; i++) {
             uint32_t n = r * 5u + i;
@@ -1226,8 +1228,116 @@ static void ui_hands(void)
     else cv_text(32, 4, &FONT_S, fm_u(h->glide), fr ? C_INK : C_OFF);
     gl_segs(164, 8, h->glide, 7, 7, 8, 9, fr ? C_ACC : C_OFF, C_BAR);
     st_end();
-    if (!fr) { st_begin(152, 12); ty_text(8, 2, "GLIDE NEEDS THE FREE MODE ON VOICE", C_MID, 1); st_end(); }
-    ui_hint(GL_HOLD, GL_CHORD, GL_GLIDE, GL_N, GL_HOLD, GL_RELEASE);
+    st_begin(152, 24);                          /* KEYS: the whole keyboard, or only the keys that have a ring */
+    ui_rowbg(0, 24, sel == HDR_KEYS);
+    gl_draw(GL_KEYS, 8, 4, C_ACT);
+    ui_gchoice(32, 50, !h->fill, GL_N, "SET");
+    ui_gchoice(88, 62, h->fill, GL_N, "WHOLE");
+    st_end();
+    if (!fr) { st_begin(180, 12); ty_text(8, 2, "GLIDE NEEDS THE FREE MODE ON VOICE", C_MID, 1); st_end(); }
+    ui_hint(GL_HOLD, GL_CHORD, GL_GLIDE, GL_KEYS, GL_HOLD, GL_RELEASE);
+}
+
+/* ---- ARP and STEPS (3.0): the arpeggiator and the step sequencer, both on the clock */
+static const uint8_t RH_ROW_GL[RH_ROWS] = {GL_PLAY, GL_ARP, GL_TEMPO, GL_RANGE, GL_GATE, GL_SWING};
+static uint32_t ui_held_count(void)             /* the keys down (or kept) */
+{
+    uint32_t i, n = 0;
+    for (i = 0; i < 4u; i++) { uint32_t v = held_notes[i]; while (v) { v &= v - 1u; n++; } }
+    return n;
+}
+static void ui_gate_text(uint32_t x, uint32_t y, uint32_t g, uint16_t c)
+{
+    if (!g) { cv_text((int32_t)x, (int32_t)y, &FONT_S, "OPEN", c); return; }
+    { lb_t *b = u_start(); lb_u(b, g); lb_s(b, "/8"); cv_text((int32_t)x, (int32_t)y, &FONT_S, ub_buf, c); }
+}
+static void ui_arp(void)
+{
+    const rh_t *h = &set.rhythm;
+    uint32_t r, sel = ui_ar_row % RH_ROWS, fr = set.voice.mode != 0u, nk = ui_held_count();
+    lb_t *b;
+    ui_title(GL_ARP, "Arpeggio");
+    if (h->mode == RH_ARP) { tr_text("ON", C_ACT); tr_glyph(GL_PLAY, C_ACT); } else tr_text(h->mode == RH_STEPS ? "STEPS" : "OFF", C_OFF);
+    ui_title_end();
+    for (r = 0; r < RH_ROWS; r++) {
+        st_begin(42u + 18u * r, 18);
+        ui_rowbg(0, 18, r == sel);
+        gl_draw(RH_ROW_GL[r], 8, 1, r == RHR_MODE ? (h->mode ? C_ACT : C_OFF) : C_ACT);
+        switch (r) {
+        case RHR_MODE:
+            ui_gchoice(32, 50, h->mode == RH_OFF, GL_N, "OFF");
+            ui_gchoice(88, 50, h->mode == RH_ARP, GL_N, "ARP");
+            ui_gchoice(144, 66, h->mode == RH_STEPS, GL_N, "STEPS");
+            break;
+        case RHR_PAT: cv_text(32, 1, &FONT_S, RH_PAT_TXT[h->pat % RH_PATS], C_INK); break;
+        case RHR_RATE: cv_text(32, 1, &FONT_S, RH_RATE_TXT[h->rate % RH_RATES], C_INK); break;
+        case RHR_RANGE: cv_text(32, 1, &FONT_S, fm_u(h->range), C_INK); break;
+        case RHR_GATE: ui_gate_text(32, 1, h->gate, C_INK); break;
+        default:
+            if (h->swing) cv_text(32, 1, &FONT_S, fm_u(h->swing), C_INK); else cv_text(32, 1, &FONT_S, "STRAIGHT", C_OFF);
+            break;
+        }
+        if (r == RHR_RATE) gl_segs(164, 5, (uint32_t)h->rate + 1u, 6, 7, 8, 9, C_ACC, C_BAR);
+        else if (r == RHR_RANGE) gl_segs(164, 5, h->range, 4, 7, 8, 9, C_ACC, C_BAR);
+        else if (r == RHR_GATE) gl_segs(164, 5, h->gate, 8, 7, 8, 9, C_ACC, C_BAR);
+        else if (r == RHR_SWING) gl_segs(164, 5, h->swing, 4, 7, 8, 9, C_ACC, C_BAR);
+        st_end();
+    }
+    st_begin(154, 44);                          /* what it will do */
+    b = u_start();
+    if (nk) { lb_u(b, nk); lb_s(b, nk == 1u ? " KEY HELD" : " KEYS HELD"); } else lb_s(b, "HOLD KEYS DOWN: THE ARP PLAYS THEM");
+    ty_text(8, 2, ub_buf, nk ? C_INK : C_MID, 1);
+    ty_text(8, 12, fr ? "FREE: A RANGE IS AN OCTAVE EACH" : "SET: A RANGE IS 2 RINGS UP THE LIST", C_MID, 1);
+    ty_text(8, 22, set.hands.hold ? "HOLD IS ON: IT PLAYS ON ITS OWN" : "ENV: HOLD KEEPS IT PLAYING", set.hands.hold ? C_ACT : C_MID, 1);
+    ty_text(8, 32, "ARP BUTTON: ON OR OFF  HELD: STEPS", C_MID, 1);
+    st_end();
+    ui_hint(GL_ARP, GL_TEMPO, GL_RANGE, GL_GATE, GL_SWING, GL_HOLD);
+}
+static void ui_stepseq(void)
+{
+    const rh_t *h = &set.rhythm;
+    uint32_t i, fr = set.voice.mode != 0u, cur = rr_cur & 15u, run = h->mode == RH_STEPS, cs = h->step[cur];
+    lb_t *b;
+    ui_title(GL_STEPS, "Steps");
+    tr_text(run ? "RUN" : "STOP", run ? C_ACT : C_OFF);
+    if (rr_write) tr_glyph(GL_WRITE, C_ACT);
+    ui_title_end();
+    st_begin(42, 66);                           /* the pattern: a bar a step, as high as the place it sounds; a rest is a dot; the cursor is underlined */
+    for (i = 0; i < 16u; i++) {
+        uint32_t s = h->step[i], in = i < h->len, now = run && in && rr_pos == i;
+        int32_t x = 8 + (int32_t)i * 14, hgt = 4 + (int32_t)rh_step_val(s) * 2;
+        if (now) cv_rect(x - 2, 0, 14, 62, C_TINT);
+        if (!rh_step_on(s)) cv_rect(x + 3, 56, 4, 4, in ? C_OFF : C_BAR);
+        else {
+            cv_rect(x, 60 - hgt, 10, hgt, in ? (rh_step_acc(s) ? C_INK : C_ACC) : C_BAR);
+            if (rh_step_acc(s)) cv_rect(x + 3, 60 - hgt - 5, 4, 3, in ? C_INK : C_BAR);
+        }
+        if (i == cur) cv_rect(x - 1, 63, 12, 3, C_INK);
+    }
+    st_end();
+    st_begin(112, 18);                          /* the step under the cursor */
+    b = u_start(); lb_s(b, "STEP "); lb_u(b, cur + 1u);
+    cv_text(8, 1, &FONT_S, ub_buf, C_INK);
+    if (!rh_step_on(cs)) cv_text(80, 1, &FONT_S, "REST", C_OFF);
+    else {
+        b = u_start(); lb_c(b, '+'); lb_u(b, rh_step_val(cs)); lb_s(b, fr ? " SEMITONES" : rh_step_val(cs) == 1u ? " PLACE" : " PLACES");
+        cv_text(80, 1, &FONT_S, ub_buf, C_INK);
+        if (rh_step_acc(cs)) gl_draw(GL_ACCENT, 216, 1, C_ACT);
+    }
+    st_end();
+    st_begin(134, 20);                          /* the four settings: length, rate, gate, swing */
+    gl_draw(GL_STEPS, 4, 2, C_ACT); cv_text(22, 4, &FONT_S, fm_u(h->len), C_INK);
+    gl_draw(GL_TEMPO, 64, 2, C_ACT); cv_text(82, 4, &FONT_S, RH_RATE_TXT[h->rate % RH_RATES], C_INK);
+    gl_draw(GL_GATE, 124, 2, C_ACT); ui_gate_text(142, 4, h->gate, C_INK);
+    gl_draw(GL_SWING, 184, 2, C_ACT); if (h->swing) cv_text(202, 4, &FONT_S, fm_u(h->swing), C_INK); else cv_text(202, 4, &FONT_S, "-", C_OFF);
+    st_end();
+    st_begin(158, 40);                          /* how it is played */
+    ty_text(8, 2, fr ? "BASE: THE LOWEST KEY HELD IN SEMITONES" : "BASE: THE LOWEST KEY HELD ON THE SET LIST", C_MID, 1);
+    ty_text(8, 12, rr_write ? "WRITE ON: A KEY WRITES THE STEP" : "REC: WRITE THE STEPS WITH THE KEYS", rr_write ? C_ACT : C_MID, 1);
+    ty_text(8, 22, "ARP BUTTON: DICE   FX HELD: CLEAR", C_MID, 1);
+    ty_text(8, 32, "PLAY: RUN OR STOP", C_MID, 1);
+    st_end();
+    ui_hint(GL_STEPS, GL_TEMPO, GL_GATE, GL_SWING, GL_ACCENT, GL_REST);
 }
 
 /* ---- GLOBAL (the template's): MIDI, sync, tempo, click, link */
@@ -1398,6 +1508,8 @@ static void ui_draw_page(void)
     case PG_TOUCH: ui_touch(); break;
     case PG_SCULPT: ui_sculpt(); break;
     case PG_HANDS: ui_hands(); break;
+    case PG_ARP: ui_arp(); break;
+    case PG_STEPS: ui_stepseq(); break;
     case PG_MAP: ui_map(); break;
     case PG_KEYS: ui_keys(); break;
     case PG_LANES: ui_lanes(); break;

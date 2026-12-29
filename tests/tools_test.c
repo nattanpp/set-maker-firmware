@@ -30,6 +30,7 @@ static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint1
 #include "settracks.h"
 static volatile uint32_t trk_on;
 static uint32_t latch[4];                     /* (dinghy.c's: the notes HOLD keeps) */
+static uint32_t held_notes[4];                /* (and the keys that are down) */
 static uint32_t play_vel_last = 100;           /* (dinghy.c's: the last key's velocity, which TOUCH's strip shows) */
 static uint32_t ui_bpm(void) { return 120; }
 #include "setui.h"
@@ -208,6 +209,25 @@ int main(void)
         set.bank = 0;
         silence_all();
 
+        {                                                                       /* the whole keyboard (HANDS, 3.0): a set of 12 under all 27 keys */
+            uint32_t k, ok = 1;
+            way_pick(WAY_CONTROL); recompute();
+            CHECK(list.n == 12u, "the Control set has %u rings, the test needs 12", list.n);
+            set.hands.fill = 1;
+            lt_scan(); lt_keys(&has, &on);
+            CHECK(has == 0x7FFFFFFu, "12 rings, the whole keyboard: every key has a ring (has %08x)", has);
+            for (k = 0; k < BANK_KEYS; k++) if (lt_key_mem(k, 0) != &list.m[k % 12u]) ok = 0;
+            CHECK(ok, "key k reaches member k mod 12, the same ring as measured");
+            strike(list.m[0].ring + 1u, &list.m[0], 100u, 0u);
+            lt_scan(); lt_keys(&has, &on);
+            CHECK(on == (1u | 1u << 12 | 1u << 24), "the ring of member 0 lights the three keys that reach it (on %08x)", on);
+            silence_all();
+            set.hands.fill = 0;
+            lt_scan(); lt_keys(&has, &on);
+            CHECK(has == 0xFFFu, "the set's own keys only: 12 keys have a ring (has %08x)", has);
+            set.hands.fill = 1;
+            way_pick(WAY_ORDERING); set.cur.ord.max_idx = 0; recompute();
+        }
         for (w = 0; w < WAYS; w++) { way_pick(w); ex_collect(); }               /* the tracks: four sets of different lengths */
         way_pick(WAY_CONTROL); recompute();
         set.trk_keys = 1;
