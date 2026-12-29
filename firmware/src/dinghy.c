@@ -406,15 +406,8 @@ static uint8_t demo_shown, demo_page, demo_view;   /* it took the screen over fr
 static void notice(const char *m) { ui_msg = m; ui_msg_until = fm1_ms + 1800u; pb_changed = 1; }
 #ifdef DINGHY_HOST
 static void screen_backlight(uint32_t on) { (void)on; }
-#elif !BOARD_SMK37
-static void screen_backlight(uint32_t on)       /* the FM-1's backlight is PA2, active low (the SMK-37's is always on) */
-{
-    uint32_t k = fm1__lock();                   /* (the key scan writes the same port) */
-    if (on) FM1_LCD_PA_OUT &= ~FM1_LCD_BL; else FM1_LCD_PA_OUT |= FM1_LCD_BL;
-    fm1__unlock(k);
-}
 #else
-static void screen_backlight(uint32_t on) { (void)on; }
+static void screen_backlight(uint32_t on) { fm1_lcd_backlight(on); }   /* (hal: the FM-1's is PA2, active low; the SMK-37's is always on) */
 #endif
 static void leds_out(void)                      /* every button and key light out (standby) */
 {

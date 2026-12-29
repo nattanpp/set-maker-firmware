@@ -656,6 +656,8 @@ static uint32_t fm1_input_note_edges(void)
     return p;
 }
 
+static void fm1_lcd_backlight(uint32_t on) { (void)on; }   /* (the SMK-37's backlight has no switch) */
+
 static uint32_t smk_pick_take(void)             /* the pads hit for the picker since the last call */
 {
     uint32_t k = fm1__lock(), h = smk_pick_hits;

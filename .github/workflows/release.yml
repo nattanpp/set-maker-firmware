@@ -85,6 +85,7 @@ jobs:
           python3 tests/setui_check.py
           python3 tools/gen_buttons.py --check
           python3 tests/chip_rules.py
+          python3 tests/hal_rule_check.py
           python3 tests/viz_parity.py
 
       - name: Release packages (tags only)

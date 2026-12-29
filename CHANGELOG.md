@@ -12,7 +12,8 @@ lights go out, the screen goes dark and, on the FM-1, the backlight is switched 
 button, a knob, a MIDI message; not the clock) wakes it, and only wakes it. A change is saved before it sleeps for good, so switching the FM-1
 off from the standby loses nothing. GLO's tap, which opens GLOBAL, now acts when it is let go. The settings are not reset (version 10 as in
 3.0); the standby is not saved. 213 screens are drawn by the test (the start-up at three points of its bar, and the standby). The FM-1's
-backlight switch (one pin, PA2, active low, written inside the key scan's lock) and the wake are not run on an FM-1 yet.
+backlight switch (one pin, PA2, active low, a helper in hal/ that writes inside the key scan's lock) and the wake are not run on an FM-1 yet.
+New check: tests/hal_rule_check.py runs the build's register rule (nothing outside hal/ touches a register) without the JieLi compiler.
 
 ## 3.0 (SET-MAKER, rhythm)
 

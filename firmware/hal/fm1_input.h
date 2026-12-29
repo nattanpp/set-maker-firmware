@@ -363,6 +363,18 @@ static uint32_t fm1_input_note_edges(void)
     return p;
 }
 
+/* the screen's backlight (PA2, active low; main loop only). The key scan writes port A too,
+ * so the read-modify-write is inside the lock. */
+static void fm1_lcd_backlight(uint32_t on)
+{
+    uint32_t k = fm1__lock();
+    if (on)
+        FM1_PR(FM1_PA, FM1_OUT) &= ~(1u << 2);
+    else
+        FM1_PR(FM1_PA, FM1_OUT) |= 1u << 2;
+    fm1__unlock(k);
+}
+
 /* LED of key id (button 0..13 or note key 14..40) */
 static void fm1_led_key(uint32_t id, int on)
 {
