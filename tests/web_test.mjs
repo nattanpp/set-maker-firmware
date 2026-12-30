@@ -288,6 +288,58 @@ async function boot(store) {
   ck("the settings are at most one sector and the blobs", n === 4088 * 9, String(n));
 }
 
+/* 3.2.2: the start page and the screen's sleep, set on GLOBAL, saved, and kept at the next power-on */
+{
+  const m = await boot();
+  m.run(2300); m.tap(B.GLO); m.run(200);
+  const g0 = m.hash();
+  m.knob(E.SELECT, 4);
+  ck("GLOBAL: SELECT turned changes the page (the start page is shown)", m.hash() !== g0);
+  m.tap(B.OCT_UP);
+  ck("GLOBAL: OCT+ is the sleep (its light shows there is more to go up, the bank did not move)", (m.x.fm1_leds_lo() >>> B.OCT_UP & 1) === 1 && (m.x.fm1_leds_lo() >>> B.OCT_DOWN & 1) === 1);
+  m.tap(B.GLO); m.run(3500);
+  const n = m.x.fm1_persist_n(), kept = new Uint8Array(m.x.memory.buffer, m.x.fm1_store(), n).slice();
+  const m2 = await boot(kept);
+  m2.run(2300);
+  ck("the next power-on opens on the chosen page (TONE: EDIT's light is on, HOME's is out)", (m2.x.fm1_leds_lo() >>> B.EDIT & 1) === 1 && (m2.x.fm1_leds_lo() >>> B.HOME & 1) === 0);
+  ck("and it draws", m2.ink() > 3000, "ink " + m2.ink());
+  m2.run(50000);
+  ck("the screen is still on at 52 s (the sleep is one minute)", m2.ink() > 3000, "ink " + m2.ink());
+  m2.tap(B.SAVE); m2.tap(B.SAVE);                 /* a touch: the quiet starts again */
+  m2.run(52000);
+  ck("a touch at 52 s: still on 52 s later", m2.ink() > 3000, "ink " + m2.ink());
+  m2.run(12000);
+  ck("left alone for a minute the screen shuts (the standby: dark, lights out)", m2.ink() < 1500 && m2.x.fm1_leds_lo() === 0 && m2.x.fm1_leds_hi() === 0, "ink " + m2.ink());
+  m2.key(7, 150); m2.run(300);
+  ck("a touch wakes it, and the quiet starts again", m2.ink() > 3000, "ink " + m2.ink());
+}
+{
+  const m = await boot();
+  m.run(2300);
+  m.run(130000);
+  ck("by default the screen never sleeps", m.ink() > 3000, "ink " + m.ink());
+}
+
+/* 3.2.2: the exhibition plays by itself and shows its rings as small bowls (the first piece), then the sand (the second) */
+{
+  const m = await boot();
+  m.run(2300);
+  m.tap(B.REC); m.run(300);                       /* the way is collected */
+  m.tap(B.GLO); m.tap(B.ENV); m.tap(B.GLO); m.run(300);
+  m.run(58000);
+  ck("the exhibition has not begun at 60 s of quiet (the page is MAKE: HOME lit)", (m.x.fm1_leds_lo() >>> B.HOME & 1) === 1);
+  m.run(9000);
+  const strip = () => { const f = m.fb(), bg = f[239 * 240 + 120]; let n = 0; for (let y = 166; y < 200; y++) for (let x = 0; x < 240; x++) if (f[y * 240 + x] !== bg) n++; return n; };
+  ck("left alone it plays by itself, on the bowls first (EDIT lit)", (m.x.fm1_leds_lo() >>> B.EDIT & 1) === 1);
+  let seen = 0;
+  for (let i = 0; i < 20; i++) { m.run(250); seen = Math.max(seen, strip()); }
+  ck("and the row of small bowls is drawn", seen > 120, "pixels " + seen);
+  const w = m.x.fm1_audio_w(); m.run(1500);
+  ck("it sounds", m.peak(w) > 100, "peak " + m.peak(w));
+  m.tap(B.SAVE); m.run(300);
+  ck("a touch stops it and gives the page back", (m.x.fm1_leds_lo() >>> B.EDIT & 1) === 0 || m.ink() > 3000);
+}
+
 /* the same hands give the same screen */
 {
   const run = async () => { const m = await boot(); m.run(2200); m.tap(B.EDIT); m.knob(E.K1, 2); m.key(7, 200); m.run(500); return m.hash(); };

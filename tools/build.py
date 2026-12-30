@@ -219,6 +219,24 @@ def build_app():
     return bytes(img), syms, dis, rt
 
 
+def memory_use(syms):
+    """(RAM .data+.bss, pool) in bytes, from the symbol table."""
+    def sym(name):
+        mm = re.search(r"^([0-9a-f]+) .*\s" + name + r"$", syms, re.M)
+        return int(mm.group(1), 16) if mm else 0
+    return sym("_bss_end") - 0x01C08000, sym("_pool_end") - 0x01C20000
+
+
+def report(img, syms, name):
+    """The key numbers of a build, three lines: what is used, what is left."""
+    ram, pool = memory_use(syms)
+    rows = (("Flash", len(img), APP_SLOT), ("RAM", ram, 98304), ("Pool", pool, 344064))
+    out = [f"FM-1 build report: {name}"]
+    for what, used, size in rows:
+        out.append(f"{what:<6} {used:>8,} of {size:>8,} B   free {size - used:>8,} B ({100 * (size - used) // size}%)")
+    return "\n".join(out) + "\n"
+
+
 def check(img, syms, dis, rt):
     errors, notes = [], []
     m = re.search(r"^([0-9a-f]+) .*\s_start$", syms, re.M)
@@ -242,11 +260,7 @@ def check(img, syms, dis, rt):
     if len(img) > APP_SLOT:
         errors.append(f"image {len(img)} B exceeds the app slot")
 
-    def sym(name):
-        mm = re.search(r"^([0-9a-f]+) .*\s" + name + r"$", syms, re.M)
-        return int(mm.group(1), 16) if mm else 0
-    ram = sym("_bss_end") - 0x01C08000
-    pool = sym("_pool_end") - 0x01C20000
+    ram, pool = memory_use(syms)
     notes.append(f"image {len(img)} B of {APP_SLOT}; RAM .data+.bss {ram} B of 98304; pool {pool} B of 344064")
     if ram > 96 * 1024:
         errors.append(f"RAM .data+.bss {ram} B > 96 KiB")
@@ -351,6 +365,7 @@ def main():
         raise SystemExit("build: checks failed")
     pkg = fm1pkg_make.ufw(fm1pkg_make.flash_image(img, fm1pkg_make.KEY), ota, PRODUCT)
     (OUT / name).write_bytes(pkg)
+    (OUT / "BUILD-REPORT.txt").write_text(report(img, syms, name))
     print(f"app      {OUT / 'dinghy.bin'}  {len(img)} B")
     print(f"loader   {LDR / 'ota.bin'}  {len(ota)} B")
     print(f"package  {OUT / name}  {len(pkg)} B, identity {PRODUCT}" + (f", board {BOARD}" if BOARD != "fm1" else ""))

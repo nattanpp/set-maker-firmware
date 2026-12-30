@@ -544,6 +544,65 @@ int main(int argc, char **argv)
                 ui_tone_view = 1; ui_tone_i = 3; fm1_ms += 2000u; bw_pkey = 0xFFFFFFFFu;
             }
             SILENCE(); ui_tone_view = 0; ui_tone_i = 3;
+            {   /* THE STRIP (3.2.2): a row of small bowls under the picture, instead of the counter; each rings when its ring is struck */
+                uint32_t first, cnt, ink0 = 0, ink1 = 0, diffs = 0, same = 0, r2, T2;
+                uint16_t a0[232 * 36], a1[232 * 36];
+                sp_plan P;
+                bw_win(3, 1, &first, &cnt);
+                if (first != 0u || cnt != 3u) { printf("FAIL strip: 3 bowls are shown as %u from %u\n", cnt, first); bad++; }
+                bw_win(17, 0, &first, &cnt);
+                if (first != 0u || cnt != 9u) { printf("FAIL strip: 17 bowls, cursor at the first: %u from %u\n", cnt, first); bad++; }
+                bw_win(17, 8, &first, &cnt);
+                if (first != 4u || cnt != 9u) { printf("FAIL strip: 17 bowls, cursor in the middle: %u from %u (4 wanted)\n", cnt, first); bad++; }
+                bw_win(17, 16, &first, &cnt);
+                if (first != 8u || cnt != 9u) { printf("FAIL strip: 17 bowls, cursor at the last: %u from %u (8 wanted)\n", cnt, first); bad++; }
+                bw_win(188, 100, &first, &cnt);
+                if (first != 96u || cnt != 9u) { printf("FAIL strip: 188 bowls: %u from %u\n", cnt, first); bad++; }
+                way_pick(WAY_CONTROL); recompute(); ui_exh = 0; mo_qr = rs_qw; memset(bw_struck, 0, sizeof bw_struck); bw_ring = 0xFFFFFFFFu; bw_lring = 0xFFFFFFFFu;
+                ui_tone_view = 1; ui_tone_i = 8; fm1_ms += 2000u; page(base, "strip-set", PG_TONE);
+                for (y2 = 166; y2 < 202u; y2++) for (x2 = 0; x2 < 240u; x2++) ink0 += fb[y2 * 240u + x2] != C_BG;
+                if (ink0 < 150u) { printf("FAIL strip: the row of small bowls is not drawn (%u pixels)\n", ink0); bad++; }
+                for (y2 = 24; y2 < 42u; y2++) for (x2 = 120; x2 < 164u; x2++) ink1 += fb[y2 * 240u + x2] != C_BG;
+                if (ink1 != 0u) { printf("FAIL strip: the counter is still in the title row of the bowl picture (%u pixels)\n", ink1); bad++; }
+                ui_tone_view = 2; page(base, "strip-fade-counter", PG_TONE);
+                for (ink1 = 0, y2 = 24; y2 < 42u; y2++) for (x2 = 120; x2 < 164u; x2++) ink1 += fb[y2 * 240u + x2] != C_BG;
+                if (ink1 < 20u) { printf("FAIL strip: the other pictures lost their counter (%u pixels)\n", ink1); bad++; }
+                ui_tone_view = 1; page(base, "strip-set", PG_TONE);
+                r2 = list.m[10].ring; T2 = bw_decay_ms(&RS_RINGS[r2]);
+                ui_strip(1); for (y2 = 0; y2 < 36u; y2++) for (x2 = 0; x2 < 232u; x2++) a0[y2 * 232u + x2] = fb[(166u + y2) * 240u + 4u + x2];
+                bw_struck[r2] = fm1_ms - 300u;
+                ui_strip(1); for (y2 = 0; y2 < 36u; y2++) for (x2 = 0; x2 < 232u; x2++) a1[y2 * 232u + x2] = fb[(166u + y2) * 240u + 4u + x2];
+                for (x2 = 0; x2 < 232u * 36u; x2++) diffs += a0[x2] != a1[x2];
+                if (diffs < 6u) { printf("FAIL strip: a ring struck 0.3 s ago does not move its small bowl (%u pixels differ)\n", diffs); bad++; }
+                bw_struck[r2] = fm1_ms - T2 - 700u;
+                ui_strip(1); for (y2 = 0; y2 < 36u; y2++) for (x2 = 0; x2 < 232u; x2++) a1[y2 * 232u + x2] = fb[(166u + y2) * 240u + 4u + x2];
+                for (x2 = 0; x2 < 232u * 36u; x2++) same += a0[x2] != a1[x2];
+                if (same != 0u) { printf("FAIL strip: the small bowl still rings after its decay time (%u pixels differ from rest)\n", same); bad++; }
+                printf("strip: %u pixels, none in the counter's place, a struck bowl moves %u pixels, still after decay (%u)\n", ink0, diffs, same);
+                /* the exhibition: the row is the piece's own rings, the big bowl follows the ring struck last, not faster than every 1.2 s */
+                memset(&P, 0, sizeof P);
+                P.e[0].ring = (uint8_t)list.m[12].ring; P.e[1].ring = (uint8_t)list.m[4].ring; P.e[2].ring = (uint8_t)list.m[12].ring; P.e[3].ring = (uint8_t)list.m[7].ring; P.n = 4;
+                bw_exh_set(&P);
+                if (bw_xn != 3u) { printf("FAIL strip: the piece has %u rings, 3 wanted (a ring played twice is one bowl)\n", bw_xn); bad++; }
+                else if (RS_RINGS[bw_xs[0]].mhz > RS_RINGS[bw_xs[1]].mhz || RS_RINGS[bw_xs[1]].mhz > RS_RINGS[bw_xs[2]].mhz) { printf("FAIL strip: the piece's bowls are not lowest pitch first\n"); bad++; }
+                ui_exh = 1; bw_ring = 0xFFFFFFFFu; memset(bw_struck, 0, sizeof bw_struck); mo_qr = rs_qw; fm1_ms += 2000u;
+                page(base, "exhibition-bowls", PG_TONE);
+                if (bw_xpos(bw_ring) == 0xFFFFFFFFu) { printf("FAIL strip: the exhibition's big bowl shows a ring that is not in the piece (%u)\n", bw_ring); bad++; }
+                {
+                    uint32_t want = bw_xs[bw_xn - 1u], moved0 = bw_ring, got1, got2;
+                    sp_mem sm;
+                    sm.ring = (uint8_t)want; sm.cut = 0; sm.mhz = RS_RINGS[want].mhz;
+                    STRIKE(&sm); TICKS(2);
+                    got1 = bw_ring;
+                    TICKS(30);
+                    got2 = bw_ring;
+                    if (want != moved0 && (got1 != moved0 || got2 != want)) { printf("FAIL strip: the big bowl should wait for 1.2 s and then follow the ring struck (%u, %u, %u wanted)\n", got1, got2, want); bad++; }
+                    if (bw_exh_ring(fm1_ms) != bw_ring) { printf("FAIL strip: the big bowl is not on the ring it follows\n"); bad++; }
+                    printf("exhibition bowls: %u rings in the piece, the big bowl went from %u to %u\n", bw_xn, moved0, got2);
+                }
+                shot(base, "exhibition-bowls-ringing");
+                ui_exh = 0; bw_ring = 0xFFFFFFFFu; bw_xn = 0; SILENCE(); ui_tone_view = 0; ui_tone_i = 3;
+            }
             {   /* Correction: what says how to take the cuts back */
                 uint32_t on0, on1;
                 way_pick(WAY_CORRECTION); recompute(); mk_uncut(); recompute(); ui_page = PG_MAKE;

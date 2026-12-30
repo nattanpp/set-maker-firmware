@@ -4,6 +4,33 @@ Every release. Dinghy's own packages and their build attestations are on the
 [releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
 ([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
 
+## 3.2.2 (SET-MAKER, a row of small bowls, a start page and a sleep, a build report)
+
+**The bowl picture gets a row of small bowls (and the exhibition plays on it), GLOBAL gets a start page and a sleep, and every release carries its
+sizes.** (1) *The row of small bowls* replaces the counter (4/12) in the title row of the bowl picture (the second picture of EDIT). Under the picture there
+are nine small bowls at most, the set around the cursor, each as wide as its own ring's bowl, the one shown marked with a bar, and a thin line under them
+that shows where this window is among all the rings. Each small bowl rings when its ring is struck, as the big one does (a key, a track, the arp, MIDI,
+the exhibition): the rim wobbles, the water ripples, a drop or two is thrown up, all dying away over that ring's own decay time. In the **exhibition**
+the first piece, and every odd one after it, is shown on this picture: the row is the piece's own rings, lowest pitch first, and the big bowl follows the ring
+struck last (it moves to another ring at most every 1.2 s, because the plate is made again at each move); the even pieces show the sand as before.
+(2) *GLOBAL has two new settings on its last row.* **START** (SELECT turned) is the page the FM-1 opens on at power-on, any of the eighteen of the page
+picker (MAKE as it comes). **SLEEP** (OCT- and OCT+, which are the banks of keys on every other page) is how long the FM-1 must be left alone before the
+screen goes to the standby by itself: off, 1, 2, 5, 10 or 30 minutes. It counts from the last touch (a key, a button, a knob, MIDI) and does not begin while
+anything plays, sounds, the clock runs or the exhibition plays; the first touch wakes it and only wakes it, as after GLO held. Both are saved with the settings
+in two bytes that were spare, so nothing else moved: settings saved before read as MAKE and never. (3) *A build report.* `tools/build.py` writes
+`build/BUILD-REPORT.txt`, three lines (flash image, RAM, pool: used, size, free), and the release publishes it next to the package, so the real margins can
+be read after each build. The new code is in `firmware/src/setbowl.h` (the small bowls, the window, the exhibition's rings), `setapp.h` (the two settings and
+`sleep_due`), `setui.h` and `dinghy.c`; on the computer's compiler the code grows by about 6.7 KB and RAM by 16 bytes (the exhibition's list of rings, 188
+bytes, is in the pool). `tests/setui_test.c` draws 258 screens (5 new) and checks the window of bowls (3, 17 and 188 rings), that the counter is gone from the
+bowl picture and kept on the others, that a struck ring moves its small bowl and that it is still again after the decay, that the exhibition's row is the
+piece's rings, once each, lowest first, and that the big bowl waits and then follows the ring struck; `tests/setapp_test.c` checks the two settings, their
+limits and the sleep's clock across the 32-bit turn (146 checks); `tests/web_test.mjs` runs the real main loop through 73 checks (14 new: START and SLEEP
+set on GLOBAL, saved, the next power-on opens on the page, the screen stays on at 52 s, a touch starts the quiet again, it shuts at a minute and a touch
+wakes it, it never sleeps as it comes, the exhibition begins at a minute of quiet on the bowls, draws the row and sounds, and a touch stops it).
+**Not checked:** an FM-1 (the row is drawn every frame while a bowl rings and every fourth frame otherwise, about 8,000 pixels each time on top of the big
+bowl and the plate: how long that takes the chip, and whether it ever starves the audio block, is unmeasured; the size of the small bowls and their drops
+on the real panel; whether the sleep's minutes feel right); the flash size and the pool of the real build (BUILD-REPORT.txt will say).
+
 ## 3.2.1 (SET-MAKER, cuts and a living bowl)
 
 **Cuts can be taken back from the keys of the Correction way, and the bowl picture moves.** (1) *SEL held 0.7 s on MAKE, in Correction,

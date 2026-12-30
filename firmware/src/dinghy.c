@@ -429,6 +429,7 @@ static void app_main(void)
     APP_L uint32_t ar_t0 = 0, ar_armed = 0, ar_short = 0, ar_long = 0, rr_draw_t = 0;   /* the ARP button: a short press acts, a held one walks ARP and STEPS */
     APP_L uint32_t gl_t0 = 0, gl_armed = 0, gl_short = 0, gl_long = 0;    /* the GLO button: a short press is GLOBAL, a held one the standby */
     APP_L uint32_t asleep = 0, splash_t0, splash_on = 1, splash_step = 0; /* the standby screen; the start-up screen and its bar */
+    APP_L uint32_t sl_last = 0;                 /* the last touch, or the last time anything sounded: the screen's sleep counts from it (3.2.2) */
     APP_L uint32_t splash_f = 0, sb_on = 0, sb_t0 = 0, sb_i = 0;        /* the bell's last frame; the standby's shutter: running, its step and when (3.2.0) */
     APP_L ch_t ch;                              /* the chords and long presses (setchord.h) */
     APP_L uint32_t pick_on = 0, pick_i = 0, pick_dirty = 0;                /* the page picker: HOME held, SELECT turned */
@@ -445,6 +446,7 @@ static void app_main(void)
 #endif
     app_tables();
     set_load();
+    ui_page = PICK_PAGE[set.start % PICK_N];   /* (3.2.2: the page it opens on) */
     recompute();
     ex_refresh();
     midi_ch = set.ch;
@@ -513,7 +515,7 @@ static void app_main(void)
             woke |= b != 0u;
             for (i2 = 0; i2 < 7u; i2++) if (ENC_PENDING(i2)) { woke = 1; (void)link_enc_take(i2); }
             if (woke) {
-                asleep = 0; gl_armed = 0; sb_on = 0;
+                asleep = 0; gl_armed = 0; sb_on = 0; sl_last = fm1_ms;
                 all_off();                      /* (a note that came by MIDI stops with the waking) */
                 screen_backlight(1);
                 ui_head();
@@ -569,6 +571,7 @@ static void app_main(void)
             uint32_t i2, touched = (keys | fm1_in.buttons | b | rel | midi_act | touch_ext) != 0u;
             for (i2 = 0; i2 < 7u; i2++) if (ENC_PENDING(i2)) touched = 1;
             midi_act = touch_ext = 0;
+            if (touched) sl_last = fm1_ms;
             if (touched && splash_on) { splash_on = 0; ui_head(); status_drawn = ~0u; clear = redraw = 1; }   /* (a touch ends the start-up screen, and acts as usual) */
             if (touched && dm_touch(&demo, fm1_ms)) {
                 pb_stop(0);                     /* (what rings fades out on its own) */
@@ -616,8 +619,9 @@ static void app_main(void)
             if (rel & (1u << BTN_GLO)) { if (gl_armed) gl_short = 1; gl_armed = 0; }
         }
 
-        /* the bank of keys */
-        if (set.voice.mode) {                   /* FREE: OCT- and OCT+ are octaves of the one ring (both together: the middle) */
+        /* the bank of keys (on GLOBAL, OCT- and OCT+ are the screen's sleep: below) */
+        if (ui_page == PG_GLOBAL) {}
+        else if (set.voice.mode) {                   /* FREE: OCT- and OCT+ are octaves of the one ring (both together: the middle) */
             if (co.ev & CH_BANK_HOME) { if (set.voice.oct != 3u) chg |= 4u; set.voice.oct = 3; }
             else {
                 if (b & (1u << BTN_OCT_DOWN) && set.voice.oct > 0u) { set.voice.oct--; chg |= 4u; }
@@ -692,6 +696,9 @@ static void app_main(void)
             if (b & (1u << BTN_ENV)) { set.demo ^= 1u; g = 1; notice(set.demo ? "EXHIBITION ON" : "EXHIBITION OFF"); }
             if ((e = link_enc_take(ENC_ALGORITHM)) != 0) { c = (int32_t)set.level + e; set.level = (uint8_t)(c < 0 ? 0 : c > 11 ? 11 : c); level_apply(); g = 1; }   /* the software level: ALGORITHM, here only */
             (void)link_enc_take(ENC_SELECT);
+            if (es0 && set_pick(&set.start, es0, SET_STARTS)) g = 1;                          /* SELECT: the page it opens on (3.2.2) */
+            if (b & (1u << BTN_OCT_DOWN) && set_pick(&set.sleep, -1, SET_SLEEPS)) g = 1;      /* OCT- and OCT+: how long the quiet lasts before the screen sleeps */
+            if (b & (1u << BTN_OCT_UP) && set_pick(&set.sleep, 1, SET_SLEEPS)) g = 1;
             if (g) { dirty = 1; t_change = fm1_ms; redraw = 1; status_drawn = ~0u; }
             if (link_mode == 2u) { all_off(); continue; }
         } else {
@@ -987,7 +994,8 @@ static void app_main(void)
             if (!pb.plan.n) { dm_abort(&demo, fm1_ms); break; }
             pb_start(3u);
             if (!demo_shown) { demo_shown = 1; demo_page = (uint8_t)ui_page; demo_view = (uint8_t)ui_tone_view; }
-            ui_page = PG_TONE; ui_tone_view = 4u;
+            bw_exh_set(&pb.plan);                  /* (3.2.2) a piece in the odd turns shows its rings as bowls, the even turns the sand */
+            ui_page = PG_TONE; ui_tone_view = (demo.runs & 1u) ? 1u : 4u;
             clear = redraw = 1; status_drawn = ~0u;
             if (demo.runs == 1u) notice("EXHIBITION");
             break;
@@ -996,6 +1004,16 @@ static void app_main(void)
             if (demo_shown) { ui_page = demo_page; ui_tone_view = demo_view; demo_shown = 0; clear = redraw = 1; }
             break;
         default: break;
+        }
+        ui_exh = demo_shown;                                                                  /* (the exhibition's bowls are drawn while it plays) */
+        if (pb_on || trk_on || clk_run || !quiet() || dm_active(&demo)) sl_last = fm1_ms;     /* (not quiet while anything plays, sounds, or the exhibition runs) */
+        else if (sleep_due(set.sleep, sl_last, fm1_ms)) {                                     /* left alone as long as chosen: the standby, as GLO held does */
+            BACKUP_STOP();
+            leds_out();
+            sb_on = 1; sb_i = 0; sb_t0 = fm1_ms - SB_MS;
+            asleep = 1;
+            prev = fm1_in.notes;
+            continue;
         }
 
         midi_poll(0);
@@ -1010,8 +1028,8 @@ static void app_main(void)
             fm1_led_key_glow(KEY_LED(k), lt_has >> k & 1u);
             fm1_led_key(KEY_LED(k), lt_on >> k & 1u);
         }
-        fm1_led_key(BTN_OCT_DOWN, set.voice.mode ? set.voice.oct > 0u : set.bank > 0u);
-        fm1_led_key(BTN_OCT_UP, set.voice.mode ? set.voice.oct < 6u : (uint32_t)set.bank + 1u < banks());
+        fm1_led_key(BTN_OCT_DOWN, ui_page == PG_GLOBAL ? set.sleep > 0u : set.voice.mode ? set.voice.oct > 0u : set.bank > 0u);
+        fm1_led_key(BTN_OCT_UP, ui_page == PG_GLOBAL ? set.sleep + 1u < SET_SLEEPS : set.voice.mode ? set.voice.oct < 6u : (uint32_t)set.bank + 1u < banks());
         fm1_led_key(BTN_GLO, ui_page == PG_GLOBAL);
         fm1_led_key(BTN_HOME, ui_page == PG_MAKE || ui_page == PG_MAP || ui_page == PG_KEYS);
         fm1_led_key(BTN_SAVE, ui_page == PG_LABEL);

@@ -382,6 +382,30 @@ int main(void)
         set = keep;
     }
 
+    {   /* 3.2.2: the start page and the screen's sleep */
+        set_t keep = set;
+        uint8_t v;
+        uint32_t now = 4294960000u;             /* (close to the clock's turn) */
+        set_defaults();
+        CK("a fresh start: it opens on the first page, the screen never sleeps", set.start == 0u && set.sleep == 0u);
+        memset(&set, 0xFF, sizeof set);
+        set_check();
+        CK("noise read back from flash: the start page and the sleep come out in range", set.start < SET_STARTS && set.sleep < SET_SLEEPS);
+        v = 0;
+        CK("a choice turned down at its bottom stays and says so", set_pick(&v, -1, SET_SLEEPS) == 0u && v == 0u);
+        CK("turned up it moves one place", set_pick(&v, 1, SET_SLEEPS) == 1u && v == 1u);
+        CK("turned far up it stops at the last place, and does not wrap", set_pick(&v, 100, SET_SLEEPS) == 1u && v == SET_SLEEPS - 1u && set_pick(&v, 1, SET_SLEEPS) == 0u);
+        CK("a long turn down stops at the first", set_pick(&v, -100, SET_SLEEPS) == 1u && v == 0u);
+        CK("sleep off never comes due", !sleep_due(0, 0, 4000000u));
+        CK("one minute: not yet at 59 s, due at 60 s", !sleep_due(1, 1000u, 60999u) && sleep_due(1, 1000u, 61000u));
+        CK("the ladder: 1, 2, 5, 10 and 30 minutes", sleep_due(2, 0, 120000u) && !sleep_due(2, 0, 119999u) && sleep_due(3, 0, 300000u) && !sleep_due(3, 0, 299999u)
+           && sleep_due(4, 0, 600000u) && sleep_due(5, 0, 1800000u) && !sleep_due(5, 0, 1799999u));
+        CK("it counts across the 32-bit clock's turn", !sleep_due(1, now, now + 59999u) && sleep_due(1, now, now + 60000u) && sleep_due(1, now, now + 70000u));
+        CK("a choice out of range is never due", !sleep_due(SET_SLEEPS, 0, 4000000u) && !sleep_due(200, 0, 4000000u));
+        CK("the settings keep their size (the two bytes were spare)", sizeof(set_t) <= 4084u && SET_VER == 10u);
+        set = keep;
+    }
+
     printf("\n%u passed, %u failed\n", passes, fails);
     return fails ? 1 : 0;
 }

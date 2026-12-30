@@ -45,12 +45,13 @@ static uint32_t mo_qr;                          /* the events of rs_q read so fa
 static uint32_t mo_rx[MO_RIP], mo_rt[MO_RIP], mo_ron[MO_RIP];
 static uint32_t mo_rlast, mo_rfinal;
 static uint32_t mo_ob[MO_ORP], mo_obt[MO_ORP], mo_obon[MO_ORP];   /* the orbit's ripples: orbit x 256 + step, the start, in use */
+static uint32_t bw_lring = 0xFFFFFFFFu;          /* the ring struck last (the exhibition's bowl follows it: setbowl.h) */
 static uint32_t bw_struck[RS_NRINGS] __attribute__((section(".pool")));      /* when each ring was last struck, in ms (0: not since the start): the bowl picture (setbowl.h) rings from it, whichever ring it shows now */
 
 static void mo_strike(uint32_t ring, uint32_t ratio, uint32_t now)
 {
     uint32_t i, k = 0, old = 0xFFFFFFFFu, x = 120u;
-    if (ring < RS_NRINGS) bw_struck[ring] = now ? now : 1u;
+    if (ring < RS_NRINGS) { bw_struck[ring] = now ? now : 1u; bw_lring = ring; }
     if (ring < SM_N) x = 4u + (uint32_t)chart_x[ring];
     for (i = 0; i < MO_RIP; i++) {              /* a free place, else the oldest ripple's */
         if (!mo_ron[i]) { k = i; break; }

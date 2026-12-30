@@ -33,13 +33,13 @@ lines of the label (Quotes, Fixed, Risked, Given, Chosen, Pays, Remainder), and 
 | Control | What it does |
 | --- | --- |
 | Keys | Play the members of the current list, lowest to highest, 27 to a bank. Key 1 from the left is the bank's first member. In the set mode a key never transposes. In the free mode (VOICE) the 27 keys are semitones of one ring. |
-| OCT- / OCT+ | The previous or next bank of keys (a set of 200 rings is 8 banks). Both together: back to the first bank. In the free mode they are the octave instead (seven of them), and both together are the middle one. |
+| OCT- / OCT+ | The previous or next bank of keys (a set of 200 rings is 8 banks). Both together: back to the first bank. In the free mode they are the octave instead (seven of them), and both together are the middle one. On GLOBAL they are the screen's sleep instead (shorter, longer). |
 | PRESETS | The way: Control, Correction, Gathering, Ordering. Going back to a way keeps what you made there. |
 | HOME | MAKE: the page of the way. Press it again for the PITCH MAP, and again for the KEYBOARD (see The tools). It acts when it is let go. Held, with SELECT turned: the page picker (see Symbols, and what is hidden). |
 | SAVE | LABEL: the set's label, field by field. |
 | EDIT | TONE: one ring's tone. Press it again to turn through the ring's pictures: BOWL, FADE, SPECTRUM, SAND, SCOPE (the wave and the tuner), WATERFALL (the spectrum over four seconds), ORBIT (a pitch wheel), then the bars again. Held for 0.7 s: the scope at once (held again, back to the bars). |
 | SEQ | EXHIBITION: the four collected sets. Press it again for TRACKS: the four and the rings they left out as a multitrack, and again for LANES: the loops side by side. Held for 0.7 s: the lanes at once (held again, back to the exhibition). |
-| GLO | GLOBAL: MIDI channel, sync, tempo, click, VIBE LINK, and exhibition mode (ENV). Again: back to MAKE. It acts when it is let go. Held for 0.7 s: the standby (see Start-up and standby). |
+| GLO | GLOBAL: MIDI channel, sync, tempo, click, VIBE LINK, exhibition mode (ENV), the page it opens on (START, SELECT) and when the screen sleeps (SLEEP, OCT- and OCT+). Again: back to MAKE. It acts when it is let go. Held for 0.7 s: the standby (see Start-up and standby). |
 | LFO | VOICE (see The voice): the envelope, the filter, the free mode. Again: the LFO page. Again: TOUCH. Again: SCULPT (see Touch and sculpt). Again: HANDS (see Hands). Again: back to where you were (ARP and STEPS are on the held ARP button). It acts when it is let go. Held for 0.7 s: HELP, four cards, SELECT or ALGORITHM turns them: the panel, the hidden chords, the symbols, about (held again: back to MAKE). |
 | ARP | Tap: hear what the set left out (the keys play the left-out rings instead); tap again to go back. On the ARP page it turns the arpeggio on or off; on the STEPS page it throws the dice. It acts when it is let go. Held for 0.7 s: the ARP page; held again: STEPS; held again: back to where you were (see Rhythm). |
 | REC | Collect the current set into the exhibition's slot for its way. On GLOBAL it is tap tempo. |
@@ -325,6 +325,18 @@ The checks are in `tests/setui_test.c` (the sand against `vz_vib_px`, the bowl's
 mark of the cuts) and `tests/web_test.mjs`. The site's bowl studio does not move: `tests/viz_parity.py` still compares the still pictures only, and
 `setviz.h` is unchanged.
 
+**The row of small bowls (3.2.2),** in `firmware/src/setbowl.h`: under the bowl picture (a canvas of 232 by 36 at row 166, between the readout and the hint row)
+there are nine small bowls at most, the set around the cursor (`bw_win`: the cursor in the middle, the window held at the ends), each drawn by `bw_mini` from
+the same `vz_bowl_make` as the big one, scaled to 3 to 12 pixels of half width, the shown one marked by a bar, and under them a thin line with a short
+segment where the window is among all the rings. Each bowl reads its own ring's `bw_struck` time, so it rings as the big one does (the rim, the water, one
+drop or two), over that ring's own decay time; the row is drawn at once with the page, and live every frame while a bowl rings and every fourth otherwise.
+In the exhibition (`ui_exh`, set while the piece's page is shown) the row is the piece's own rings (`bw_exh_set`: each ring of the plan once, in pitch order,
+in the pool) and the big bowl follows the ring struck last (`bw_lring`, set in `mo_strike`), moving at most every 1.2 s; the page is drawn again when it
+moves, so the title says the ring. The counter of the other pictures is unchanged. **The start page and the sleep (3.2.2)** are `set.start` (a place in the
+page picker's list) and `set.sleep` (a place in `SET_SLEEP_S`: never, 1, 2, 5, 10, 30 minutes), in two spare bytes of the settings; the sleep is the standby
+that GLO held gives, entered by `sleep_due` after that long without a touch (`sl_last`: any key, button, knob or MIDI message, or anything playing or
+sounding or the exhibition), and a touch wakes it as GLO's standby is woken.
+
 **Motion (3.2.0),** in `firmware/src/setmotion.h`, the main loop and the two pictures above. All of it is small and slow, and every step is one call
 that returns at once. **The ripple:** the strikes are read from the voices' event queue (`rs_q`), so a key, a track, the arp and MIDI show the same; a
 struck ring starts a spot of teal on the rule under the tab bar (rows 21 to 23 of the screen) at the ring's place on the pitch strip
@@ -426,7 +438,7 @@ On the site it is a "Set code" section on each Make page: Copy, Paste a code, an
 Left alone, the FM-1 plays the collected sets by itself. GLOBAL has the switch (ENV; off as it starts; it is saved with the
 other settings). When it is on, and nothing has touched the FM-1 for a minute (no key, button or knob, no MIDI message other
 than the clock, no set code, and the VIBE link's panel not in use), it plays what is collected in the exhibition's own
-listening modes, one piece after another, in the sand view of TONE, with the notice "Exhibition". The first piece is in the mode
+listening modes, one piece after another, on the bowl picture of TONE (a row of small bowls, one for each ring the piece plays) in the first piece and every odd one, and on the sand in the even ones, with the notice "Exhibition". The first piece is in the mode
 chosen on the EXHIBITION page; the next ones turn through all five (concert, all as one, layered, in sequence, in dialogue),
 with six seconds of silence between them. It works with one, two, three or all four ways collected (the concert and the others
 make a piece from whatever is there; with nothing collected it never begins).
@@ -637,7 +649,7 @@ On a computer (each is a script in `tests/`; the release workflow runs them):
 - **Rhythm.** `tests/rhythm_test.c`, 3,641 checks: the settings' ranges and what flash may hold; the six rates dividing a quarter evenly; every rate, swing and gate setting (270 in all) run over 60 steps of the clock, each step striking exactly once on its own tick (swing included) and let go exactly its gate later, or never at gate 0, a let-go always listed before a strike on the same tick; the arpeggio's slots and patterns (up, down, up and down, as played, random) over a pool of held keys, every slot reached and none past the end, and the order the keys were struck; the step sequencer's tables (length, rest, accent, place, the written step) and its dice. `tests/rhythm_run_test.c`, 57 checks, runs the engine tick by tick against the real ring voice: a set-mode step plays the ring it should and no other, the base and the whole keyboard's wrap, gates and rests, accents, a ring struck again while its gate is open (with the heaviest swing), each arpeggio pattern and range on held keys, the free mode's semitones, WRITE, and a stop that leaves nothing ringing.
 - **The whole keyboard.** `tests/setapp_test.c` (a default set of twelve across all the keys, the list's wrap, negative keys wrapping from the end, SET leaving the rest silent), `tests/tools_test.c` (the key lights wrap the same way) and `tests/tracks_test.c` (a track's keys wrap the same way).
 - **The chords.** `tests/chord_test.c`, 1,257 checks: the picker (HOME held, SELECT turned, HOME let go), SEL as a tap, a pick and a pin, the two octave buttons, the lowest and highest key, EDIT, SEQ and LFO held, and the interval names; and `tools/gen_glyphs.py --check`, which finds the symbol table in the firmware the generator's own.
-- **The screens.** `tests/setui_check.py` draws 224 screens with the real font and symbols into `build/ui/` (the page picker at all eighteen places, VOICE in the set and the free mode, the LFO page, TOUCH (off, struck, bowed, quiet), SCULPT (as it starts, sculpted, a bar muted, a wide light) HANDS (nothing set, a chord of set neighbours with a note kept, the free mode's chord, a glide), ARP and STEPS (off, an arpeggio on three held keys, the free mode, a pattern running, written to), the start-up screen (empty, half, full bar) and the standby, with the tab row following the pick, a pinned ring on the map, the keyboard and the scope, a frozen scope, the four help cards, every notice with its real two-word text, eleven states of GLOBAL and one with the level lowered; the TONE views, with the
+- **The screens.** `tests/setui_check.py` draws 258 screens with the real font and symbols into `build/ui/` (the page picker at all eighteen places, VOICE in the set and the free mode, the LFO page, TOUCH (off, struck, bowed, quiet), SCULPT (as it starts, sculpted, a bar muted, a wide light) HANDS (nothing set, a chord of set neighbours with a note kept, the free mode's chord, a glide), ARP and STEPS (off, an arpeggio on three held keys, the free mode, a pattern running, written to), the start-up screen (empty, half, full bar) and the standby, with the tab row following the pick, a pinned ring on the map, the keyboard and the scope, a frozen scope, the four help cards, every notice with its real two-word text, eleven states of GLOBAL and one with the level lowered; the TONE views, with the
   spectrum, the sand and the scope from rings really struck; the pitch map, the keyboard and the lanes, sounding and silent, in each way and with the keys on tracks; TRACKS muted, soloed, looping and waiting; every state of FX; and the six that the site's FM-1 page shows, with no version and no CPU figure); none runs past the 240 pixel
   width, touches the screen's edge, or goes over the title and status lines.
 - **The button reference.** `python3 tools/gen_buttons.py --check`: every card's K1 to K4, SEL and ENV chips are the
@@ -679,7 +691,7 @@ Not checked:
   its build rules. The RAM figure above is from a host compile of the same rules; the real RAM and flash figures are in that build's log.
 - **The app's main loop has run on a computer, never on the chip.** Until 3.1.0 it was only compiled. The WebAssembly build runs the real
   `dinghy.c` loop with a fake clock: `tests/web_test.mjs` drives it in node (start-up, every EDIT view in every way with every knob, the ARP tap,
-  standby and wake, the sound and the lights, the saved settings, the motion of 3.2.0, the cuts and the living bowl of 3.2.1, 59 checks) and the panel was looked at in a headless Chrome. That is the
+  standby and wake, the sound and the lights, the saved settings, the motion of 3.2.0, the cuts and the living bowl of 3.2.1, the start page, the sleep and the exhibition's bowls of 3.2.2, 73 checks) and the panel was looked at in a headless Chrome. That is the
   app's logic and drawing, not the chip's timing, its flash, its backlight or its keys' feel. The template's own host harness
   (`tests/run_host.sh`) is a second way to run it; `tests/scripts/setmaker.txt` and `tracks_fx.txt` are written for it, and its other
   scripts (`basics.txt`, `midi.txt`) expect the old sine synth with pitch bend and sustain, and will fail on the changes above.

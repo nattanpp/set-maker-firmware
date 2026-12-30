@@ -16,6 +16,11 @@
  *            where it lay. It is a picture drawn from
  *            the ring's numbers, as the site's is: not a simulation of the bowl.
  *
+ *   STRIP    (3.2.2) under the picture, a row of small bowls, one for each ring of the set around the cursor (nine at most, each as
+ *            wide as its own ring's bowl, the one shown marked). Each rings when its ring is struck, the same way, smaller, whether
+ *            the strike came from a key, a track or the exhibition playing by itself. In the exhibition the row is the piece's own rings
+ *            and the big bowl follows the last one struck.
+ *
  * The plate's maps (ten bytes a pixel of a 96 by 96 square, 92 KB) are in the pool, which the 96 KB of RAM does not hold. */
 #ifndef SETBOWL_H
 #define SETBOWL_H
@@ -47,15 +52,16 @@ static uint32_t bw_decay_ms(const rs_ring *r)
     return ms < 600u ? 600u : ms > BW_MS_MAX ? BW_MS_MAX : ms;
 }
 /* the strike's strength now, 256 at the strike and 0 at the end, as a square; 0 for a ring not struck (or struck longer ago than t) */
-static uint32_t bw_env(uint32_t now, uint32_t t)
+static uint32_t bw_env_of(uint32_t ring, uint32_t now, uint32_t t)
 {
-    uint32_t e, q, t0 = bw_ring < RS_NRINGS ? bw_struck[bw_ring] : 0u;
+    uint32_t e, q, t0 = ring < RS_NRINGS ? bw_struck[ring] : 0u;
     if (!t0) return 0;
     e = now - t0;
     if (e >= t) return 0;
     q = (t - e) * 256u / t;
     return q * q >> 8;
 }
+static uint32_t bw_env(uint32_t now, uint32_t t) { return bw_env_of(bw_ring, now, t); }
 
 /* ---- the plate: the sand, and what each mode does at each pixel (the same sum as vz_vib_px, kept apart per mode) */
 static void bw_plate_build(const vz_vib *g)
@@ -266,6 +272,103 @@ static void bw_frame(const rs_ring *r, uint32_t now, uint32_t full)
     bw_pc++;
     wp = bw_R16 == bw_tR16 ? bw_wp : (bw_R16 * 100 + 464) / 928;        /* (928: the widest, 58 pixels, in sixteenths) */
     if (full || wp != bw_wps) { bw_readout(r, wp); bw_wps = wp; }
+}
+
+/* ---- the strip of small bowls (3.2.2) */
+#define BW_SN 9u                                /* bowls in the strip at most */
+#define BW_SW 232                               /* its canvas, at (4, 166), under the readout and above the hint row */
+#define BW_SH 36
+static uint8_t bw_xs[SM_N] __attribute__((section(".pool")));       /* the exhibition's piece: the rings it plays, lowest pitch first */
+static uint32_t bw_xn;
+static uint32_t bw_lmove;                       /* when the big bowl last moved to follow the ring struck last (bw_lring, setmotion.h) */
+
+/* which bowls show: n rings, the cursor on one of them; the first shown and how many */
+static void bw_win(uint32_t n, uint32_t cur, uint32_t *first, uint32_t *cnt)
+{
+    uint32_t f = 0;
+    if (n > BW_SN) { f = cur > BW_SN / 2u ? cur - BW_SN / 2u : 0u; if (f > n - BW_SN) f = n - BW_SN; }
+    *first = f; *cnt = n < BW_SN ? n : BW_SN;
+}
+
+/* the exhibition's piece: the rings of a plan, each once, lowest pitch first (by_pitch is the app's order of all the rings) */
+static void bw_exh_set(const sp_plan *P)
+{
+    uint32_t seen[(RS_NRINGS + 31u) / 32u], i;
+    for (i = 0; i < sizeof seen / sizeof seen[0]; i++) seen[i] = 0;
+    for (i = 0; i < P->n; i++) if (P->e[i].ring < RS_NRINGS) seen[P->e[i].ring >> 5] |= 1u << (P->e[i].ring & 31u);
+    bw_xn = 0;
+    for (i = 0; i < SM_N && bw_xn < SM_N; i++) { uint32_t r = by_pitch[i]; if (r < RS_NRINGS && (seen[r >> 5] >> (r & 31u) & 1u)) bw_xs[bw_xn++] = (uint8_t)r; }
+    bw_lring = 0xFFFFFFFFu; bw_lmove = 0;
+}
+static uint32_t bw_xpos(uint32_t ring)           /* a ring's place in the piece's row (0xFFFFFFFF if it is not in it) */
+{
+    uint32_t i;
+    for (i = 0; i < bw_xn; i++) if (bw_xs[i] == ring) return i;
+    return 0xFFFFFFFFu;
+}
+/* the ring the big bowl shows in the exhibition: the one struck last, moved to at most every 1.2 s (the plate is made again at each move) */
+static uint32_t bw_exh_ring(uint32_t now)
+{
+    uint32_t here = bw_xpos(bw_ring) != 0xFFFFFFFFu;
+    if (bw_lring < RS_NRINGS && bw_lring != bw_ring && bw_xpos(bw_lring) != 0xFFFFFFFFu && (!here || now - bw_lmove >= 1200u)) return bw_lring;
+    return here ? bw_ring : bw_xs[0];
+}
+
+/* one small bowl, drawn on the strip's canvas: cx the middle, gy the lowest row. The outline is the big bowl's, as an ellipse, its rim
+ * wobbling by the strike; the water has a level that rocks, ripples when struck, and a drop or two thrown up. */
+static void bw_mini(int32_t cx, int32_t gy, const rs_ring *r, uint32_t ring, uint32_t now, uint32_t mark)
+{
+    vz_bowl g;
+    uint32_t T = bw_decay_ms(r), env = bw_env_of(ring, now, T), age = ring < RS_NRINGS ? now - bw_struck[ring] : 0u;
+    int32_t R, H, d, hw, off, wob16, ws, x, sl, rim;
+    uint16_t oc, wc;
+    vz_bowl_make(&g, r, &ui_pool, BW_W, BW_H);
+    R = 3 + g.R * 9 / 58; if (R > 12) R = 12;
+    H = g.Hd * R / (g.R ? g.R : 1); if (H < 4) H = 4; if (H > 12) H = 12;
+    rim = gy - H + 1;
+    oc = mark ? C_ACT : mo_mix(C_OFF, C_ACT, env);
+    wc = mo_mix(RGB(150, 190, 192), RGB(70, 140, 142), env);
+    wob16 = (((1 + R / 5) * 16 * (int32_t)env) >> 8) * rs_sine(bw_ps) >> 15;
+    ws = (H + 1) / 3 + 1;                                       /* the water's surface, in rows down from the rim */
+    sl = rs_sine(bw_pi) * 3 >> 16;                              /* it rocks: a pixel up one side and down the other */
+    for (d = 0; d < H; d++) {
+        int32_t k = H - d;
+        hw = R * (int32_t)vz_isqrt((uint32_t)(H * H - d * d)) / H;
+        off = (wob16 * (k * k) / (H * H) + (wob16 < 0 ? -8 : 8)) / 16;
+        if (d >= H - 1) { for (x = -hw; x <= hw; x++) cv_pset(cx + x + off, rim + d, oc); continue; }       /* the bottom */
+        for (x = -hw + 1; x < hw; x++) {
+            int32_t w = ws + (R ? sl * x / R : 0) + (env > 64u && ((x + (int32_t)(bw_pw >> 27)) & 3) == 0 ? 1 : 0);
+            if (d >= w) cv_pset(cx + x + off, rim + d, wc);
+        }
+        cv_pset(cx - hw + off, rim + d, oc); cv_pset(cx + hw + off, rim + d, oc);
+    }
+    if (env > 40u && age < 1400u) {                              /* drops: one, two when the strike is hard, thrown up and falling */
+        uint32_t n = env > 150u ? 2u : 1u, i;
+        for (i = 0; i < n; i++) {
+            uint32_t h = bw_hash(ring * 977u + i * 131u + bw_struck[ring]), fl = 420u + (h & 255u), a;
+            int32_t dx = (int32_t)((h >> 8) % (uint32_t)(R > 2 ? R : 3)) - R / 2, up;
+            if (age >= fl) continue;
+            a = age * 256u / fl;                                  /* 0..256 across the flight */
+            up = (int32_t)((a * (256u - a) >> 8) * (uint32_t)(3 + R / 2 + (int32_t)(env >> 7)) >> 6);   /* a parabola, apex 4 to 10 pixels */
+            cv_rect(cx + dx, rim - 2 - up, 2, 2, mo_mix(RGB(120, 176, 178), RGB(70, 140, 142), env));
+        }
+    }
+    if (mark) cv_rect(cx - R, gy + 3, 2 * R + 1, 2, C_ACT);      /* the one shown */
+}
+
+/* the strip: rings[0..n) are the set around the cursor (cur one of them); first..first+cnt are shown. one canvas, one blit */
+static void bw_strip(const uint8_t *win, uint32_t first, uint32_t cnt, uint32_t n, uint32_t cur, uint32_t now)
+{
+    uint32_t i;
+    int32_t x0 = 12 + (int32_t)(BW_SN - cnt) * 13;
+    cv_begin(BW_SW, BW_SH, C_BG);
+    for (i = 0; i < cnt; i++) {
+        uint32_t ring = win[i];
+        if (ring < RS_NRINGS) bw_mini(x0 + (int32_t)i * 26, 27, &RS_RINGS[ring], ring, now, first + i == cur);
+    }
+    cv_rect(0, 34, BW_SW, 1, C_BAR);                             /* where the window is among all of them */
+    if (n > cnt) { int32_t a = (int32_t)(first * (uint32_t)BW_SW / n), w = (int32_t)(cnt * (uint32_t)BW_SW / n); cv_rect(a, 34, w < 3 ? 3 : w, 1, C_OFF); }
+    cv_blit(4, 166);
 }
 
 #endif

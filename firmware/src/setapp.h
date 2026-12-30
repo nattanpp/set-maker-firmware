@@ -20,6 +20,9 @@
 #define SET_VER 10u
 #define TRACKS (WAYS + 1u)                      /* the four collected sets, and a fifth: the rings none of them kept */
 #define TRK_LEFT WAYS                           /* its number */
+#define SET_STARTS 18u                          /* the pages it can open on: the page picker's list (setui.h checks they agree) */
+#define SET_SLEEPS 6u
+static const uint16_t SET_SLEEP_S[SET_SLEEPS] = {0, 60, 120, 300, 600, 1800};   /* quiet seconds before the screen sleeps: never, 1, 2, 5, 10, 30 minutes */
 #define PAGE_NOTE0 53u                          /* key 0 = F3: the first key of a bank */
 #define BANK_KEYS 27u
 
@@ -32,7 +35,7 @@ typedef struct {
     uint8_t trk_rate;                           /* the loops' step: 0 a sixteenth, 1 an eighth, 2 a quarter */
     fx_t fx;                                    /* the FX page */
     uint8_t demo;                               /* exhibition mode: 0 off, 1 the FM-1 plays what was collected when it is left alone */
-    uint8_t pad2[2];
+    uint8_t start, sleep;                       /* (3.2.2) the page it opens on at power-on (a place in the page picker); the screen sleeps after this many quiet minutes (a place in SET_SLEEP_S, 0 never) */
     vc_t voice;                                 /* the VOICE and LFO pages: the free mode, the envelope, the filter, the two LFOs */
     ts_t touch;                                 /* the TOUCH and SCULPT pages (2.8): how a key is struck, the drawbars, the spotlight */
     hd_t hands;                                 /* the HANDS page (2.9): hold, chords, glide, the whole keyboard */
@@ -84,6 +87,22 @@ static void set_defaults(void)
 
 static uint32_t clamp_u(uint32_t v, uint32_t lo, uint32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
 
+/* a choice turned by a knob or a pair of buttons: it stops at its ends (no wrap), and says whether it moved */
+static uint32_t set_pick(uint8_t *v, int32_t e, uint32_t n)
+{
+    int32_t c = (int32_t)*v + e;
+    c = c < 0 ? 0 : c > (int32_t)n - 1 ? (int32_t)n - 1 : c;
+    if ((uint32_t)c == *v) return 0;
+    *v = (uint8_t)c;
+    return 1;
+}
+
+/* the screen's sleep: the quiet has lasted as long as chosen (the unsigned difference holds across the 32-bit clock's turn) */
+static uint32_t sleep_due(uint32_t choice, uint32_t last, uint32_t now)
+{
+    return choice && choice < SET_SLEEPS && now - last >= (uint32_t)SET_SLEEP_S[choice] * 1000u;
+}
+
 static void all_check(sm_all_t *a)              /* settings from flash that cannot be right become the defaults */
 {
     sm_all_t d;
@@ -113,6 +132,8 @@ static void set_check(void)
     if (set.level > 11u) set.level = 8;
     if (set.listen >= MODES) set.listen = 0;
     set.made &= 15u; set.demo &= 1u;
+    if (set.start >= SET_STARTS) set.start = 0;
+    if (set.sleep >= SET_SLEEPS) set.sleep = 0;
     for (i = 0; i < TRACKS; i++) if (set.trk_lvl[i] > 8u) set.trk_lvl[i] = 6;
     set.trk_mute &= 31u; set.trk_solo &= 31u; set.trk_keys &= 1u;
     if (set.trk_rate > 2u) set.trk_rate = 1;

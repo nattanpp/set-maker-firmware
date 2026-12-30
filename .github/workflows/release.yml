@@ -126,6 +126,7 @@ jobs:
           files: |
             build/dinghy-[0-9]*.fwsc
             build/SHA256SUMS
+            build/BUILD-REPORT.txt
           generate_release_notes: true
 
   # The emulator: the same firmware compiled to WebAssembly, with the page module that runs it (web/fm1emu.js). It does not need
