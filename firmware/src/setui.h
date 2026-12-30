@@ -335,7 +335,7 @@ static void ui_picker(uint32_t sel)
 }
 /* ---- the start-up screen and the standby screen (3.0.1). The start-up shows the bell, the name and the version for 1.8 s, or until a
  * touch, with a bar of eight segments that fills; the standby is the screen put out (and, on the FM-1, its backlight: dinghy.c). */
-#define SM_VERSION "3.5.0"
+#define SM_VERSION "3.6.0"
 #define SPLASH_MS 1800u
 #define C_NIGHT RGB(0, 0, 0)
 static void ui_splash_bell(uint32_t ms);        /* (setmotion.h: the bell, and the rings that go out from it) */
@@ -692,7 +692,6 @@ static void ui_label(void)
 static vz_pool ui_pool;
 static uint8_t ui_pool_ok;
 static vz_bowl ui_bw;
-static vz_vib ui_vb;
 static vz_fade ui_fd;
 static vz_spec ui_sp;
 static sd_t ui_sd;
@@ -842,27 +841,7 @@ static void ui_axis(int32_t x100, int32_t x1k, int32_t x10k, uint32_t y)   /* 10
     ty_text(x10k - ty_w("10K", 1) / 2, (int32_t)y + 6, "10K", C_OFF, 1);
 }
 
-#include "setbowl.h"                          /* the bowl and its water, moving (3.2.1, 3.5) */
-
-/* the row of small bowls under the bowl picture (setbowl.h): the set around the cursor, or in the exhibition the piece's own rings.
- * Drawn at once when the page is drawn; live, every frame while one of them rings, else now and then (the water rocks slowly). */
-static uint32_t ui_strip_q;                     /* frames the row has not been drawn in a row (it is not a local static: the chip build makes those plain locals) */
-static void ui_strip(uint32_t full)
-{
-    uint8_t win[BW_SN];
-    uint32_t n, cur, first, cnt, i, ringing = 0;
-    if (ui_exh && bw_xn) { n = bw_xn; cur = bw_xpos(bw_ring); if (cur == 0xFFFFFFFFu) cur = 0; }
-    else { n = list.n; cur = ui_tone_i; }
-    if (!n) return;
-    if (cur >= n) cur = n - 1u;
-    bw_win(n, cur, &first, &cnt);
-    for (i = 0; i < cnt; i++) {
-        win[i] = (uint8_t)(ui_exh && bw_xn ? bw_xs[first + i] : list.m[first + i].ring);
-        if (bw_env_of(win[i], fm1_ms, bw_decay_ms(&RS_RINGS[win[i]]))) ringing = 1;
-    }
-    if (!full && !ringing && (ui_strip_q++ & 3u)) return;
-    bw_strip(win, first, cnt, n, cur, fm1_ms);
-}
+#include "setbowl.h"                          /* the pool of water and a bowl for each ring that sounds (3.2.1, 3.6) */
 
 /* the decay picture, alive (3.5): a ring struck, a cursor runs along the time axis at real time. What it has passed is dimmed, and on each
  * partial's row a bright head sits where the cursor is, as bright as that partial still rings there. When the time is up it is the plain picture again. */
@@ -909,10 +888,9 @@ static void ui_tone_pic(const sp_mem *m, const rs_ring *r)     /* the views afte
     int32_t x, y;
     uint16_t c;
     if (!ui_pool_ok) { ui_pool = vz_pool_of(); ui_pool_ok = 1; }
-    if (ui_tone_view == 1u) {                   /* the bowl in section with water in it, and how a plate moves in the ring's partials (setbowl.h) */
+    if (ui_tone_view == 1u) {                   /* the pool of water, and a bowl on the shelf for each ring that sounds (setbowl.h) */
         bw_prepare(r, m->ring, fm1_ms);
         bw_frame(r, fm1_ms, 1);
-        ui_strip(1);
     } else if (ui_tone_view == 2u) {            /* the partials fading over the ring's decay time */
         static const char *const DECAY[5] = {"x0.25", "x0.5", "x1", "x2", "x4"};
         vz_fade_make(&ui_fd, r, set.heard, set.dscale, 224, 80);
@@ -963,7 +941,7 @@ static void ui_tone_pic(const sp_mem *m, const rs_ring *r)     /* the views afte
     (void)m;
 }
 
-/* ---- the exhibition's bowls (3.2.2): a piece's rings in a row, the big bowl on the one struck last */
+/* ---- the exhibition's bowls (3.2.2): the pool and the shelf as everywhere; the title and the readout are for the ring struck last */
 static void ui_tone_exh(void)
 {
     uint32_t ring = bw_exh_ring(fm1_ms);
@@ -977,7 +955,6 @@ static void ui_tone_exh(void)
     ui_title_end();
     bw_prepare(r, ring, fm1_ms);
     bw_frame(r, fm1_ms, 1);
-    ui_strip(1);
     ui_hint(GL_PARTS, GL_FADE, GL_CUTOFF, GL_DAMP, GL_STRIKE, GL_ASONE);
 }
 
@@ -1342,7 +1319,7 @@ static void ui_touch(void)
 }
 
 #define SK_Y 42
-#define SK_H 84                                 /* (224 x 84 is what a strip holds: CV_MAX is 240 x 80) */
+#define SK_H 84                                 /* (224 x 84 is what a strip holds: CV_MAX is 240 x 112) */
 static void ui_sculpt_bars(void)                 /* the eight drawbars, and under each what its partial sounds now */
 {
     uint32_t p;
@@ -1829,14 +1806,14 @@ static void ui_tone_live(void)                  /* what moves on its own: called
     }
     if (ui_page == PG_TOUCH) { ui_touch_bars(); return; }        /* the partials sounding now */
     if (ui_page == PG_SCULPT) { ui_sculpt_bars(); return; }
-    if (ui_page == PG_TONE && ui_exh && ui_tone_view == 1u && bw_xn) {      /* the exhibition's bowls: the page is drawn again when the big bowl moves to another ring */
+    if (ui_page == PG_TONE && ui_exh && ui_tone_view == 1u && bw_xn) {      /* the exhibition's bowls: the page is drawn again when the title moves to another ring */
         if (bw_exh_ring(fm1_ms) != bw_ring) ui_draw_page();
-        else { bw_frame(&RS_RINGS[bw_ring], fm1_ms, 0); ui_strip(0); }
+        else bw_frame(&RS_RINGS[bw_ring], fm1_ms, 0);
         return;
     }
     if (ui_page != PG_TONE || !list.n) return;
     if (ui_tone_view == 3u) ui_spec_draw();
-    else if (ui_tone_view == 1u) { if (ui_tone_i < list.n) { bw_frame(&RS_RINGS[list.m[ui_tone_i].ring], fm1_ms, 0); ui_strip(0); } }
+    else if (ui_tone_view == 1u) { if (ui_tone_i < list.n) bw_frame(&RS_RINGS[list.m[ui_tone_i].ring], fm1_ms, 0); }
     else if (ui_tone_view == 2u) { if (ui_tone_i < list.n) ui_fade_live(&RS_RINGS[list.m[ui_tone_i].ring], list.m[ui_tone_i].ring); }
     else if (ui_tone_view == 4u) { ui_sand_draw(1); ui_sand_text(0); }
     else if (ui_tone_view == 5u) ui_scope_live();

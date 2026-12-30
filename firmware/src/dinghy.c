@@ -38,7 +38,7 @@ static void clock_rt(uint32_t st);
 #define LCD_IDLE app_idle                       /* while the screen's DMA runs: MIDI in (platform.c) */
 #define MIDI_RT_HOOK(st) clock_rt(st)           /* clock and transport as they arrive (usb.c, midi_uart.c): kit_clock.h */
 #define LCD_MIRROR 1                            /* what is painted also goes to FM-1 Mirror: kit_mirror.h */
-#define CV_MAX (240u * 80u)                     /* the strips the screen is drawn in */
+#define CV_MAX (240u * 112u)                     /* the strips the screen is drawn in (the pool of water on the bowl page is 224 x 116) */
 #include "platform.c"
 #include "ringsynth.h"                          /* the ring voice, and the rings (gen/rings_data.h) */
 #include "setapp.h"                             /* the settings, the set the way made, the exhibition (and setplay.h) */

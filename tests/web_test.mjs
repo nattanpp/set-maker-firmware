@@ -254,28 +254,26 @@ async function boot(store) {
     m.tap(B.SEL); m.run(300);
     ck("in Gathering a tap of SEL still acts", m.hash() !== h0);
   }
-  /* the bowl (3.5): still at rest, a ring struck throws up drops and sends water across the round bowl, and it is still again when the ring has died away */
+  /* the bowl page (3.6): the pool is still at rest and has no bowl; a ring struck puts its bowl in it and sends water across it; the bowl is gone and the water still when the ring has died away */
   {
     const m = await boot();
     m.run(2300); m.tap(B.EDIT); m.run(200); m.tap(B.EDIT); m.run(500);
-    const bowl = () => { let h = 2166136261; const f = m.fb(); for (let y = 48; y < 120; y++) for (let x = 6; x < 134; x++) h = Math.imul(h ^ f[y * 240 + x], 16777619) >>> 0; return h; };
-    const above = () => { const f = m.fb(); let n = 0; for (let y = 48; y < 100; y++) for (let x = 6; x < 134; x++) if (f[y * 240 + x] !== paper) n++; return n; };
-    const seen = new Set(), plates = new Set();
-    const plate = () => { let h = 2166136261; const f = m.fb(); for (let y = 44; y < 140; y++) for (let x = 140; x < 236; x++) h = Math.imul(h ^ f[y * 240 + x], 16777619) >>> 0; return h; };
-    for (let i = 0; i < 8; i++) { seen.add(bowl()); plates.add(plate()); m.run(450); }
-    const restPlate = plate();
-    ck("the bowl at rest is one picture (nothing moves by itself)", seen.size === 1, "pictures " + seen.size);
-    ck("and the water beside it is one picture too", plates.size === 1, "pictures " + plates.size);
-    ck("nothing is in the air above a bowl at rest", above() === 0, "ink " + above());
+    const pool = () => { let h = 2166136261; const f = m.fb(); for (let y = 44; y < 160; y++) for (let x = 8; x < 232; x++) h = Math.imul(h ^ f[y * 240 + x], 16777619) >>> 0; return h; };
+    const ledge = () => { const f = m.fb(), wall = f[100 * 240 + 9]; let n = 0; for (let y = 155; y < 157; y++) for (let x = 12; x < 228; x++) if (f[y * 240 + x] === wall) n++; return n; };   /* (a bowl stands on a ledge in the colour of the pool's wall) */
+    const seen = new Set();
+    for (let i = 0; i < 8; i++) { seen.add(pool()); m.run(450); }
+    const restPool = pool();
+    ck("the pool at rest is one picture (nothing moves by itself)", seen.size === 1, "pictures " + seen.size);
+    ck("and no bowl is in it", ledge() === 0, "ledge " + ledge());
     m.x.fm1_button(B.SEL, 1); m.run(80); m.x.fm1_key(7, 1); m.run(150); m.x.fm1_key(7, 0); m.run(60); m.x.fm1_button(B.SEL, 0); m.run(500);   /* (SEL held and a key: the cursor goes to that key's ring, and the key sounds) */
-    const air = above();
-    ck("a ring struck throws drops up out of the bowl", air >= 3, "ink " + air);
+    const bowl = ledge();
+    ck("a ring struck puts its bowl in the pool", bowl >= 20, "ledge " + bowl);
     const waves = new Set();
-    for (let i = 0; i < 8; i++) { waves.add(plate()); m.run(200); }
-    ck("and the water beside it moves (" + waves.size + " pictures in 1.6 s)", waves.size >= 5, "pictures " + waves.size);
+    for (let i = 0; i < 8; i++) { waves.add(pool()); m.run(200); }
+    ck("and the water moves (" + waves.size + " pictures in 1.6 s)", waves.size >= 5, "pictures " + waves.size);
     m.run(20000);
-    ck("and the air above it is clear again when the ring has died away", above() === 0, "ink " + above());
-    ck("and the water is the plain picture again", plate() === restPlate, "hash " + plate() + " not " + restPlate);
+    ck("and the bowl is gone when the ring has died away", ledge() === 0, "ledge " + ledge());
+    ck("and the pool is the plain picture again", pool() === restPool, "hash " + pool() + " not " + restPool);
   }
 }
 
@@ -325,7 +323,7 @@ async function boot(store) {
   ck("by default the screen never sleeps", m.ink() > 3000, "ink " + m.ink());
 }
 
-/* 3.2.2: the exhibition plays by itself and shows its rings as small bowls (the first piece), then the sand (the second) */
+/* 3.2.2: the exhibition plays by itself and shows its rings as bowls in the pool (the first piece), then the sand (the second) */
 {
   const m = await boot();
   m.run(2300);
@@ -334,11 +332,11 @@ async function boot(store) {
   m.run(58000);
   ck("the exhibition has not begun at 60 s of quiet (the page is MAKE: HOME lit)", (m.x.fm1_leds_lo() >>> B.HOME & 1) === 1);
   m.run(9000);
-  const strip = () => { const f = m.fb(), bg = f[239 * 240 + 120]; let n = 0; for (let y = 166; y < 200; y++) for (let x = 0; x < 240; x++) if (f[y * 240 + x] !== bg) n++; return n; };
+  const strip = () => { const f = m.fb(), wall = f[100 * 240 + 9]; let n = 0; for (let y = 155; y < 157; y++) for (let x = 12; x < 228; x++) if (f[y * 240 + x] === wall) n++; return n; };
   ck("left alone it plays by itself, on the bowls first (EDIT lit)", (m.x.fm1_leds_lo() >>> B.EDIT & 1) === 1);
   let seen = 0;
   for (let i = 0; i < 20; i++) { m.run(250); seen = Math.max(seen, strip()); }
-  ck("and the row of small bowls is drawn", seen > 120, "pixels " + seen);
+  ck("and the bowls of the rings it strikes are in the pool", seen >= 20, "ledge pixels " + seen);
   const w = m.x.fm1_audio_w(); m.run(1500);
   ck("it sounds", m.peak(w) > 100, "peak " + m.peak(w));
   m.tap(B.SAVE); m.run(300);

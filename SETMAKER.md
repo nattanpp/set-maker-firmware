@@ -358,32 +358,37 @@ whose partials are not on the notes of the scale scatters between the labels, wh
 sounding and the partials sounding. The two pictures read the voices' own partial data, as the spectrum and the sand do, with integers only; their
 buffers (about 10 KB) are in the pool, so RAM grows by about 20 bytes. The site does not draw these two.
 
-**The bowl, alive (3.2.1; its plate became water in 3.5),** in `firmware/src/setbowl.h`: the second picture of EDIT is drawn from the same numbers as the site's
-(`vz_bowl_make`: the bowl's width from the pitch, its depth from the decay) but it moves, and **it moves only when the ring is struck**. A frame is one call from the
-main loop: the bowl is drawn into its 128 by 72 canvas every 50 ms from two sub-rows a row, the round bowl beside it into its 96 by 96 one, and the SIZE readout
-when its number changes. **At rest nothing moves:** the section bowl is level and the round bowl is one flat colour (a test counts the pixels over 2.5 s: none
-change). **Struck** (`mo_strike` records the time in `bw_struck[ring]`, for every ring, in the pool; the picture reads the ring it shows): the strength starts at 1 and
-falls as a square over the ring's decay time (`bw_decay_ms`: DECAY's setting, 0.6 s to 12 s), the rim moves a ninth of the half width (four pixels and a half at most)
-in and out at 1.0 to 1.9 Hz by pitch, and up to nine drops leave the water at their own times in the first 30% of the decay, each with a height (6 to 32 pixels) and a
-flight (0.4 to 0.7 s) set by how hard it still rang when it left, drawn as a parabola from a hash of the strike's time. When the ring shown changes, the bowl's size
-is not redrawn at once: it goes a third of the way to the new size a frame, so about half a second. Only integers, no 64-bit arithmetic, no division in the audio's
-interrupt; the sine is `rs_sine`.
+**The bowl page, a pool and its bowls (3.2.1; water in 3.5; one pool in 3.6),** in `firmware/src/setbowl.h`: the second picture of EDIT is a pool of water, seen from
+above, 224 by 116 pixels across the page, and **it moves only when a ring sounds**. Every ring that sounds puts its bowl in the pool and pushes the one body of water,
+so the ripples of the rings cross and meet. A frame is one call from the main loop (every 50 ms): time moves on, the bowls come and go, the water takes its steps, and
+the pool is drawn into one canvas with its bowls over it and blitted once; the SIZE, time and partials of the ring under the cursor are drawn under it with the page.
+**At rest nothing moves:** the pool is one flat colour and has no bowl (a test counts the pixels over 2.5 s: none change).
 
-**The water (3.5),** in `firmware/src/setbowl.h`: the round bowl is a simulated surface, a ripple tank. Two 96 by 96 `int16` height fields (36.9 KB in the pool,
-with a 9.2 KB map of where the bowl is: water, rim, outside) step the wave equation with integers: each cell becomes half the sum of its four neighbours less what it
-was the step before, minus a little damping, every 25 ms (up to three steps a frame, so a slow frame does not slow the water). The rim reflects. A strike drops up
-to five smooth bumps on the surface at places taken from `bw_hash` (the strike's time), as strong as the strike and as each of the first partials; while the ring
-sounds, three sources go on at places that change with the ring, at frequencies taken from the pitch and from the partials' ratios, as strong as the ring still
-rings, so the ripples cross and bounce back from the rim as they do in a bowl. The damping follows the ring's decay time (`204800 / T`, 24 to 400 in 4096ths). While
-the ring sounds, what is lost to rounding is given back at random (the small ripples live); once it is silent it is rounded up, so the water always comes to rest, and
-when the strength is 0 and the biggest height is under 14 the simulation stops and both fields are cleared (a test: it stops 3.5 s after the ring dies away, and every
-pixel is then the flat colour again). Each pixel is shaded from its height and its slope (`128 + h/32 - 3/2 of the slope`, from deep teal through the paper tone to
-light) with a grey rim. The water's middle row also sets the surface of the section bowl, so the two pictures are one body of water, and the small bowls of the strip
-rock only while their ring sounds (their tilt is multiplied by the strength). The sand's figure is not on this picture any more (SAND shows it). Compared with
-3.4.0 the pool in use falls by 46 KB (the 92 KB map of the plate's modes is gone, 46 KB of water and map come in), the RAM falls by 12 bytes and the web build is 85 KB smaller. Checks:
-`tests/setui_test.c` (rest, the strike, quarter by quarter that every part of the round bowl moves, it settles, it stops, a second strike moves it again, 7 screens) and
-`tests/web_test.mjs` (still at rest, drops, waves, plain again). **Not checked:** the time a frame takes on the chip (about 9,000 cells stepped two or three times and
-9,216 pixels shaded every 50 ms while a ring sounds, nothing at rest).
+*The bowls.* `mo_strike` records the time in `bw_struck[ring]` for every ring (in the pool of memory). Each frame `bw_track` looks at the rings struck since the last frame:
+each gets a bowl (eight at most; when more are struck the one that came first gives its place), drawn by `bw_bowl` from the same `vz_bowl_make` as the site's bowl,
+scaled to 14 to 32 pixels of half width, standing on a ledge along the lower edge of the pool. A bowl grows over 300 ms, stands beside the others **in the order the
+rings were struck** (the row is centred; its places move by 3/8 of the way to their new ones a frame, so the others make room and close up), and while its ring sounds
+its rim wobbles, its water rocks and a drop or two are thrown up. The strength is 1 at the strike and falls as a square over the ring's decay time (`bw_decay_ms`:
+DECAY's setting, 0.6 s to 12 s), so **when the ring has died away the bowl shrinks out of the pool: only the rings that sound are shown**. If the bowls would be wider
+than 212 pixels they are all scaled down together. A page drawn after a while away (more than 0.4 s without a frame) makes the bowls again from what sounds, whole,
+with the water still.
+
+*The water.* Two 112 by 58 `int16` height fields (26 KB in the pool of memory) step the wave equation with integers every 25 ms (up to three steps a frame, so a slow
+frame does not slow the water): each place becomes 3/8 of the sum of its four neighbours plus half of itself, less what it was the step before (a wave speed squared of
+3/8, under the 1/2 at which the finest ripples would never die), minus a little damping. The walls give the waves back. A strike drops a splash above its bowl, as strong as the strike, with a smaller one
+to each side; while the ring sounds two places above the bowl are pushed up and down, each at the rate of one of its partials (1.2 to 3.2 Hz by pitch and by the partial's
+ratio), as strong as the ring still rings and 2/(n+1) of that when n rings sound, so many rings do not fill the pool. The damping follows the longest decay among the
+rings that sound (`204800 / T`, 24 to 400 in 4096ths). While a ring sounds, what is lost to rounding is given back at random (the small ripples live); once all are
+silent it is rounded away from zero, so the water always comes to rest, and when nothing sounds and the biggest height is under 14 the simulation stops and the fields
+are cleared (a test: after the ring dies away, the water is flat again and the pixels equal the page at rest). Each place is shaded from its height and its slope
+(`128 + h/64 - 3/8 of the slope`, from deep teal through the paper tone to light); the pool is pre-filled with the flat colour and only the places that are not flat
+are drawn. A place that was written to on a wall would stay there (walls are not stepped): the driven places are kept off them. The canvas of the screen strips
+(`CV_MAX`) is 240 by 112 since 3.6 (it was 240 by 80): the pool is 224 by 116, 26 KB of the pool of memory more, which has 200 KB to spare.
+Checks: `tests/setui_test.c` (rest, one strike: its bowl comes, every quarter of the pool moves, the bowl leaves and the water stops and is flat again; a second strike moves
+it again; a chord of three is three bowls side by side inside the pool; three rings one after another stand in the order struck; a short ring's bowl leaves while a long
+one stays and moves to the middle; twelve rings at once are eight bowls inside the pool and all gone later; the page drawn again keeps its bowls) and `tests/web_test.mjs`.
+**Not checked:** the time a frame takes on the chip (about 6,700 places stepped up to three times and the pool drawn every 50 ms while a ring sounds, nothing at rest),
+and how it looks and feels on the FM-1's own screen.
 
 **The decay picture, alive (3.5),** in `firmware/src/setui.h` (`ui_fade_live`, `ui_fade_cols`): the third picture of EDIT is still the site's picture (`vz_fade_make`,
 `vz_fade_px`, drawn once with the page). When the ring shown is struck, a cursor runs along its time axis at real time (the axis is the decay time shown under it): what the cursor has passed is
@@ -393,14 +398,10 @@ when the time is up (or the ring was never struck) the plain picture is drawn on
 again after the time: 0 pixels differ). The site's bowl studio does not move: `tests/viz_parity.py` still compares the still pictures only, and `setviz.h` is
 unchanged.
 
-**The row of small bowls (3.2.2),** in `firmware/src/setbowl.h`: under the bowl picture (a canvas of 232 by 36 at row 166, between the readout and the hint row)
-there are nine small bowls at most, the set around the cursor (`bw_win`: the cursor in the middle, the window held at the ends), each drawn by `bw_mini` from
-the same `vz_bowl_make` as the big one, scaled to 3 to 12 pixels of half width, the shown one marked by a bar, and under them a thin line with a short
-segment where the window is among all the rings. Each bowl reads its own ring's `bw_struck` time, so it rings as the big one does (the rim, the water, one
-drop or two), over that ring's own decay time; the row is drawn at once with the page, and live every frame while a bowl rings and every fourth otherwise.
-In the exhibition (`ui_exh`, set while the piece's page is shown) the row is the piece's own rings (`bw_exh_set`: each ring of the plan once, in pitch order,
-in the pool) and the big bowl follows the ring struck last (`bw_lring`, set in `mo_strike`), moving at most every 1.2 s; the page is drawn again when it
-moves, so the title says the ring. The counter of the other pictures is unchanged. **The start page and the sleep (3.2.2)** are `set.start` (a place in the
+**The exhibition's bowls (3.2.2; the pool in 3.6),** in `firmware/src/setbowl.h`: in the exhibition (`ui_exh`, set while the piece's page is shown) the bowl picture is
+the same pool, and each ring the piece strikes puts its bowl in it while it sounds; the title and the numbers under the pool follow the ring struck last (`bw_lring`, set
+in `mo_strike`; `bw_exh_set` is each ring of the plan once, in pitch order, in the pool of memory), moving at most every 1.2 s; the page is drawn again when it
+moves, so the title says the ring. (3.2.2 to 3.5 had a row of small bowls here, the set around the cursor; 3.6 removes it.) The counter of the other pictures is unchanged. **The start page and the sleep (3.2.2)** are `set.start` (a place in the
 page picker's list) and `set.sleep` (a place in `SET_SLEEP_S`: never, 1, 2, 5, 10, 30 minutes), in two spare bytes of the settings; the sleep is the standby
 that GLO held gives, entered by `sleep_due` after that long without a touch (`sl_last`: any key, button, knob or MIDI message, or anything playing or
 sounding or the exhibition), and a touch wakes it as GLO's standby is woken.
@@ -506,7 +507,7 @@ On the site it is a "Set code" section on each Make page: Copy, Paste a code, an
 Left alone, the FM-1 plays the collected sets by itself. GLOBAL has the switch (ENV; off as it starts; it is saved with the
 other settings). When it is on, and nothing has touched the FM-1 for a minute (no key, button or knob, no MIDI message other
 than the clock, no set code, and the VIBE link's panel not in use), it plays what is collected in the exhibition's own
-listening modes, one piece after another, on the bowl picture of TONE (a row of small bowls, one for each ring the piece plays) in the first piece and every odd one, and on the sand in the even ones, with the notice "Exhibition". The first piece is in the mode
+listening modes, one piece after another, on the bowl picture of TONE (the pool, with a bowl in it for each ring the piece strikes) in the first piece and every odd one, and on the sand in the even ones, with the notice "Exhibition". The first piece is in the mode
 chosen on the EXHIBITION page; the next ones turn through all five (concert, all as one, layered, in sequence, in dialogue),
 with six seconds of silence between them. It works with one, two, three or all four ways collected (the concert and the others
 make a piece from whatever is there; with nothing collected it never begins).
@@ -573,7 +574,7 @@ of one pixel), in integer maths only. `firmware/src/setviz.h` is the FM-1's, `to
 | View | What it draws | Where the numbers come from |
 | --- | --- | --- |
 | TONE | The partials as bars on a frequency axis (as before). | The ring's partials. |
-| BOWL | A bowl in section, and next to it the same bowl seen from above, a surface of water that is still until the ring is struck and then ripples all over (3.5). | Width by the plate rule (one over the square root of the pitch) against the 200 rings; depth from the decay time against the 200; the water is simulated (see The water). |
+| BOWL | A pool of water that is still until a ring is struck, with a bowl in it for each ring that sounds (3.6): the bowls stand in the order struck and leave when their ring has died away; the ripples of all the rings cross. | Each bowl's width by the plate rule (one over the square root of the pitch) against the 200 rings, its depth from the decay time against the 200; the water is simulated (see The bowl page). |
 | FADE | The partials fading over the ring's own decay time, one row each, lowest at the bottom; a cursor runs along it when the ring is struck (3.5). | Each partial's level every few blocks, 0 to -60 dB under the strongest. KNOB 2 (the decay scale) changes how fast each row dims. |
 | SPECTRUM | What sounds now, live, 20 times a second, with a peak that falls. | The voices' own partials (`rs_v`), 8 octaves from 100 Hz over 66 dB. SEL strikes the ring. |
 | SAND | A round plate with 480 grains of sand on it, shaken by what sounds now. | The same plate as the site's VIBRATE picture, built from the live partials of every voice (so a chord, or the four tracks looping, is one plate shaken by all of them), 20 frames a second. SEL strikes the ring. |

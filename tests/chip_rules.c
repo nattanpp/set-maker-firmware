@@ -18,7 +18,7 @@ uint32_t play_vel_last;
 uint32_t latch[4];
 uint32_t held_notes[4];
 uint32_t ui_bpm(void) { return 120; }
-#define CV_MAX (240u * 80u)
+#define CV_MAX (240u * 112u)
 #include "gfx.c"
 #include "ringsynth.h"
 #include "setapp.h"

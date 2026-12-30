@@ -23,7 +23,7 @@ static uint8_t link_mode;
 static void lcd_sync(void) {}
 static void lcd_fill(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint16_t c) { (void)x; (void)y; (void)w; (void)h; (void)c; }
 static void lcd_blit(uint32_t x, uint32_t y, uint32_t w, uint32_t h, const uint16_t *px) { (void)x; (void)y; (void)w; (void)h; (void)px; }
-#define CV_MAX (240u * 80u)
+#define CV_MAX (240u * 112u)
 #include "gfx.c"
 #include "ringsynth.h"
 #include "setapp.h"

@@ -4,6 +4,25 @@ Every release. Dinghy's own packages and their build attestations are on the
 [releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
 ([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
 
+## 3.6.0 (SET-MAKER, POOL: one pool of water, a bowl in it for every ring that sounds)
+
+**The bowl page is now one pool, and it reacts to every sound.** The second picture of EDIT no longer shows one bowl in section beside a round bowl and a row of small ones.
+It is a pool of water, 224 by 116 pixels across the page, still at rest and empty. **Every ring that sounds puts its bowl in the pool:** the bowl grows there when the ring is
+struck, stands beside the others in the order they were struck, rocks and wobbles and throws up drops while it rings, and shrinks out when the ring has died away, the others
+closing up, so only the rings that sound are shown (eight at most; if they are too many they are all drawn smaller to fit). **The water is one body for all of them:** a
+strike drops a splash above its bowl and, while it rings, two places there are pushed at the rates of the ring's partials, so the ripples of the rings cross and meet over the
+whole pool, as strong as each ring still rings; the damping follows the longest decay among the rings that sound, and when all are silent the water settles and the simulation
+stops. The bowl is drawn from the same numbers as the site's bowl (width from the pitch, depth from the decay), the SIZE, time and partials of the ring under the cursor are
+under the pool, and in the exhibition the pool shows the bowls of the rings a piece strikes with the title on the one struck last. **Smaller:** the wave step is now stable for
+the finest ripples (3/8 where it was 1/2 of the neighbours, so they die), and the driven places are kept off the walls, where what is written is never stepped and would have
+stayed. The screen's strip canvas is 240 by 112 (it was 240 by 80) for the pool, 26 KB of the pool of memory more; the water is 26 KB (it was 46 KB with its map), RAM is
+a little lower (the build report of the release has the exact figure). `tests/setui_test.c` draws 300 screens (rest: no pixel changes in 2.5 s and one flat colour; one
+strike puts one bowl in and every quarter of the pool moves; the bowl leaves and the water stops and is flat again, 0 pixels differ from rest; a second strike moves it again; a chord
+of three is three bowls inside the pool; rings struck one by one stand in the order struck; a short ring's bowl leaves while a long one stays and moves to the middle; twelve
+rings at once are eight bowls and all gone later; the page redrawn keeps its bowls), `tests/web_test.mjs` runs 106 checks (the pool at rest and empty, a ring struck puts its bowl in and
+moves the water, then the bowl is gone and the pool is the plain picture again). **Not checked:** an FM-1; how long a frame takes on the chip (about 6,700 places stepped two or
+three times and the pool drawn every 50 ms while a ring sounds); how the pale water reads on the real screen. The row of small bowls (3.2.2) and the big bowl in section are gone.
+
 ## 3.5.0 (SET-MAKER, WATER: a bowl that ripples, a decay picture with a cursor)
 
 **The two pictures that moved by themselves now move with the sound.** (1) *The bowl* (EDIT's second picture): the round "plate" beside the bowl in section is
