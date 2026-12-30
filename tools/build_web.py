@@ -4,7 +4,7 @@
 the browser host (firmware/web/host_web.c), and the page module that drives it (web/fm1emu.js).
 
   python3 tools/build_web.py                    build/web/fm1.wasm, build/web/fm1emu.js
-  python3 tools/build_web.py --release 3.1.0    build/web/fm1-3.1.0.wasm, build/web/fm1emu-3.1.0.js (the module names its wasm)
+  python3 tools/build_web.py --release 3.2.0    build/web/fm1-3.2.0.wasm, build/web/fm1emu-3.2.0.js (the module names its wasm)
 
 Needs clang with the wasm32 target and wasm-ld (the packages clang and lld). No libc, no emscripten: the firmware needs none.
 The checks here: the module imports nothing (it is a closed machine), exports what the page calls, fits the size limit."""

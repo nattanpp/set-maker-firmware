@@ -4,6 +4,23 @@ Every release. Dinghy's own packages and their build attestations are on the
 [releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
 ([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
 
+## 3.2.0 (SET-MAKER, motion)
+
+**The screen moves a little, slowly.** (1) *A struck ring ripples.* When any ring is struck (a key, a track, the arp, MIDI) a spot of teal runs out
+along the rule under the tab bar from where that ring sits on the pitch strip, and fades in under a second; up to four at once, on every page.
+(2) *Pages are rubbed out.* Going to another page, or to another picture of EDIT, rubs the old page out from the left with a thin teal edge in six
+steps of 22 ms before the new page is drawn; the same page drawn again does not wipe. (3) *The start-up bell rings.* Three rings go out from the
+bell while the bar fills. (4) *The standby shuts like a shutter* from top and bottom to a thin line, in 0.4 s, then the standby page; a touch
+during it wakes the screen as before. (5) *The waterfall* dims as its rows age (the oldest is a little over half as bright) and a strike leaves a
+small tick at both edges of its row. (6) *The orbit* has a faint arm that turns once in twelve seconds, and a struck ring sends a ripple out
+from the place of its first partial. The strikes are read from the voices' own event queue, so the ring, the arp, the tracks and MIDI all show
+the same; every step is one small call from the main loop that returns at once (nothing waits). RAM grows by about 116 bytes and the pool by 80
+(the real figures come from the GitHub build). The test draws 236 screens (12 new, among them each step of the ripple, the wipe, the bell's
+rings and the shutter) and `tests/web_test.mjs` runs the real main loop through 45 checks (11 new: the bell's rings move, a key lights the rule and it
+is plain again, a page change is wiped from the left, the standby is a shutter). **Not checked:** an FM-1 (how fast the screen takes a 40-column
+fill, whether six steps of 22 ms look smooth or jerky on its panel, the backlight at the end of the shutter); the flash size of the real
+build (the code grew by about 5 KB on the computer's compiler); Safari, Firefox and a phone for the browser panel.
+
 ## 3.1.0 (SET-MAKER, see it)
 
 **Two more pictures of what sounds, and the FM-1 in a browser.** (1) *WATERFALL,* the seventh picture on EDIT (press EDIT again after the

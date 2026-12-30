@@ -106,12 +106,16 @@ async function boot(store) {
   m.run(25000);
   ck("long after the sound (the ring has died away) the waterfall is clear again", lines(m.fb()) < 20, "marks " + lines(m.fb()));
   m.tap(B.EDIT); m.run(250);
-  const region = () => { const f = m.fb(); let h = 2166136261; for (let y = 46; y < 180; y++) for (let x = 0; x < 240; x++) h = Math.imul(h ^ f[y * 240 + x], 16777619) >>> 0; return h; };
-  const wheelQuiet = region();
+  /* the wheel has a slow arm (3.2.0), so the empty wheel is not one picture: the colours it is drawn in are the same, and a dot adds more */
+  const colours = () => { const f = m.fb(), c = new Set(); for (let y = 46; y < 180; y++) for (let x = 0; x < 240; x++) c.add(f[y * 240 + x]); return c; };
+  const quietSet = new Set();
+  for (let i = 0; i < 8; i++) { m.run(500); for (const c of colours()) quietSet.add(c); }
+  const extra = () => { let n = 0; for (const c of colours()) if (!quietSet.has(c)) n++; return n; };
+  ck("the empty orbit is drawn in a small set of colours", quietSet.size > 4 && quietSet.size < 40, "colours " + quietSet.size);
   m.x.fm1_key(7, 1); m.run(400);
-  ck("the orbit draws dots for a key that sounds", region() !== wheelQuiet);
+  ck("the orbit draws dots for a key that sounds", extra() > 0, "new colours " + extra());
   m.x.fm1_key(7, 0); m.run(25000);
-  ck("and the wheel is the empty one again some time after", region() === wheelQuiet);
+  ck("and the wheel is the empty one again some time after", extra() === 0, "new colours " + extra());
   m.tap(B.EDIT); m.run(250);
   ck("EDIT again is back at the bars (the same picture as the first time)", m.hash() === bars || m.ink() > 3000);
 }
@@ -131,7 +135,7 @@ async function boot(store) {
 {
   const m = await boot();
   m.run(2200); m.tap(B.EDIT); m.run(200);
-  m.hold(B.GLO, 800); m.run(200);
+  m.hold(B.GLO, 800); m.run(600);
   const lo = m.x.fm1_leds_lo(), hi = m.x.fm1_leds_hi();
   ck("standby: the lights are out", lo === 0 && hi === 0, `${lo} ${hi}`);
   ck("standby: the screen is dark", m.ink() < 1500, "ink " + m.ink());
@@ -143,6 +147,72 @@ async function boot(store) {
   ck("and only wakes it (the key made no sound)", m.peak(w2) < 50, "peak " + m.peak(w2));
   m.key(7, 300);
   ck("then the keys play again", m.peak(m.x.fm1_audio_w() - 8000) > 500);
+}
+
+/* motion (3.2.0): the bell's rings at start-up, a ripple along the rule when a key strikes, the wipe between pages, the standby's shutter */
+{
+  const px = (f, x, y) => f[y * 240 + x];
+  const region = (f, y0, y1) => { let h = 2166136261; for (let y = y0; y < y1; y++) for (let x = 0; x < 240; x++) h = Math.imul(h ^ f[y * 240 + x], 16777619) >>> 0; return h; };
+  const paper = 0xFFFF;
+
+  /* the start-up: the rings move while the bell stands */
+  {
+    const m = await boot();
+    m.run(300); const a = region(m.fb(), 40, 112);
+    m.run(300); const b = region(m.fb(), 40, 112);
+    m.run(300); const c = region(m.fb(), 40, 112);
+    ck("the start-up bell: the rings go out (three different pictures 0.3 s apart)", a !== b && b !== c && a !== c);
+    m.run(1500);
+    ck("and the start-up ends as before", m.ink() > 3000 && region(m.fb(), 40, 112) !== c);
+  }
+
+  /* a key: a ripple on the rule under the tabs, gone about a second later */
+  {
+    const m = await boot();
+    m.run(2300);
+    const bar = px(m.fb(), 100, 22);
+    const lit = (f) => { let n = 0; for (let x = 4; x < 236; x++) if (px(f, x, 22) !== bar) n++; return n; };
+    const before = lit(m.fb());
+    m.x.fm1_key(7, 1); m.run(150);
+    const during = lit(m.fb());
+    m.x.fm1_key(7, 0); m.run(2500);
+    const after = lit(m.fb());
+    ck("a key struck: the rule under the tab bar is plain before", before === 0, "lit " + before);
+    ck("a ripple runs along it 150 ms after the strike", during > 8, "lit " + during);
+    ck("and it is plain again by 2.5 s", after === 0, "lit " + after);
+  }
+
+  /* another page: the old one is rubbed out from the left, the new one is drawn */
+  {
+    const m = await boot();
+    m.run(2300);
+    const inkIn = (f, x0, x1) => { let n = 0; for (let y = 30; y < 215; y++) for (let x = x0; x < x1; x++) if (px(f, x, y) !== paper) n++; return n; };
+    const oldLeft = inkIn(m.fb(), 0, 30), oldRight = inkIn(m.fb(), 200, 240);
+    m.x.fm1_button(B.EDIT, 1); m.run(60); m.x.fm1_button(B.EDIT, 0);
+    let mid = 0, sawNew = 0;
+    for (let i = 0; i < 60; i++) {
+      m.run(10);
+      const f = m.fb();
+      if (inkIn(f, 0, 30) === 0 && inkIn(f, 200, 240) > 0) mid++;
+      if (i === 59 && inkIn(f, 0, 240) > 3000) sawNew = 1;
+    }
+    ck("the page before has ink at both sides", oldLeft > 0 && oldRight > 0, `${oldLeft} ${oldRight}`);
+    ck("a page change is rubbed out from the left first (a picture with the left bare and the right not)", mid > 0, "frames " + mid);
+    ck("and the new page is there at 0.6 s", sawNew === 1);
+  }
+
+  /* the standby: the screen shuts from the top and bottom, then the standby page */
+  {
+    const m = await boot();
+    m.run(2300); m.tap(B.EDIT); m.run(300);
+    m.x.fm1_button(B.GLO, 1); m.run(720);
+    const darkRows = (f, y0, y1) => { let n = 0; for (let y = y0; y < y1; y++) { let d = 1; for (let x = 0; x < 240; x += 6) if (px(f, x, y) !== 0) d = 0; n += d; } return n; };
+    m.run(100);
+    const f1 = m.fb();
+    ck("the standby begins as a shutter (the top rows are dark, the middle is not)", darkRows(f1, 0, 14) >= 10 && darkRows(f1, 100, 140) < 10, `${darkRows(f1, 0, 14)} ${darkRows(f1, 100, 140)}`);
+    m.x.fm1_button(B.GLO, 0); m.run(800);
+    ck("and ends as the dark standby page", m.ink() < 1500 && darkRows(m.fb(), 0, 80) >= 70);
+  }
 }
 
 /* the settings are saved a while after a change, and come back in a new machine */

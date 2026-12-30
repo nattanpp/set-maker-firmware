@@ -333,17 +333,16 @@ static void ui_picker(uint32_t sel)
 }
 /* ---- the start-up screen and the standby screen (3.0.1). The start-up shows the bell, the name and the version for 1.8 s, or until a
  * touch, with a bar of eight segments that fills; the standby is the screen put out (and, on the FM-1, its backlight: dinghy.c). */
-#define SM_VERSION "3.1.0"
+#define SM_VERSION "3.2.0"
 #define SPLASH_MS 1800u
 #define C_NIGHT RGB(0, 0, 0)
+static void ui_splash_bell(uint32_t ms);        /* (setmotion.h: the bell, and the rings that go out from it) */
 static void ui_splash(uint32_t step)            /* step 0: the whole screen; 1 to 8: only the bar, that many segments full */
 {
     uint32_t i;
     if (!step) {
         lcd_fill(0, 0, 240, 240, C_BG);
-        st_begin(40, 72);
-        gl_draw_s(GL_TONE, 88, 4, C_ACT, 4);
-        st_end();
+        ui_splash_bell(0);
         st_begin(124, 16);
         ty_text((240 - ty_w("SET-MAKER", 3)) / 2, 0, "SET-MAKER", C_INK, 3);
         st_end();
@@ -364,6 +363,7 @@ static void ui_standby(void)
     ty_text((240 - ty_w("ANY KEY WAKES IT", 1)) / 2, 35, "ANY KEY WAKES IT", RGB(40, 40, 40), 1);
     cv_blit(0, 98);
 }
+#include "setmotion.h"                          /* the ripple, the page wipe, the bell and the shutter (3.2.0) */
 /* ---- the pitch field, as on the site: every ring a dot, stacked above its pitch; kept in teal, left out in grey. The tolerance band
  * (Control and Correction) is a tint of teal behind the dots with a line through the target; dotted rules mark C4, C5, C6 and C7.
  * 2 x 2 dots on a grid of 3: the densest stack is 12 rings, 36 pixels. */
@@ -750,11 +750,18 @@ static void ui_wf_draw(uint32_t step)           /* the waterfall: the spectrum's
     wf_touch(fm1_ms);
     if (step && !ui_sc_hold) { vz_spec_voices(&ui_sp); wf_push(&ui_sp); }
     cv_begin(WF_W, WF_H, C_BG);
-    for (y = 0; y < WF_H; y++)
+    for (y = 0; y < WF_H; y++) {
+        uint32_t sc = wf_scale(y);                              /* the older the row, the dimmer */
         for (x = 0; x < WF_W; x++) {
             uint32_t lv = wf_at(y, x);
-            if (lv) cv_pset((int32_t)x, (int32_t)y, wf_pal[lv]);
+            if (lv) { lv = (lv * sc + 255u) >> 8; cv_pset((int32_t)x, (int32_t)y, wf_pal[lv ? lv : 1u]); }
         }
+        if (wf_marked(y)) {                                     /* a ring was struck here: a tick at each edge, fading as the row ages */
+            uint16_t c = mo_mix(C_ACT, C_BG, y * 224u / WF_H);
+            cv_rect(0, (int32_t)y, 5, 1, c);
+            cv_rect((int32_t)WF_W - 5, (int32_t)y, 5, 1, c);
+        }
+    }
     cv_blit(8, 44);
 }
 static void ui_orb_draw(uint32_t step)          /* the orbit: the pitch wheel, a dot for each partial that sounds */
@@ -766,6 +773,14 @@ static void ui_orb_draw(uint32_t step)          /* the orbit: the pitch wheel, a
     if (!ob_ready) ob_init();
     if (step) ob_step(&ob_s);
     cv_begin(OB_S, OB_S, C_BG);
+    {                                           /* the arm: turns once in twelve seconds, a short faint trail behind it */
+        uint32_t a0 = (fm1_ms / 125u) % OB_B, t;
+        for (t = 0; t < 4u; t++) {
+            uint32_t a = (a0 + OB_B - t) % OB_B;
+            cv_line(cx, cy, cx + (((int32_t)ob_sn[a] * 46 + 16384) >> 15), cy - (((int32_t)ob_cs[a] * 46 + 16384) >> 15),
+                    mo_mix(C_BG, C_ACC, 64u - t * 15u));
+        }
+    }
     for (o = 0; o < OB_O; o++) {                /* the orbits: a ring of faint points, a darker one at every semitone */
         int32_t R = ob_radius(o);
         for (b = 0; b < OB_B; b++)
@@ -789,6 +804,17 @@ static void ui_orb_draw(uint32_t step)          /* the orbit: the pitch wheel, a
             py = cy - (((int32_t)ob_cs[b] * R + 16384) >> 15) - (int32_t)(sz >> 1);
             cv_rect(px, py, (int32_t)sz, (int32_t)sz, ob_col(c));
         }
+    }
+    for (i = 0; i < MO_ORP; i++) {              /* a ring was struck: a ripple round the place of its first partial */
+        uint32_t e, ro, rb;
+        int32_t R;
+        if (!mo_obon[i]) continue;
+        e = fm1_ms - mo_obt[i];
+        if (e >= MO_ORP_MS) { mo_obon[i] = 0; continue; }
+        ro = mo_ob[i] >> 8; rb = mo_ob[i] & 255u;
+        R = ob_radius(ro);
+        mo_circle(cx + (((int32_t)ob_sn[rb] * R + 16384) >> 15), cy - (((int32_t)ob_cs[rb] * R + 16384) >> 15),
+                  3 + (int32_t)(e * 16u / MO_ORP_MS), mo_mix(C_ACT, C_BG, e * 256u / MO_ORP_MS));
     }
     cv_blit((uint32_t)(240 - OB_S) / 2u, 46);
 }

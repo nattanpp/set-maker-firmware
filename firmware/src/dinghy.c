@@ -429,6 +429,7 @@ static void app_main(void)
     APP_L uint32_t ar_t0 = 0, ar_armed = 0, ar_short = 0, ar_long = 0, rr_draw_t = 0;   /* the ARP button: a short press acts, a held one walks ARP and STEPS */
     APP_L uint32_t gl_t0 = 0, gl_armed = 0, gl_short = 0, gl_long = 0;    /* the GLO button: a short press is GLOBAL, a held one the standby */
     APP_L uint32_t asleep = 0, splash_t0, splash_on = 1, splash_step = 0; /* the standby screen; the start-up screen and its bar */
+    APP_L uint32_t splash_f = 0, sb_on = 0, sb_t0 = 0, sb_i = 0;        /* the bell's last frame; the standby's shutter: running, its step and when (3.2.0) */
     APP_L ch_t ch;                              /* the chords and long presses (setchord.h) */
     APP_L uint32_t pick_on = 0, pick_i = 0, pick_dirty = 0;                /* the page picker: HOME held, SELECT turned */
 #ifdef DINGHY_WEB
@@ -499,6 +500,11 @@ static void app_main(void)
 
         if (asleep) {                           /* the standby: nothing sounds, nothing lights; any new touch wakes it, and only wakes it */
             uint32_t i2, woke = (fm1_in.notes & ~prev) != 0u;
+            if (sb_on && fm1_ms - sb_t0 >= SB_MS) {     /* the shutter: one step every 40 ms; the backlight goes out when it has shut */
+                sb_t0 = fm1_ms;
+                ui_standby_step(++sb_i);
+                if (sb_i >= SB_STEPS) { sb_on = 0; screen_backlight(0); }
+            }
             midi_poll(0);                       /* (a message that comes in is a touch; the clock is not) */
             woke |= midi_act != 0u;
             midi_act = touch_ext = 0;
@@ -507,7 +513,7 @@ static void app_main(void)
             woke |= b != 0u;
             for (i2 = 0; i2 < 7u; i2++) if (ENC_PENDING(i2)) { woke = 1; (void)link_enc_take(i2); }
             if (woke) {
-                asleep = 0; gl_armed = 0;
+                asleep = 0; gl_armed = 0; sb_on = 0;
                 all_off();                      /* (a note that came by MIDI stops with the waking) */
                 screen_backlight(1);
                 ui_head();
@@ -659,8 +665,7 @@ static void app_main(void)
         if (gl_long) {                          /* held: the standby (the sound and the clock stop, the lights and the screen go out) */
             BACKUP_STOP();
             leds_out();
-            ui_standby();
-            screen_backlight(0);
+            sb_on = 1; sb_i = 0; sb_t0 = fm1_ms - SB_MS;       /* (the screen shuts like a shutter, then the standby page: below) */
             asleep = 1;
             prev = fm1_in.notes;
             continue;
@@ -1040,17 +1045,22 @@ static void app_main(void)
         }
 
         if (!(ui_page == PG_TONE && (ui_tone_view == 5u || ui_tone_view == 6u))) ui_sc_hold = 0;   /* (a frozen scope or waterfall thaws when you leave it) */
+        mo_poll(fm1_ms);                        /* the rings struck since the last pass: the ripples and the marks start */
         idle_ok = 1;                            /* the drawing below may read MIDI meanwhile (LCD_IDLE) */
         if (splash_on) {                        /* the start-up screen: its bar fills, then the page is drawn */
             uint32_t n = (fm1_ms - splash_t0) * 8u / SPLASH_MS;
             if (n >= 8u) { splash_on = 0; ui_head(); status_drawn = ~0u; clear = redraw = 1; }
-            else if (n != splash_step) { splash_step = n; ui_splash(n); }
+            else {
+                if (n != splash_step) { splash_step = n; ui_splash(n); }
+                if (fm1_ms - splash_f >= 50u) { splash_f = fm1_ms; ui_splash_bell(fm1_ms - splash_t0); }   /* (the rings go out from the bell) */
+            }
         } else if (pick_on) {                   /* the picker is over the page: nothing else draws until HOME is let go */
             if (pick_dirty) { pick_dirty = 0; ui_picker(pick_i); }
-        } else {
+        } else if (!mo_wipe_run(fm1_ms, clear)) {   /* (another page: the old one is rubbed out from the left first, then it is drawn) */
             if (clear) { clear = 0; lcd_fill(0, 24, 240, 198, C_BG); redraw = 1; }
-            if (redraw) { redraw = 0; t_live = fm1_ms; ui_draw_page(); }
+            if (redraw) { redraw = 0; t_live = fm1_ms; ui_draw_page(); mo_key = mo_page_key(); }
             else if (fm1_ms - t_live >= 50u) { t_live = fm1_ms; ui_tone_live(); }   /* the live spectrum moves on its own, 20 times a second */
+            (void)mo_ripple_tick(fm1_ms);       /* a struck ring: a spot of teal runs along the rule under the tabs */
         }
         if (!splash_on && (st = (uint32_t)set.bank | (uint32_t)set.ch << 4 | (cpu / 5u) << 9 | (rs_budget < RS_PBUDGET ? 1u << 20 : 0u)
                   | (uint32_t)(pb_on | trk_on << 1 | trk_wait << 2 | pb_mv << 3) << 21 | (uint32_t)(set.voice.mode ? 1u + set.voice.oct : 0u) << 25) != status_drawn) {

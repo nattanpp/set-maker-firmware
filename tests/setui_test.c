@@ -288,7 +288,7 @@ int main(int argc, char **argv)
         SILENCE(); ui_tone_view = 0; way_pick(WAY_CONTROL);
 
         /* WATERFALL and ORBIT (3.1.0): nothing sounding, a ring struck and left to ring, a chord, a frozen waterfall */
-#define TICKS(n_) do { uint32_t t_; for (t_ = 0; t_ < (n_); t_++) { FEED(9); fm1_ms += 50u; ui_tone_live(); } } while (0)
+#define TICKS(n_) do { uint32_t t_; for (t_ = 0; t_ < (n_); t_++) { FEED(9); fm1_ms += 50u; mo_poll(fm1_ms); ui_tone_live(); } } while (0)
         way_pick(WAY_CONTROL); recompute(); ui_tone_i = 3; wf_ready = 0; ob_ready = 0; SILENCE();
         ui_tone_view = 6; fm1_ms += 1000u; page(base, "waterfall-silent", PG_TONE);
         STRIKE(&list.m[3]); TICKS(4); page(base, "waterfall-struck", PG_TONE);
@@ -325,6 +325,105 @@ int main(int argc, char **argv)
         page(base, "orbit-gathering-chord", PG_TONE);
         ui_tone_view = 6; TICKS(30); page(base, "waterfall-gathering-chord", PG_TONE);
         SILENCE(); ui_tone_view = 0; way_pick(WAY_CONTROL); recompute();
+
+        /* MOTION (3.2.0): the ripple along the rule, the strike marks, the page wipe, the start-up rings, the standby shutter */
+        {
+            uint32_t x, y, n, n0, lit;
+            uint16_t keep[240 * 240];
+            for (k = 0; k < MO_RIP; k++) mo_ron[k] = 0;
+            for (k = 0; k < MO_ORP; k++) mo_obon[k] = 0;
+            mo_qr = rs_qw; mo_rfinal = 0; wf_next = 0; mo_rlast = 0;
+            way_pick(WAY_CONTROL); recompute(); ui_tone_i = 3; ui_tone_view = 0; SILENCE();
+
+            /* a strike: a ripple starts at where the ring sits on the pitch strip, runs, and leaves the rule as it was */
+            STRIKE(&list.m[3]); mo_poll(fm1_ms);
+            if (!mo_ron[0]) { printf("FAIL motion: a struck ring started no ripple\n"); bad++; }
+            if (mo_rx[0] != 4u + (uint32_t)chart_x[list.m[3].ring]) { printf("FAIL motion: the ripple is not where the ring sits (%u)\n", mo_rx[0]); bad++; }
+#define RIPPLE_SHOT(name_) do { ui_page = PG_TONE; palette_set(0); ui_head(); ui_draw_page(); mo_rlast = 0; (void)mo_ripple_tick(fm1_ms); ui_status(shot_cpu); shot(base, name_); } while (0)
+            fm1_ms += 40u; RIPPLE_SHOT("motion-ripple-40ms");
+            for (lit = 0, x = 4; x < 236u; x++) lit += fb[22u * 240u + x] != C_BAR;
+            if (!lit) { printf("FAIL motion: the rule shows no ripple 40 ms after a strike\n"); bad++; }
+            fm1_ms += 360u; RIPPLE_SHOT("motion-ripple-400ms");
+            for (lit = 0, x = 4; x < 236u; x++) lit += fb[22u * 240u + x] != C_BAR;
+            if (!lit) { printf("FAIL motion: the rule shows no ripple 400 ms after a strike\n"); bad++; }
+            fm1_ms += 700u;
+            ui_page = PG_TONE; palette_set(0); ui_head(); ui_draw_page(); mo_rlast = 0;
+            if (!mo_ripple_tick(fm1_ms)) { printf("FAIL motion: the ripple's last plain frame was not drawn\n"); bad++; }
+            for (lit = 0, x = 4; x < 236u; x++) lit += fb[22u * 240u + x] != C_BAR;
+            for (n = 0, x = 0; x < 240u; x++) n += (fb[21u * 240u + x] != C_BG) + (fb[23u * 240u + x] != C_BG);
+            if (lit || n) { printf("FAIL motion: the rule is not plain 1.1 s after a strike (%u, %u)\n", lit, n); bad++; }
+            fm1_ms += 100u;
+            if (mo_ripple_tick(fm1_ms)) { printf("FAIL motion: the ripple draws on after it has gone\n"); bad++; }
+            for (k = 0; k < 6u; k++) { STRIKE(&list.m[3 + k]); mo_poll(fm1_ms); }        /* more than four at once: the oldest makes way */
+            for (n = 0, k = 0; k < MO_RIP; k++) n += mo_ron[k] != 0u;
+            if (n != MO_RIP) { printf("FAIL motion: %u of %u ripples in use after six strikes\n", n, MO_RIP); bad++; }
+            fm1_ms += 2000u; (void)mo_ripple_tick(fm1_ms); (void)mo_ripple_tick(fm1_ms + 40u);
+            SILENCE(); FEED(20);
+
+            /* the waterfall marks a strike; the older rows are dimmer; the orbit ripples round the first partial */
+            mo_qr = rs_qw; wf_ready = 0; ob_ready = 0; ui_tone_view = 6; fm1_ms += 1000u; TICKS(2);
+            STRIKE(&list.m[3]); TICKS(6);
+            for (n = 0, y = 0; y < WF_H; y++) n += wf_marked(y) != 0u;
+            if (n != 1u) { printf("FAIL motion: %u waterfall rows are marked after one strike (1 wanted)\n", n); bad++; }
+            if (wf_scale(0) != 256u || wf_scale(WF_H - 1u) < 130u || wf_scale(WF_H - 1u) > 200u) { printf("FAIL motion: the waterfall's fade is %u..%u\n", wf_scale(0), wf_scale(WF_H - 1u)); bad++; }
+            page(base, "motion-waterfall-marked", PG_TONE);
+            ui_tone_view = 7; TICKS(2);
+            for (n = 0, k = 0; k < MO_ORP; k++) n += mo_obon[k] != 0u;
+            if (!n) { printf("FAIL motion: no ripple on the orbit after a strike\n"); bad++; }
+            page(base, "motion-orbit-ripple", PG_TONE);
+            TICKS(20);
+            for (n = 0, k = 0; k < MO_ORP; k++) n += mo_obon[k] != 0u;
+            page(base, "motion-orbit-later", PG_TONE);
+            if (n) { printf("FAIL motion: the orbit's ripple is still on one second later\n"); bad++; }
+            SILENCE(); ui_tone_view = 6; TICKS(100);
+            for (n = 0, y = 0; y < WF_H; y++) n += wf_marked(y) != 0u;
+            if (n) { printf("FAIL motion: %u rows still marked after they scrolled away\n", n); bad++; }
+            SILENCE(); ui_tone_view = 0;
+
+            /* the page wipe: another page is rubbed out from the left in six steps, then the call lets the page be drawn */
+            ui_page = PG_MAKE; palette_set(0); ui_head(); ui_draw_page(); mo_key = mo_page_key(); mo_wipe = 0;
+            n = mo_wipe_run(fm1_ms, 1);
+            if (n) { printf("FAIL motion: a wipe began for the page that is already shown\n"); bad++; }
+            ui_page = PG_TONE;
+            for (n = 0, y = 0; y < 8u; y++) {
+                fm1_ms += 22u;
+                if (!mo_wipe_run(fm1_ms, 1)) break;
+                n++;
+                if (y == 2u) shot(base, "motion-wipe-mid");
+            }
+            if (n < 6u || n > 7u) { printf("FAIL motion: the wipe ran %u calls (6 or 7 wanted)\n", n); bad++; }
+            for (n = 0, y = 24; y < 222u; y++) for (x = 0; x < 240u; x++) n += fb[y * 240u + x] != C_BG;
+            if (n) { printf("FAIL motion: %u marks of the old page left when the wipe ended\n", n); bad++; }
+            if (mo_wipe_run(fm1_ms + 5u, 0)) { printf("FAIL motion: the wipe went on after it ended\n"); bad++; }
+            mo_key = 0xFFFFFFFFu; ui_page = PG_FX;
+            if (mo_wipe_run(fm1_ms, 1)) { printf("FAIL motion: the first page drawn after start-up began a wipe\n"); bad++; }
+            mo_key = mo_page_key();
+
+            /* the start-up: the rings go out from the bell, and are gone by the end */
+            ui_splash(0);
+            ui_splash_bell(5000);                                       /* (no ring: the bell alone) */
+            for (n0 = 0, y = 40; y < 112u; y++) for (x = 0; x < 240u; x++) n0 += fb[y * 240u + x] != C_BG;
+            ui_splash_bell(700); shot(base, "motion-startup-rings-700");
+            for (n = 0, y = 40; y < 112u; y++) for (x = 0; x < 240u; x++) n += fb[y * 240u + x] != C_BG;
+            if (n <= n0) { printf("FAIL motion: the bell shows no rings at 0.7 s (%u, %u)\n", n, n0); bad++; }
+            ui_splash_bell(1300); shot(base, "motion-startup-rings-1300");
+            ui_splash_bell(2700);
+            for (n = 0, y = 40; y < 112u; y++) for (x = 0; x < 240u; x++) n += fb[y * 240u + x] != C_BG;
+            if (n != n0) { printf("FAIL motion: the rings left marks on the bell screen after they had gone (%u, %u)\n", n, n0); bad++; }
+
+            /* the standby: the shutter, step by step, ends as the standby page does */
+            ui_standby(); memcpy(keep, fb, sizeof keep);
+            ui_page = PG_MAKE; palette_set(0); ui_head(); ui_draw_page();
+            for (k = 1; k <= SB_STEPS; k++) {
+                ui_standby_step(k);
+                if (k == 3u) shot(base, "motion-shutter-3");
+                if (k == 8u) shot(base, "motion-shutter-8");
+                if (k == 9u) shot(base, "motion-shutter-line");
+            }
+            if (memcmp(keep, fb, sizeof keep)) { printf("FAIL motion: the shutter does not end as the standby page does\n"); bad++; }
+            shot(base, "motion-standby-after-shutter");
+        }
+#undef RIPPLE_SHOT
 #undef TICKS
 
         /* the hidden features: a pinned ring on the map, the keyboard and the scope (the tuner's target), a frozen trace, the picker */

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* Two more pictures of what sounds now, for the TONE page (3.1.0). Integers only, no 64-bit division, nothing from the chip.
+/* Two more pictures of what sounds now, for the TONE page (3.1.0; more motion in 3.2.0). Integers only, no 64-bit division, nothing from the chip.
  *
  *   WATERFALL  the live spectrum over time: the spectrum's own bars (8 octaves from 100 Hz, level over 66 dB) laid down one
  *              row at a time and scrolling away, 80 rows of 50 ms, so four seconds. A struck ring is a bright line that thins
@@ -8,6 +8,10 @@
  *              the top and a step of a semitone every 30 degrees. Each sounding partial is a dot where its pitch falls; the
  *              dot is larger and darker the louder it is, and it fades for about a second after the partial is gone. Partials
  *              of a bell that are not on a note of the scale fall between the labels, which is how an inharmonic ring looks.
+ *
+ * 3.2.0: the waterfall's older rows are dimmer (the picture fades as it scrolls away) and a strike is a small tick at both edges
+ * of its row; the orbit has a slow arm that turns once in twelve seconds, and a struck ring sends a ripple out from its first
+ * partial's place (setmotion.h keeps the ripples).
  *
  * What a picture reads is the voices' own partial data (rs_v), the way the spectrum and the sand do. The pictures' buffers
  * (about 10 KB) are in the pool, which is zero at boot, so they take nothing from the 96 KB of RAM. */
@@ -22,12 +26,15 @@
 static uint8_t wf_rows[WF_H][WF_W / 2u] __attribute__((section(".pool")));   /* two 4-bit levels a byte; zero at boot */
 static uint32_t wf_head, wf_ready, wf_last;
 static uint16_t wf_pal[16] __attribute__((section(".pool")));
+static uint8_t wf_mk[WF_H] __attribute__((section(".pool")));          /* 1: a ring was struck at this row */
+static uint32_t wf_next;                        /* a ring was struck since the last row: the next row is marked */
 
 static void wf_clear(void)
 {
     uint32_t y, x;
-    for (y = 0; y < WF_H; y++) for (x = 0; x < WF_W / 2u; x++) wf_rows[y][x] = 0;
+    for (y = 0; y < WF_H; y++) { wf_mk[y] = 0; for (x = 0; x < WF_W / 2u; x++) wf_rows[y][x] = 0; }
     wf_head = 0;
+    wf_next = 0;
     wf_ready = 1;
 }
 static void wf_palette(void)                    /* level 1..12 teal laid over paper, 13..15 on towards ink; 0 is nothing drawn */
@@ -58,12 +65,17 @@ static void wf_push(const vz_spec *s)
 {
     uint32_t x;
     wf_head = (wf_head + 1u) % WF_H;
+    wf_mk[wf_head] = (uint8_t)wf_next;
+    wf_next = 0;
     for (x = 0; x + 1u < WF_W; x += 2u) {
         uint32_t a = ((uint32_t)s->cur[x] * 15u + 79u) / 80u;
         uint32_t b = ((uint32_t)s->cur[x + 1u] * 15u + 79u) / 80u;
         wf_rows[wf_head][x >> 1] = (uint8_t)(a | (b << 4));
     }
 }
+/* the brightness of a row as it ages (Q8, the newest 256, the oldest a little over half): the picture fades as it scrolls away */
+static uint32_t wf_scale(uint32_t row) { return 256u - row * 11u / 8u; }
+static uint32_t wf_marked(uint32_t row) { return wf_mk[(wf_head + WF_H - row) % WF_H]; }
 /* the level (0..15) at a column of a row, the newest row being 0 */
 static uint32_t wf_at(uint32_t row, uint32_t x)
 {
@@ -95,16 +107,24 @@ static void ob_init(void)
 }
 static int32_t ob_radius(uint32_t o) { return 7 + (int32_t)(o * 5u); }          /* 7, 12, 17, 22, 27, 32, 37, 42 */
 
-/* one sounding partial: its pitch in millihertz and its amplitude in Q30 */
-static void ob_add(ob_t *s, uint32_t mhz, uint32_t a)
+/* where a pitch (millihertz) falls: its orbit and its step round it */
+static void ob_where(uint32_t mhz, uint32_t *orbit, uint32_t *bstep)
 {
-    int32_t lg = vz_log2(mhz) - vz_log2(16352u) + 341, db, lv;      /* octaves above C0, Q16, and half a step so a note lands in its own */
-    uint32_t oc, bi;
+    int32_t lg = vz_log2(mhz) - vz_log2(16352u) + 341;              /* octaves above C0, Q16, and half a step so a note lands in its own */
+    uint32_t oc;
     if (lg < 0) lg = 0;
     oc = (uint32_t)lg >> 16;
     oc = oc < 2u ? 0u : oc - 2u;
     if (oc >= OB_O) oc = OB_O - 1u;
-    bi = (((uint32_t)lg & 0xFFFFu) * OB_B) >> 16;
+    *orbit = oc;
+    *bstep = (((uint32_t)lg & 0xFFFFu) * OB_B) >> 16;
+}
+/* one sounding partial: its pitch in millihertz and its amplitude in Q30 */
+static void ob_add(ob_t *s, uint32_t mhz, uint32_t a)
+{
+    int32_t db, lv;
+    uint32_t oc, bi;
+    ob_where(mhz, &oc, &bi);
     db = vz_dbq8(vz_log2(a) - 30 * 65536);
     lv = ((db + 78 * 256) * 255) / (66 * 256);                       /* -78 dB to -12 dB, as the spectrum */
     if (lv < 1) lv = 1;

@@ -308,6 +308,18 @@ whose partials are not on the notes of the scale scatters between the labels, wh
 sounding and the partials sounding. The two pictures read the voices' own partial data, as the spectrum and the sand do, with integers only; their
 buffers (about 10 KB) are in the pool, so RAM grows by about 20 bytes. The site does not draw these two.
 
+**Motion (3.2.0),** in `firmware/src/setmotion.h`, the main loop and the two pictures above. All of it is small and slow, and every step is one call
+that returns at once. **The ripple:** the strikes are read from the voices' event queue (`rs_q`), so a key, a track, the arp and MIDI show the same; a
+struck ring starts a spot of teal on the rule under the tab bar (rows 21 to 23 of the screen) at the ring's place on the pitch strip
+(`chart_x`), which runs out both ways and fades in 0.9 s; four at once at most. **The wipe:** when the page (or the TONE view) to be drawn is not the
+one drawn last, the page area (rows 24 to 221, never the tab bar or the status line) is rubbed out from the left in six steps of 22 ms, 40 columns a
+step, with a teal edge in front; the first page after the start-up and a page drawn again do not wipe. **The bell:** every 50 ms during the
+start-up a 240 by 72 strip is drawn again with three rings (one every 450 ms, each living 1.35 s) round the bell. **The shutter:** the standby
+steps every 40 ms: eight steps of 14 rows from the top and the bottom with a teal edge, a thin line, then the standby page and the backlight
+off; a touch at any step wakes it. **The waterfall** scales each row's level by its age (256 for the newest to about 148) and marks a struck row
+with a tick of five pixels at each edge; **the orbit** draws an arm (one step of 96 every 125 ms, with a three-step trail) and a ripple of up to
+sixteen pixels round a struck ring's first partial. RAM grows by about 116 bytes (the ripples' and the wipe's state), the pool by 80 (the marks).
+
 **The FM-1 in a browser.** `tools/build_web.py` compiles the app's own main loop (`firmware/src/dinghy.c`, a few `DINGHY_WEB` lines make `app_main` a
 function that does one pass per call; the chip build is textually unchanged) with `clang --target=wasm32` to a freestanding WebAssembly module of about 280 KB
 (95 KB gzipped, no imports, no libc). `firmware/web/host_web.c` plays the part of the board: the 240 x 240 screen, 27 keys, 14 buttons and 7
@@ -624,7 +636,7 @@ On a computer (each is a script in `tests/`; the release workflow runs them):
 - **The chip's rules.** `tests/chip_rules.py` compiles the new code for a 32-bit soft-float target and finds no float
   or 64-bit division helper. Compiled as the real app (without the hardware headers' chip-only instructions), RAM
   `.data` + `.bss` comes to about 94 KB of the 96 KB budget (95,336 bytes at 3.0, 196 more than at 2.9's 95,140: the rhythm's settings, 24 bytes, and the engine's queue and state, which `dinghy.c`'s own order and flags (about 50 bytes) are not in; 95,140 bytes at 2.9, 344 more than at 2.8's 94,796 (the voices' glide, a wider event, HANDS' settings; the app's own chord tags, 384 bytes, and its hold and glide state are in `dinghy.c`, which this measure leaves out); 94,796 bytes at 2.8, 428 more than at 2.7's 94,368: the touch's settings, each voice's hold and bloom, the eight drawbar gains and the screen's levels; 94,368 bytes at 2.7, 404 more than at 2.6's 93,964: the voices' envelope, the LFO and filter state, a wider tag for each held note; 93,964 bytes at 2.6, 1,736 more than at 2.5's 92,228: the fifth track's list, a table of notes by five, the set code's reply; 84 more at 2.5 than at 2.4; about 67 KB before FX and the tracks, which add 23 KB, 22 of
-  them the effects' lines, and 1.3 KB for the tools; the symbols are constants in flash, about 2 KB); the screen strip is in the pool. 3.1.0 adds about 20 bytes (the waterfall's and the orbit's buffers, about 10 KB, are in the pool). It is tight. If the real build runs out, `FX_EN` in `setfx.h`
+  them the effects' lines, and 1.3 KB for the tools; the symbols are constants in flash, about 2 KB); the screen strip is in the pool. 3.1.0 adds about 20 bytes (the waterfall's and the orbit's buffers, about 10 KB, are in the pool), 3.2.0 about 116 more (the ripples' and the wipe's state; 80 bytes of marks are in the pool). It is tight. If the real build runs out, `FX_EN` in `setfx.h`
   is the echo's line: 6144 saves 4 KB and shortens the longest echo to 278 ms.
 
 Not checked:
@@ -650,7 +662,7 @@ Not checked:
   its build rules. The RAM figure above is from a host compile of the same rules; the real RAM and flash figures are in that build's log.
 - **The app's main loop has run on a computer, never on the chip.** Until 3.1.0 it was only compiled. The WebAssembly build runs the real
   `dinghy.c` loop with a fake clock: `tests/web_test.mjs` drives it in node (start-up, every EDIT view in every way with every knob, the ARP tap,
-  standby and wake, the sound and the lights, the saved settings, 34 checks) and the panel was looked at in a headless Chrome. That is the
+  standby and wake, the sound and the lights, the saved settings, the motion of 3.2.0, 45 checks) and the panel was looked at in a headless Chrome. That is the
   app's logic and drawing, not the chip's timing, its flash, its backlight or its keys' feel. The template's own host harness
   (`tests/run_host.sh`) is a second way to run it; `tests/scripts/setmaker.txt` and `tracks_fx.txt` are written for it, and its other
   scripts (`basics.txt`, `midi.txt`) expect the old sine synth with pitch bend and sustain, and will fail on the changes above.
