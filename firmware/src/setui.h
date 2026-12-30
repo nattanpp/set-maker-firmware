@@ -14,6 +14,7 @@
 #define SETUI_H
 #include "setviz.h"                             /* the pictures made from a ring */
 #include "setsand.h"                            /* the sand on a plate, from what sounds now */
+#include "setlive.h"                            /* the waterfall and the orbit: more pictures of what sounds now */
 #include "setscope.h"                           /* the output's last 20 ms, and the tuner */
 #include "setrhythm_run.h"                       /* the arpeggio and the steps (their state the pages show) */
 
@@ -54,7 +55,7 @@ static uint32_t ui_ar_row;                      /* ARP: its row (0..5) */
 static uint32_t ui_key_i;                       /* KEYBOARD: the key under the cursor (0..26) */
 static uint32_t ui_pin = 0xFFu;                 /* the pinned ring (0xFF none): SEL held on TONE, MAP, KEYS; the interval and the tuner use it */
 static uint32_t ui_sc_hold;                     /* the scope is frozen (ENV on the scope) */
-static uint32_t ui_tone_view;                     /* the TONE page's views: 0 partial bars, 1 bowl, 2 fade, 3 spectrum, 4 sand, 5 scope (EDIT turns through them) */
+static uint32_t ui_tone_view;                     /* the TONE page's views: 0 partial bars, 1 bowl, 2 fade, 3 spectrum, 4 sand, 5 scope, 6 waterfall, 7 orbit (EDIT turns through them) */
 static const char *ui_msg;                      /* a short note on the hint line, until ui_msg_until */
 static uint32_t ui_msg_until;
 static uint8_t trk_wait;                        /* the loops are on but the clock is stopped */
@@ -332,7 +333,7 @@ static void ui_picker(uint32_t sel)
 }
 /* ---- the start-up screen and the standby screen (3.0.1). The start-up shows the bell, the name and the version for 1.8 s, or until a
  * touch, with a bar of eight segments that fills; the standby is the screen put out (and, on the FM-1, its backlight: dinghy.c). */
-#define SM_VERSION "3.0.1"
+#define SM_VERSION "3.1.0"
 #define SPLASH_MS 1800u
 #define C_NIGHT RGB(0, 0, 0)
 static void ui_splash(uint32_t step)            /* step 0: the whole screen; 1 to 8: only the bar, that many segments full */
@@ -692,7 +693,7 @@ static vz_vib ui_vb;
 static vz_fade ui_fd;
 static vz_spec ui_sp;
 static sd_t ui_sd;
-#define TONE_VIEWS 6u
+#define TONE_VIEWS 8u
 
 static void ui_spec_draw(void)                  /* the live spectrum, redrawn on its own every few frames */
 {
@@ -740,6 +741,67 @@ static void ui_sand_draw(uint32_t step)
     }
     for (i = 0; i < SD_N; i++) cv_rect(ui_sd.x[i], ui_sd.y[i], 2, 2, C_ACT);
     cv_blit((uint32_t)(240 - S) / 2u, 46);
+}
+
+static void ui_wf_draw(uint32_t step)           /* the waterfall: the spectrum's rows, the newest at the top */
+{
+    uint32_t y, x;
+    if (!ui_sp.w) vz_spec_init(&ui_sp, 224, 80);
+    wf_touch(fm1_ms);
+    if (step && !ui_sc_hold) { vz_spec_voices(&ui_sp); wf_push(&ui_sp); }
+    cv_begin(WF_W, WF_H, C_BG);
+    for (y = 0; y < WF_H; y++)
+        for (x = 0; x < WF_W; x++) {
+            uint32_t lv = wf_at(y, x);
+            if (lv) cv_pset((int32_t)x, (int32_t)y, wf_pal[lv]);
+        }
+    cv_blit(8, 44);
+}
+static void ui_orb_draw(uint32_t step)          /* the orbit: the pitch wheel, a dot for each partial that sounds */
+{
+    static const uint8_t NB[7] = {0, 16, 32, 40, 56, 72, 88};
+    static const char *const NN[7] = {"C", "D", "E", "F", "G", "A", "B"};
+    int32_t cx = OB_S / 2, cy = OB_S / 2;
+    uint32_t o, b, i;
+    if (!ob_ready) ob_init();
+    if (step) ob_step(&ob_s);
+    cv_begin(OB_S, OB_S, C_BG);
+    for (o = 0; o < OB_O; o++) {                /* the orbits: a ring of faint points, a darker one at every semitone */
+        int32_t R = ob_radius(o);
+        for (b = 0; b < OB_B; b++)
+            cv_pset(cx + (((int32_t)ob_sn[b] * R + 16384) >> 15), cy - (((int32_t)ob_cs[b] * R + 16384) >> 15),
+                    (b & 7u) == 0u ? C_RIM : C_BAR);
+    }
+    for (i = 0; i < 7u; i++) {                  /* the notes of C major round the edge, C in ink */
+        int32_t w = ty_w(NN[i], 1), R = 48;
+        b = NB[i];
+        ty_text(cx + (((int32_t)ob_sn[b] * R + 16384) >> 15) - w / 2, cy - (((int32_t)ob_cs[b] * R + 16384) >> 15) - 2,
+                NN[i], i == 0u ? C_INK : C_MID, 1);
+    }
+    for (o = 0; o < OB_O; o++) {                /* the partials, the outer orbits last */
+        int32_t R = ob_radius(o);
+        for (b = 0; b < OB_B; b++) {
+            uint32_t c = ob_s.c[o][b], sz;
+            int32_t px, py;
+            if (!c) continue;
+            sz = ob_size(c);
+            px = cx + (((int32_t)ob_sn[b] * R + 16384) >> 15) - (int32_t)(sz >> 1);
+            py = cy - (((int32_t)ob_cs[b] * R + 16384) >> 15) - (int32_t)(sz >> 1);
+            cv_rect(px, py, (int32_t)sz, (int32_t)sz, ob_col(c));
+        }
+    }
+    cv_blit((uint32_t)(240 - OB_S) / 2u, 46);
+}
+static void ui_orb_text(uint32_t force)         /* what the orbit follows: how many rings and partials sound now */
+{
+    static uint32_t last = 0xFFFFFFFFu;
+    uint32_t now = (ob_s.parts ? 1u : 0u) | (ob_s.rings << 1) | (ob_s.parts << 8);
+    if (!force && now == last) return;
+    last = now;
+    st_begin(156, 22);
+    if (ob_s.parts) { ui_ro(40, 2, GL_TONE, fm_u(ob_s.rings), 0, C_INK); ui_ro(136, 2, GL_PARTS, fm_u(ob_s.parts), 0, C_INK); }
+    else { const char *w = "NOTHING SOUNDS"; ty_text(120 - ty_w(w, 2) / 2, 5, w, C_OFF, 2); }
+    st_end();
 }
 static void ui_scope_live(void);                /* (settools.h) */
 
@@ -797,6 +859,19 @@ static void ui_tone_pic(const sp_mem *m, const rs_ring *r)     /* the views afte
         ui_sand_text(1);
     } else if (ui_tone_view == 5u) {            /* the output's last 20 ms, and a tuner for the ring that sounds */
         ui_scope_live();
+    } else if (ui_tone_view == 6u) {            /* the spectrum over the last four seconds */
+        ui_wf_draw(0);
+        st_begin(126, 20);
+        ui_axis(24, 116, 208, 0);
+        st_end();
+        st_begin(154, 20);
+        gl_draw(GL_SPECTRUM, 8, 2, C_ACT);
+        ty_text(30, 5, "LAST 4 SECONDS", C_MID, 2);
+        if (ui_sc_hold) gl_draw(GL_FREEZE, 214, 2, C_INK);
+        st_end();
+    } else if (ui_tone_view == 7u) {            /* a pitch wheel: one orbit an octave, a dot for each partial */
+        ui_orb_draw(1);
+        ui_orb_text(1);
     } else {                                    /* what sounds now */
         ui_spec_draw();
         st_begin(126, 20);
@@ -821,6 +896,13 @@ static void ui_tone(void)
         ui_title(GL_TONE, "Tone");
         ui_title_end();
         st_begin(84, 32); gl_draw_s(GL_LEFT, 104, 0, C_OFF, 2); st_end();
+        {                                       /* (3.0.2) say why: a blank page looked like a broken one */
+            const char *w1 = "THE SET IS EMPTY", *w2 = "PRESS HOME TO MAKE";
+            st_begin(124, 28);
+            ty_text(120 - ty_w(w1, 2) / 2, 0, w1, C_MID, 2);
+            ty_text(120 - ty_w(w2, 2) / 2, 16, w2, C_TXT, 2);
+            st_end();
+        }
         ui_hint(GL_N, GL_N, GL_CUTOFF, GL_N, GL_N, GL_N);
         return;
     }
@@ -834,7 +916,7 @@ static void ui_tone(void)
     ui_title_end();
     if (ui_tone_view) {
         ui_tone_pic(m, r);
-        ui_hint(GL_PARTS, GL_FADE, GL_CUTOFF, GL_DAMP, GL_STRIKE, ui_tone_view == 5u ? GL_FREEZE : GL_ASONE);
+        ui_hint(GL_PARTS, GL_FADE, GL_CUTOFF, GL_DAMP, GL_STRIKE, (ui_tone_view == 5u || ui_tone_view == 6u) ? GL_FREEZE : GL_ASONE);
         return;
     }
     st_begin(44, 22);
@@ -1519,6 +1601,8 @@ static void ui_tone_live(void)                  /* what moves on its own: called
     if (ui_tone_view == 3u) ui_spec_draw();
     else if (ui_tone_view == 4u) { ui_sand_draw(1); ui_sand_text(0); }
     else if (ui_tone_view == 5u) ui_scope_live();
+    else if (ui_tone_view == 6u) ui_wf_draw(1);
+    else if (ui_tone_view == 7u) { ui_orb_draw(1); ui_orb_text(0); }
 }
 
 /* the buttons that step through views: HOME on the make page and its two tools, SEQ on the exhibition, the tracks and the lanes */

@@ -88,6 +88,8 @@ static uint32_t lt_env(void)
     case PG_ARP: return set.hands.hold != 0u;                  /* HOLD: it plays on its own */
     case PG_STEPS: return !rh_step_on(set.rhythm.step[rr_cur & 15u]);   /* the step under the cursor is a rest */
     case PG_SCULPT: { uint32_t i, n = 0; for (i = 0; i < 8u; i++) n += set.touch.bar[i] != 0u; return n == 1u && set.touch.bar[ui_sc_bar % 8u]; }   /* this one alone */
+    case PG_TONE: if (ui_tone_view == 5u || ui_tone_view == 6u) return ui_sc_hold != 0u;   /* the trace is frozen */
+        return pb_on && pb_kind == 2u;
     default: return pb_on && pb_kind == 2u;
     }
 }

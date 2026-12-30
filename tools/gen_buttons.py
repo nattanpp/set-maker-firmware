@@ -46,7 +46,7 @@ CARDS = [
     ("everywhere-pages", "Every page: moving about", "make", "picker-4", None, [
         ("HOME", "make", "MAKE. Again: PITCH MAP, again: KEYBOARD. It acts when it is let go. Held, with SELECT turned: the page picker, and letting go goes to the page shown."),
         ("SAVE", "label", "LABEL."),
-        ("EDIT", "tone", "TONE. Again: the next picture (bars, bowl, decay, spectrum, sand, scope). Held 0.7 s: the scope; held again: back to the bars."),
+        ("EDIT", "tone", "TONE. Again: the next picture (bars, bowl, decay, spectrum, sand, scope, waterfall, orbit). Held 0.7 s: the scope; held again: back to the bars."),
         ("SEQ", "exhib", "EXHIBITION. Again: TRACKS, again: LANES. Held 0.7 s: LANES; held again: back to EXHIBITION."),
         ("FX", "fx", "Tap: EFFECTS, and back to where you were. Held 0.7 s: reset the page you are on (each card says what that does)."),
         ("LFO", "voice", "Tap: VOICE; again: LFO; again: TOUCH; again: SCULPT; again: HANDS; again: back to where you were. It acts when it is let go. Held 0.7 s: HELP, four cards (the panel, what is hidden, the symbols, about; SELECT or ALGORITHM turns them); held again: back to MAKE."),
@@ -142,6 +142,26 @@ CARDS = [
         ("SEL", "strike", "Strike the ring (held 0.7 s: pin it). A pinned ring is what the tuner measures against, within 10 cents; without a pin it is the way's target."),
         ("ENV", "freeze", "Freeze the trace to read it; again: let it run. Leaving the page lets it run."),
         ("EDIT", "scope", "Held 0.7 s: back to the bars."),
+    ]),
+    ("waterfall", "TONE: waterfall", "spectrum", "waterfall-gathering-chord", "SEL lit while the ring sounds; ENV lit while the picture is frozen.", [
+        ("SELECT", None, "The ring: next, or before."),
+        ("K1", "parts", "Partials heard (1 to 8)."),
+        ("K2", "fade", "Decay (x0.25 to x4)."),
+        ("K3", "cutoff", "Brightness: the filter's cutoff (see VOICE)."),
+        ("K4", "damp", "Damping, on or off."),
+        ("SEL", "strike", "Strike the ring (held 0.7 s: pin it). The picture is the spectrum of everything that sounds, one row every 50 ms, the newest at the top and four seconds in all: a struck ring is a line that thins as its partials die."),
+        ("ENV", "freeze", "Freeze the picture to read it; again: let it run. Leaving the page lets it run."),
+        ("EDIT", "tone", "Again: the next picture. Held 0.7 s: the scope."),
+    ]),
+    ("orbit", "TONE: orbit", "tone", "orbit-gathering-chord", "SEL lit while the ring sounds.", [
+        ("SELECT", None, "The ring: next, or before."),
+        ("K1", "parts", "Partials heard (1 to 8)."),
+        ("K2", "fade", "Decay (x0.25 to x4)."),
+        ("K3", "cutoff", "Brightness: the filter's cutoff (see VOICE)."),
+        ("K4", "damp", "Damping, on or off."),
+        ("SEL", "strike", "Strike the ring (held 0.7 s: pin it). The wheel is the pitch of everything that sounds: one orbit for each octave, the highest outside, and round it the note, C at the top. Each partial is a dot, larger and darker the louder it is, and it fades for about a second after it is gone."),
+        ("ENV", "asone", "Play the set as one; again: stop."),
+        ("EDIT", "tone", "Again: back to the bars. Held 0.7 s: the scope."),
     ]),
 
     ("exhibition", "EXHIBITION", "exhib", "exhib-four-sel3", "SEL and ENV lit when the selected way's set is made.", [
@@ -303,8 +323,9 @@ CARDS = [
 ]
 
 # the chips each card draws: K1 to K4, SEL, ENV in that order (N: none); where a page draws a different last chip for a view, a source pattern follows
-HINT_SRC_ENV = {"scope": "ui_tone_view == 5u ? GL_FREEZE : GL_ASONE"}
-CHIP_CARDS = {"make-control", "make-correction", "make-gathering", "make-ordering", "map", "keys", "tone", "scope", "exhibition",
+HINT_SRC_ENV = {"scope": "(ui_tone_view == 5u || ui_tone_view == 6u) ? GL_FREEZE : GL_ASONE",
+                "waterfall": "(ui_tone_view == 5u || ui_tone_view == 6u) ? GL_FREEZE : GL_ASONE"}
+CHIP_CARDS = {"make-control", "make-correction", "make-gathering", "make-ordering", "map", "keys", "tone", "scope", "waterfall", "orbit", "exhibition",
               "tracks", "lanes", "voice", "lfo", "touch", "sculpt", "hands", "arp", "steps", "fx", "global"}
 CHIP_ORDER = ("K1", "K2", "K3", "K4", "SEL", "ENV")
 
@@ -322,7 +343,7 @@ def glyph_word(g):
 def markdown():
     L = []
     L.append("# The FM-1 panel, page by page\n")
-    L.append("Every button, knob and key, on every page, as the SET-MAKER firmware 3.0.1 does it. Each card is the page's screen as the device")
+    L.append("Every button, knob and key, on every page, as the SET-MAKER firmware 3.1.0 does it. Each card is the page's screen as the device")
     L.append("draws it, and beside it each control with the symbol its chip carries on that screen. The chips are checked against the screens'")
     L.append("code (`python3 tools/gen_buttons.py --check`); the sentences come from reading `firmware/src/dinghy.c`, and none of it has been")
     L.append("run on an FM-1 yet. Made by `tools/gen_buttons.py`; do not edit this file by hand.\n")

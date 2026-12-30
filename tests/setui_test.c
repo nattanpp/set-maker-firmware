@@ -287,6 +287,46 @@ int main(int argc, char **argv)
         page(base, "scope-gathering-chord", PG_TONE);
         SILENCE(); ui_tone_view = 0; way_pick(WAY_CONTROL);
 
+        /* WATERFALL and ORBIT (3.1.0): nothing sounding, a ring struck and left to ring, a chord, a frozen waterfall */
+#define TICKS(n_) do { uint32_t t_; for (t_ = 0; t_ < (n_); t_++) { FEED(9); fm1_ms += 50u; ui_tone_live(); } } while (0)
+        way_pick(WAY_CONTROL); recompute(); ui_tone_i = 3; wf_ready = 0; ob_ready = 0; SILENCE();
+        ui_tone_view = 6; fm1_ms += 1000u; page(base, "waterfall-silent", PG_TONE);
+        STRIKE(&list.m[3]); TICKS(4); page(base, "waterfall-struck", PG_TONE);
+        TICKS(36); page(base, "waterfall-ringing", PG_TONE);
+        {   /* the newest row has partials in it, and an older row too */
+            uint32_t x, seen0 = 0, seen30 = 0;
+            for (x = 0; x < WF_W; x++) { seen0 += wf_at(0, x) != 0u; seen30 += wf_at(30, x) != 0u; }
+            if (!seen0 || !seen30) { printf("FAIL waterfall: a ring is sounding but a row is empty (%u, %u)\n", seen0, seen30); bad++; }
+        }
+        ui_sc_hold = 1; TICKS(10); page(base, "waterfall-frozen", PG_TONE);
+        {   /* frozen: the rows did not move */
+            uint32_t h0 = wf_head;
+            TICKS(3);
+            if (wf_head != h0) { printf("FAIL waterfall: it moved while frozen\n"); bad++; }
+        }
+        ui_sc_hold = 0; SILENCE(); TICKS(90); page(base, "waterfall-quiet-again", PG_TONE);
+        {   /* all rows have scrolled away: the picture is empty again */
+            uint32_t x, y, n0 = 0;
+            for (y = 0; y < WF_H; y++) for (x = 0; x < WF_W; x++) n0 += wf_at(y, x) != 0u;
+            if (n0) { printf("FAIL waterfall: %u marks left 4.5 s after the sound stopped\n", n0); bad++; }
+        }
+        ui_tone_view = 7; ob_ready = 0; SILENCE(); TICKS(2); page(base, "orbit-silent", PG_TONE);
+        STRIKE(&list.m[3]); TICKS(3); page(base, "orbit-struck", PG_TONE);
+        if (!ob_s.parts || !ob_s.rings) { printf("FAIL orbit: a ring is sounding but the wheel shows none\n"); bad++; }
+        TICKS(60); page(base, "orbit-later", PG_TONE);
+        SILENCE(); TICKS(40); page(base, "orbit-faded", PG_TONE);
+        {   /* the dots fade out after the sound */
+            uint32_t o, b2, n0 = 0;
+            for (o = 0; o < OB_O; o++) for (b2 = 0; b2 < OB_B; b2++) n0 += ob_s.c[o][b2] != 0u;
+            if (n0 || ob_s.parts) { printf("FAIL orbit: %u dots left two seconds after the sound stopped\n", n0); bad++; }
+        }
+        way_pick(WAY_GATHERING); for (k = 0; k < GAT_CHIPS; k++) if (!chip_get(k)) chip_toggle(k);
+        recompute(); ui_tone_i = 2; STRIKE(&list.m[2]); STRIKE(&list.m[8]); TICKS(4);
+        page(base, "orbit-gathering-chord", PG_TONE);
+        ui_tone_view = 6; TICKS(30); page(base, "waterfall-gathering-chord", PG_TONE);
+        SILENCE(); ui_tone_view = 0; way_pick(WAY_CONTROL); recompute();
+#undef TICKS
+
         /* the hidden features: a pinned ring on the map, the keyboard and the scope (the tuner's target), a frozen trace, the picker */
         recompute(); ui_tone_i = 3; ui_pin = list.m[8].ring; set.bank = 0; ui_key_i = 7;
         page(base, "map-pinned", PG_MAP);

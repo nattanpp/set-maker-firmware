@@ -106,6 +106,11 @@ int main(void)
     for (i = 0; i < GAT_CHIPS; i++) if (chip_get(i)) chip_toggle(i);
     recompute();
     CK("no chip on: nothing kept, everything left out", res.nset == 0u && res.ntray == SM_N && list.n == 0u);
+    for (i = 0; i < GAT_CHIPS; i++) if (!chip_get(i)) chip_toggle(i);
+    set.left_out = 1; recompute();
+    CK("3.0.2: hearing what the set left out, when nothing was left out, keeps the set (the keys and EDIT stay alive)", set.left_out == 0u && list.n > 0u && res.ntray == 0u, "left_out %u, %u rings, tray %u", (unsigned)set.left_out, (unsigned)list.n, (unsigned)res.ntray);
+    for (i = 0; i < GAT_CHIPS; i++) if (chip_get(i)) chip_toggle(i);
+    set.left_out = 0; recompute();
     mk_reset(); recompute();
     CK("FX is the default boundary", res.nset == 60u);
 

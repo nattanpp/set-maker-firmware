@@ -16,7 +16,7 @@ Firmware for the M-VAVE FM-1 that carries the whole of [Set-maker](https://www.s
 - **A label** for every set, in seven lines, derived from the set and never typed in.
 - **An exhibition** of four collected sets, played as a concert, all as one, layered, in sequence or in dialogue.
 - **Tracks and lanes.** Each collected set, and a fifth track of the rings none of them kept, loops on the tempo with its own level, mute and solo.
-- **Pictures of one ring:** a bowl, a plate with sand, the fade of its partials, a live spectrum, and a scope with a tuner.
+- **Pictures of one ring:** a bowl, a plate with sand, the fade of its partials, a live spectrum, a scope with a tuner, a waterfall of the spectrum over four seconds and an orbit, a pitch wheel with a dot for every partial that sounds.
 - **Four effects** that never move a pitch: boundary, drive, echo and room.
 - **Set codes** that move one way's settings between the site and the FM-1 over USB MIDI.
 - **Exhibition mode:** left alone, the FM-1 plays the collected sets by itself.
@@ -25,26 +25,28 @@ Firmware for the M-VAVE FM-1 that carries the whole of [Set-maker](https://www.s
 - **Touch and sculpt (2.8).** The screen as an instrument. TOUCH makes a strike feel the hand: the speed of your playing sets how hard a ring is struck (the FM-1's keys have no pressure), a soft strike darkens it, a held key blooms one partial at a time, and no two strikes are quite alike. SCULPT shows a ring's eight partials as drawbars you move while it rings, with a slope across them and a light that sweeps along them (an LFO can drive it). A ring's pitch is never touched.
 - **Hands (2.9).** Keys that stay down (hold), a key that sounds the rings next to it in the set (a chord: each exactly as measured) or, in the free mode, semitones above it, and a glide in the free mode. KNOB 3 is the brightness now, never the volume; the software level is on GLOBAL.
 - **Rhythm (3.0).** The set plays itself on the clock. ARP is an arpeggio over the keys you hold (up, down, up and down, as played, random; a quarter to a thirty-second; one to four ranges; gate; swing; hold). STEPS is a sixteen-step sequencer (rests, accents, a place up the set's list for each step, a dice, and a write mode where the keys you strike write the steps). In the set mode a note is a ring of the set, exactly as measured; only the free mode moves pitch. The whole keyboard now plays: a key past the set's end plays the set again from its start (HANDS, KEYS; SET brings back the old behaviour), and every KNOB 3 turn says BRIGHTNESS on the screen.
+- **See it (3.1.0).** Two more pictures on EDIT (the waterfall and the orbit), and the FM-1 in a browser: the firmware's own main loop compiled to WebAssembly, with a panel that lights as the real one does and plays through the page (`web/fm1emu.js`, see [web/README.md](web/README.md)).
+- **The empty set (3.0.2).** EDIT and the keys no longer go quiet when the ARP tap would hear a left-out set that is empty; an empty EDIT page says why.
 - **On and off (3.0.1).** A start-up screen (the bell, the name, the version) at power-on, and a standby you call by holding GLO: the sound stops, the lights and the screen go dark (the backlight too on the FM-1), and the next touch wakes it.
 
 The screens speak in 107 small symbols with almost no words. [docs/FM1-BUTTONS.md](docs/FM1-BUTTONS.md) shows what every button, knob and key does on every page.
 
 ## Status
 
-Version 3.0.1. GitHub builds it with JieLi's compiler, runs the checks below and publishes the package with a build attestation. It has been tested on a computer, not yet on an FM-1: the main loop, the USB set-code path, how the filter, the LFOs, the touch, the drawbars, the chords, the glide and the rhythm sound and load the chip, and how the symbols read on the panel are unchecked. [SETMAKER.md](SETMAKER.md) lists what has and has not been checked.
+Version 3.1.0. GitHub builds it with JieLi's compiler, runs the checks below and publishes the package with a build attestation. It has been tested on a computer, not yet on an FM-1: the main loop, the USB set-code path, how the filter, the LFOs, the touch, the drawbars, the chords, the glide and the rhythm sound and load the chip, and how the symbols read on the panel are unchecked. [SETMAKER.md](SETMAKER.md) lists what has and has not been checked.
 
-Tests (all run by the release workflow): the set logic against the site's own (368 sets, none differ), the ring voice, the app's logic, tracks, effects, sand, chords, the voice (the envelope, the filter and the LFOs), touch and sculpt (the strike, the bloom, the drawbars), hands (hold, chords, glide), rhythm (the arpeggio and the steps, tick by tick against the real voices), the beat (148,270 checks), the set code (C under sanitizers, and its TypeScript twin), exhibition mode, 213 screens, the symbols, the chip rules and the pictures against the site's.
+Tests (all run by the release workflow): the set logic against the site's own (368 sets, none differ), the ring voice, the app's logic, tracks, effects, sand, chords, the voice (the envelope, the filter and the LFOs), touch and sculpt (the strike, the bloom, the drawbars), hands (hold, chords, glide), rhythm (the arpeggio and the steps, tick by tick against the real voices), the beat (148,270 checks), the set code (C under sanitizers, and its TypeScript twin), exhibition mode, 224 screens, the app's main loop in WebAssembly (34 checks: start-up, every EDIT view, standby, sound, saved settings), the symbols, the chip rules and the pictures against the site's.
 
 ## Install
 
 Installing firmware replaces what is on the FM-1, so save what you want to keep first. The way back is always there: the [FM-1 Firmware Hub](https://thefirmwarehub.com) offers **Back to official V15**, or hold **OCT-** while switching on for the USB rescue (no sound, only the updater). Installing is at your own risk.
 
-1. Download `dinghy-3.0.1.fwsc` from the [latest release](https://github.com/nattanpp/set-maker-firmware/releases/latest). The package keeps the name of the platform it is built on.
+1. Download `dinghy-3.1.0.fwsc` from the [latest release](https://github.com/nattanpp/set-maker-firmware/releases/latest). The package keeps the name of the platform it is built on.
 2. Install it over USB from a clone of this repository (or the release's source archive). The installer asks before it writes anything:
 
 ```sh
 pip3 install mido python-rtmidi
-python3 tools/fm1_install.py dinghy-3.0.1.fwsc
+python3 tools/fm1_install.py dinghy-3.1.0.fwsc
 python3 tools/fm1_install.py --info          # what runs on the connected FM-1
 ```
 
@@ -63,6 +65,7 @@ The release workflow in `.github/workflows/release.yml` shows every check in ord
 
 - [SETMAKER.md](SETMAKER.md): the firmware in full: the ideas, the panel, the tools, set codes, exhibition mode, and what has been checked.
 - [docs/FM1-BUTTONS.md](docs/FM1-BUTTONS.md): every control on every screen.
+- [web/README.md](web/README.md): the FM-1 in a web page, one module and its options.
 - [CHANGELOG.md](CHANGELOG.md): what changed in each version.
 - [docs/API.md](docs/API.md), [docs/RULES.md](docs/RULES.md), [docs/SMK37.md](docs/SMK37.md): the platform's API, the chip's rules and the SMK-37 build.
 

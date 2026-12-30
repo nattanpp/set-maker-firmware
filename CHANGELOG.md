@@ -4,6 +4,33 @@ Every release. Dinghy's own packages and their build attestations are on the
 [releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
 ([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
 
+## 3.1.0 (SET-MAKER, see it)
+
+**Two more pictures of what sounds, and the FM-1 in a browser.** (1) *WATERFALL,* the seventh picture on EDIT (press EDIT again after the
+scope): the live spectrum laid down one row every 50 ms and scrolling away, newest at the top, four seconds in all. A struck ring is a line that
+thins as its partials die; two rings are two sets of lines. ENV freezes it, as on the scope (again: let it run). (2) *ORBIT,* the eighth
+and last: a pitch wheel with one orbit for every octave (the highest outside) and the note round it, C at the top. Each partial that sounds is a
+dot where its pitch falls, larger and darker the louder it is, and it fades for about a second after it is gone; the bell and the partial counts
+sit under it. EDIT once more is back at the bars. (3) ENV's light is now on while the scope or the waterfall is frozen; the button reference
+has said so since 3.0, but the light did not do it. (4) *The FM-1 in a browser.* The release also builds the app's own main loop
+(`firmware/src/dinghy.c`, unchanged for the chip) as WebAssembly, with a host in `firmware/web/` that gives it the screen, the keys, the
+buttons, the knobs, their lights, a store for the settings and the sound: `web/fm1emu.js` is a one-file module that mounts it as a panel in
+any page (three looks, the computer's keys, a MIDI keyboard, the settings kept in the browser). The workflow's new `emulator` job builds and tests
+it and publishes `fm1-<version>.wasm` and `fm1emu-<version>.js` to the branch `emulator`. The 3.0.2 fix (EDIT no longer blank when the left-out set
+is empty) is in this release; 3.0.2 was not pushed on its own. The two pictures' buffers (about 10 KB) are in the pool, so RAM grows by about 20
+bytes. The test draws 224 screens (11 new) and `tests/web_test.mjs` runs the real main loop through 34 checks: start-up, every EDIT view
+with every knob in every way, the new views with a key sounding, the freeze and its light, standby and wake, the sound, the saved settings.
+**Not checked:** an FM-1 (the new pictures, the standby, the backlight); Safari, Firefox and a phone's touch for the browser panel (Chrome on a
+computer only); the new workflow job on GitHub; the panel's layout is a drawing of what the FM-1 has, not a photograph of it.
+
+## 3.0.2 (SET-MAKER, the empty set)
+
+**EDIT no longer goes blank.** The ARP button's quick tap on a normal page hears what the set left out (the keys then play the rings the set
+dropped). When the set left nothing out (for example every chip kept), that left an empty list: the keys had nothing to play and the EDIT
+page drew only an empty ring. The tap now says NOTHING LEFT OUT and keeps the set, a saved "left out" with nothing left out is turned off when
+the settings load, and an empty EDIT page says THE SET IS EMPTY and PRESS HOME TO MAKE. A new check in tests/setapp_test.c covers it. This is the
+one way I found by reading and by drawing every screen to make EDIT blank; it has not been seen on an FM-1.
+
 ## 3.0.1 (SET-MAKER, on and off)
 
 **A start-up screen and a standby screen.** At power-on the FM-1 shows the bell, SET-MAKER, the version and a bar of eight segments for 1.8 s

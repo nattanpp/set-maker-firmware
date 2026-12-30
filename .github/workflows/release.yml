@@ -127,3 +127,49 @@ jobs:
             build/dinghy-[0-9]*.fwsc
             build/SHA256SUMS
           generate_release_notes: true
+
+  # The emulator: the same firmware compiled to WebAssembly, with the page module that runs it (web/fm1emu.js). It does not need
+  # the JieLi toolchain, so it is its own job. On a tag the two files go to the branch `emulator`, where a site loads them from a CDN
+  # (cdn.jsdelivr.net/gh/<owner>/<repo>@emulator/fm1emu-<version>.js); each release adds its own two files and never changes the older ones.
+  emulator:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write          # the branch `emulator` on a tag
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: clang and lld (the firmware for WebAssembly)
+        run: |
+          sudo apt-get update >/dev/null
+          sudo apt-get install -y clang lld >/dev/null
+
+      - name: Build the emulator and run its test
+        run: |
+          python3 tools/build_web.py
+          node tests/web_test.mjs
+
+      - name: Publish the emulator (tags only)
+        if: github.ref_type == 'tag'
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          python3 tools/build_web.py --release "$V"
+          node tests/web_test.mjs fm1-"$V".wasm
+          rm -rf /tmp/emu && mkdir /tmp/emu
+          cp build/web/fm1-"$V".wasm build/web/fm1emu-"$V".js /tmp/emu/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin emulator >/dev/null; then
+            git fetch origin emulator
+            git checkout -q -B emulator FETCH_HEAD
+          else
+            git checkout -q --orphan emulator
+            git rm -rq -f .
+          fi
+          cp /tmp/emu/fm1-"$V".wasm /tmp/emu/fm1emu-"$V".js .
+          git add fm1-"$V".wasm fm1emu-"$V".js
+          git commit -q -m "Emulator $V"
+          git push origin emulator

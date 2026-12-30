@@ -415,16 +415,27 @@ static void leds_out(void)                      /* every button and key light ou
     for (id = 0; id <= KEY_LED(26u); id++) { fm1_led_key(id, 0); fm1_led_key_glow(id, 0); }
 }
 
+#ifdef DINGHY_WEB                               /* the browser build (web/host_web.c): one pass of the loop per call, so what lives */
+#define APP_L static                            /* from one pass to the next is static; the chip's build is the loop as it was */
+static void app_step(void)
+#else
+#define APP_L
 static void app_main(void)
+#endif
 {
-    uint32_t prev = 0, k, t_change = 0, dirty = 0, status_drawn = ~0u, redraw = 1, clear = 1, t_budget = 0, t_live = 0, pb_seen = 0;
-    uint8_t held[27] = {0};                     /* the note each key plays */
-    uint32_t fx_t0 = 0, fx_armed = 0, fx_short = 0, fx_long = 0;           /* the FX button: a short press opens the page, a held one resets this page */
-    uint32_t ar_t0 = 0, ar_armed = 0, ar_short = 0, ar_long = 0, rr_draw_t = 0;   /* the ARP button: a short press acts, a held one walks ARP and STEPS */
-    uint32_t gl_t0 = 0, gl_armed = 0, gl_short = 0, gl_long = 0;          /* the GLO button: a short press is GLOBAL, a held one the standby */
-    uint32_t asleep = 0, splash_t0, splash_on = 1, splash_step = 0;       /* the standby screen; the start-up screen and its bar */
-    ch_t ch;                                    /* the chords and long presses (setchord.h) */
-    uint32_t pick_on = 0, pick_i = 0, pick_dirty = 0;                      /* the page picker: HOME held, SELECT turned */
+    APP_L uint32_t prev = 0, k, t_change = 0, dirty = 0, status_drawn = ~0u, redraw = 1, clear = 1, t_budget = 0, t_live = 0, pb_seen = 0;
+    APP_L uint8_t held[27] = {0};               /* the note each key plays */
+    APP_L uint32_t fx_t0 = 0, fx_armed = 0, fx_short = 0, fx_long = 0;     /* the FX button: a short press opens the page, a held one resets this page */
+    APP_L uint32_t ar_t0 = 0, ar_armed = 0, ar_short = 0, ar_long = 0, rr_draw_t = 0;   /* the ARP button: a short press acts, a held one walks ARP and STEPS */
+    APP_L uint32_t gl_t0 = 0, gl_armed = 0, gl_short = 0, gl_long = 0;    /* the GLO button: a short press is GLOBAL, a held one the standby */
+    APP_L uint32_t asleep = 0, splash_t0, splash_on = 1, splash_step = 0; /* the standby screen; the start-up screen and its bar */
+    APP_L ch_t ch;                              /* the chords and long presses (setchord.h) */
+    APP_L uint32_t pick_on = 0, pick_i = 0, pick_dirty = 0;                /* the page picker: HOME held, SELECT turned */
+#ifdef DINGHY_WEB
+    static uint32_t started;
+    if (!started) {
+    started = 1;
+#endif
     ch_init(&ch);
 #if BOARD_SMK37
     static const uint8_t WHITE[16] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};   /* white key -> key */
@@ -449,8 +460,12 @@ static void app_main(void)
     splash_t0 = fm1_ms;
     ui_splash(0);                               /* (the start-up screen: the page's own drawing waits for it) */
     dm_init(&demo, fm1_ms);
-
+#ifdef DINGHY_WEB
+    }
+    do {
+#else
     for (;;) {
+#endif
         uint32_t keys, down, up, rel, b, lt_has = 0, lt_on = 0, st, cpu, sel_tap, chord_sel, kvel = 100;
         int32_t e, es0;
         ch_out_t co;
@@ -739,7 +754,7 @@ static void app_main(void)
                 if (fx_long) { set.heard = RS_NP; set.dscale = 2; set.damp = 0; chg |= 4u; redraw = 1; notice("RESET"); }
                 if (b & (1u << BTN_PLAY)) { if (pb_on || trk_on) (void)play_stop(); else { sp_plan_set(&pb.plan, &list, set.way, set.heard); pb_start(1u); } }
                 if (b & (1u << BTN_ENV)) {
-                    if (ui_tone_view == 5u) { ui_sc_hold ^= 1u; redraw = 1; }       /* on the scope: freeze the trace, or let it run */
+                    if (ui_tone_view == 5u || ui_tone_view == 6u) { ui_sc_hold ^= 1u; redraw = 1; }       /* on the scope or the waterfall: freeze, or let it run */
                     else if (pb_on || trk_on) (void)play_stop(); else { sp_plan_one(&pb.plan, &list, set.way, set.heard); pb_start(2u); }
                 }
             } else if (ui_page == PG_EXHIB) {
@@ -939,8 +954,10 @@ static void app_main(void)
                     rh_dice(&set.rhythm, &rr_rng);
                     chg |= 4u; redraw = 1; notice("DICE");
                 } else {                        /* hear what the set left out */
-                    set.left_out ^= 1u; set.bank = 0; recompute();
-                    chg |= 1u; clear = redraw = 1; notice(set.left_out ? "LEFT OUT" : "KEPT");
+                    uint32_t was = set.left_out;
+                    set.left_out ^= 1u; set.bank = 0; recompute();   /* (recompute turns it back off when nothing was left out) */
+                    notice(set.left_out ? "LEFT OUT" : was ? "KEPT" : "NOTHING LEFT OUT");
+                    chg |= 1u; clear = redraw = 1;
                 }
             }
             if ((b & (1u << BTN_REC)) && ui_page != PG_STEPS) {          /* collect this way's set in the exhibition (on STEPS, REC is WRITE) */
@@ -1022,7 +1039,7 @@ static void app_main(void)
             else if (cpu < 45u && rs_budget < RS_PBUDGET) { rs_budget += 2u; if (rs_budget > RS_PBUDGET) rs_budget = RS_PBUDGET; }
         }
 
-        if (!(ui_page == PG_TONE && ui_tone_view == 5u)) ui_sc_hold = 0;   /* (a frozen scope thaws when you leave it) */
+        if (!(ui_page == PG_TONE && (ui_tone_view == 5u || ui_tone_view == 6u))) ui_sc_hold = 0;   /* (a frozen scope or waterfall thaws when you leave it) */
         idle_ok = 1;                            /* the drawing below may read MIDI meanwhile (LCD_IDLE) */
         if (splash_on) {                        /* the start-up screen: its bar fills, then the page is drawn */
             uint32_t n = (fm1_ms - splash_t0) * 8u / SPLASH_MS;
@@ -1048,5 +1065,9 @@ static void app_main(void)
             settings_save(&set, sizeof set);
             dirty = 0;
         }
+#ifdef DINGHY_WEB
+    } while (0);
+#else
     }
+#endif
 }

@@ -37,14 +37,14 @@ lines of the label (Quotes, Fixed, Risked, Given, Chosen, Pays, Remainder), and 
 | PRESETS | The way: Control, Correction, Gathering, Ordering. Going back to a way keeps what you made there. |
 | HOME | MAKE: the page of the way. Press it again for the PITCH MAP, and again for the KEYBOARD (see The tools). It acts when it is let go. Held, with SELECT turned: the page picker (see Symbols, and what is hidden). |
 | SAVE | LABEL: the set's label, field by field. |
-| EDIT | TONE: one ring's tone. Press it again to turn through the ring's pictures: BOWL, FADE, SPECTRUM, SAND, SCOPE (the wave and the tuner), then the bars again. Held for 0.7 s: the scope at once (held again, back to the bars). |
+| EDIT | TONE: one ring's tone. Press it again to turn through the ring's pictures: BOWL, FADE, SPECTRUM, SAND, SCOPE (the wave and the tuner), WATERFALL (the spectrum over four seconds), ORBIT (a pitch wheel), then the bars again. Held for 0.7 s: the scope at once (held again, back to the bars). |
 | SEQ | EXHIBITION: the four collected sets. Press it again for TRACKS: the four and the rings they left out as a multitrack, and again for LANES: the loops side by side. Held for 0.7 s: the lanes at once (held again, back to the exhibition). |
 | GLO | GLOBAL: MIDI channel, sync, tempo, click, VIBE LINK, and exhibition mode (ENV). Again: back to MAKE. It acts when it is let go. Held for 0.7 s: the standby (see Start-up and standby). |
 | LFO | VOICE (see The voice): the envelope, the filter, the free mode. Again: the LFO page. Again: TOUCH. Again: SCULPT (see Touch and sculpt). Again: HANDS (see Hands). Again: back to where you were (ARP and STEPS are on the held ARP button). It acts when it is let go. Held for 0.7 s: HELP, four cards, SELECT or ALGORITHM turns them: the panel, the hidden chords, the symbols, about (held again: back to MAKE). |
 | ARP | Tap: hear what the set left out (the keys play the left-out rings instead); tap again to go back. On the ARP page it turns the arpeggio on or off; on the STEPS page it throws the dice. It acts when it is let go. Held for 0.7 s: the ARP page; held again: STEPS; held again: back to where you were (see Rhythm). |
 | REC | Collect the current set into the exhibition's slot for its way. On GLOBAL it is tap tempo. |
 | PLAY | Play the set (again to stop). On GLOBAL it starts and stops the transport. On EXHIBITION it plays all four together. On TRACKS it starts and stops the loops (and the transport with them). |
-| ENV | Play the set as one (all rings at once). On EXHIBITION it edits the selected way's collected set in the workshop. On TRACKS and LANES it solos the track. On the SCOPE it freezes the trace (again, to let it run). On GLOBAL it switches exhibition mode on or off. |
+| ENV | Play the set as one (all rings at once). On EXHIBITION it edits the selected way's collected set in the workshop. On TRACKS and LANES it solos the track. On the SCOPE and the WATERFALL it freezes the picture (again, to let it run; its light is on while frozen). On GLOBAL it switches exhibition mode on or off. |
 | FX | A short press opens the FX page (again to go back to where you were). **Held for 0.7 s it resets the page you are on**, as FX did before: Control to its default target, Correction clears its cuts, Gathering and Ordering to their defaults; on TONE the tone; on EXHIBITION it clears the slot; on TRACKS the levels, mutes and solos; on FX every effect off. |
 | SEL | Per page: Correction cuts all, Gathering toggles the chip under the cursor, Ordering flips the direction, TONE, PITCH MAP and SCOPE strike the ring under the cursor, KEYBOARD strikes what the key under the cursor reaches, EXHIBITION plays that slot's set, TRACKS and LANES mute the track, FX bypasses every effect, GLOBAL cycles VIBE LINK. On TONE, PITCH MAP and KEYBOARD it acts when it is let go, because held it means something else (see Symbols, and what is hidden). |
 
@@ -295,6 +295,30 @@ its own earlier note first). A note's gate is a count of ticks, after which the 
 a new set load all release every rhythm note and turn the mode off. With VOICE's sustain at its top and the gate open, a rhythm note rings until the
 mode turns off, as a key held does; that is the envelope, not a fault. While the keys are on tracks (TRACKS' key setting) the rhythm stands aside.
 
+## The waterfall, the orbit and the FM-1 in a browser
+
+**From 3.1.0 EDIT has two more pictures,** both of what sounds now (`firmware/src/setlive.h`; the bars, the bowl, the fade, the spectrum, the sand
+and the scope are as before). **WATERFALL** is the spectrum's own bars (8 octaves from 100 Hz, level over 66 dB) laid down one row every 50 ms and
+scrolling away: 80 rows, four seconds, the newest at the top. A struck ring is a line that thins as its partials die and a chord is several lines
+side by side. ENV freezes it (and lights ENV); leaving the picture for more than 0.4 s starts it again, so the rows never show a time that was not
+watched. **ORBIT** is a pitch wheel: one orbit for every octave from C2 (the highest outside), and round the orbit the pitch class in 96 steps, eight to the
+semitone, C at the top with C, D, E, F, G, A and B written at the edge. Each sounding partial is a dot where its pitch falls, two to four
+pixels, larger and darker the louder it is (the spectrum's -78 to -12 dB), and a dot fades for about a second after the partial is gone. A ring
+whose partials are not on the notes of the scale scatters between the labels, which is how an inharmonic bell looks. Under the wheel: the rings
+sounding and the partials sounding. The two pictures read the voices' own partial data, as the spectrum and the sand do, with integers only; their
+buffers (about 10 KB) are in the pool, so RAM grows by about 20 bytes. The site does not draw these two.
+
+**The FM-1 in a browser.** `tools/build_web.py` compiles the app's own main loop (`firmware/src/dinghy.c`, a few `DINGHY_WEB` lines make `app_main` a
+function that does one pass per call; the chip build is textually unchanged) with `clang --target=wasm32` to a freestanding WebAssembly module of about 280 KB
+(95 KB gzipped, no imports, no libc). `firmware/web/host_web.c` plays the part of the board: the 240 x 240 screen, 27 keys, 14 buttons and 7
+knobs, their lights, a store for the settings, a MIDI queue and the sound, rendered in blocks of 256 frames at 44,100 Hz as the fake clock advances one millisecond a
+step. `web/fm1emu.js` is the page's side, one ES module with no dependency: `mountFM1(element, options)` draws a panel (three looks: paper,
+graphite, night; the keys and buttons light as the real ones do; the body glows with the level), plays the sound through an AudioWorklet, takes the
+mouse, touch, the arrow keys, the computer's keys as a piano and a MIDI keyboard, and keeps the settings in the browser. The release workflow's
+`emulator` job builds and tests it (`tests/web_test.mjs`, 34 checks on the real main loop) and, on a tag, publishes `fm1-<version>.wasm` and
+`fm1emu-<version>.js` to the branch `emulator`, where a page can load them from a CDN that mirrors GitHub. The panel is a drawing of what the
+FM-1 has, with schematic places for its controls: it is not a photograph of the unit.
+
 ## Start-up and standby
 
 **From 3.0.1 the FM-1 has an on screen and an off screen.** At power-on it shows the start-up page for 1.8 seconds: the bell, SET-MAKER, the
@@ -335,7 +359,7 @@ The LABEL page is the exception: it is the text of the set's label, word for wor
 | The lowest and the highest key together (F3 and G5) | Silence: every ring, loop and the transport stop. |
 | Hold EDIT or SEQ for 0.7 s | The scope, or the lanes, at once; held again, back to the bars or the exhibition. |
 | Hold LFO for 0.7 s | The help cards; held again, back to MAKE. |
-| ENV on the scope | Freezes the trace to read it; leaving the page lets it run again. |
+| ENV on the scope or the waterfall | Freezes the picture to read it, and lights ENV; leaving the page lets it run again. |
 | FX held | Resets the page, as before. |
 
 Because HOME, EDIT, SEQ and (on the pages that strike a ring) SEL can now be held for something else, a plain press of them
@@ -433,7 +457,7 @@ version and no CPU figure, because neither has been measured on an FM-1. `docs/F
 
 ## Pictures
 
-Press EDIT on the TONE page, and again, to see the ring you are on in four ways, once more for the sand, and once more for the scope and tuner. The same four pictures are drawn on the
+Press EDIT on the TONE page, and again, to see the ring you are on in four ways, once more for the sand, once more for the scope and tuner, and twice more for the waterfall and the orbit. The first four pictures are drawn on the
 site, and the two draw them with the same method: a picture is a make function (a ring to a few integers) and a px function (the colour
 of one pixel), in integer maths only. `firmware/src/setviz.h` is the FM-1's, `tools/ringviz.js` the site's.
 
@@ -584,7 +608,7 @@ On a computer (each is a script in `tests/`; the release workflow runs them):
 - **Rhythm.** `tests/rhythm_test.c`, 3,641 checks: the settings' ranges and what flash may hold; the six rates dividing a quarter evenly; every rate, swing and gate setting (270 in all) run over 60 steps of the clock, each step striking exactly once on its own tick (swing included) and let go exactly its gate later, or never at gate 0, a let-go always listed before a strike on the same tick; the arpeggio's slots and patterns (up, down, up and down, as played, random) over a pool of held keys, every slot reached and none past the end, and the order the keys were struck; the step sequencer's tables (length, rest, accent, place, the written step) and its dice. `tests/rhythm_run_test.c`, 57 checks, runs the engine tick by tick against the real ring voice: a set-mode step plays the ring it should and no other, the base and the whole keyboard's wrap, gates and rests, accents, a ring struck again while its gate is open (with the heaviest swing), each arpeggio pattern and range on held keys, the free mode's semitones, WRITE, and a stop that leaves nothing ringing.
 - **The whole keyboard.** `tests/setapp_test.c` (a default set of twelve across all the keys, the list's wrap, negative keys wrapping from the end, SET leaving the rest silent), `tests/tools_test.c` (the key lights wrap the same way) and `tests/tracks_test.c` (a track's keys wrap the same way).
 - **The chords.** `tests/chord_test.c`, 1,257 checks: the picker (HOME held, SELECT turned, HOME let go), SEL as a tap, a pick and a pin, the two octave buttons, the lowest and highest key, EDIT, SEQ and LFO held, and the interval names; and `tools/gen_glyphs.py --check`, which finds the symbol table in the firmware the generator's own.
-- **The screens.** `tests/setui_check.py` draws 213 screens with the real font and symbols into `build/ui/` (the page picker at all eighteen places, VOICE in the set and the free mode, the LFO page, TOUCH (off, struck, bowed, quiet), SCULPT (as it starts, sculpted, a bar muted, a wide light) HANDS (nothing set, a chord of set neighbours with a note kept, the free mode's chord, a glide), ARP and STEPS (off, an arpeggio on three held keys, the free mode, a pattern running, written to), the start-up screen (empty, half, full bar) and the standby, with the tab row following the pick, a pinned ring on the map, the keyboard and the scope, a frozen scope, the four help cards, every notice with its real two-word text, eleven states of GLOBAL and one with the level lowered; the TONE views, with the
+- **The screens.** `tests/setui_check.py` draws 224 screens with the real font and symbols into `build/ui/` (the page picker at all eighteen places, VOICE in the set and the free mode, the LFO page, TOUCH (off, struck, bowed, quiet), SCULPT (as it starts, sculpted, a bar muted, a wide light) HANDS (nothing set, a chord of set neighbours with a note kept, the free mode's chord, a glide), ARP and STEPS (off, an arpeggio on three held keys, the free mode, a pattern running, written to), the start-up screen (empty, half, full bar) and the standby, with the tab row following the pick, a pinned ring on the map, the keyboard and the scope, a frozen scope, the four help cards, every notice with its real two-word text, eleven states of GLOBAL and one with the level lowered; the TONE views, with the
   spectrum, the sand and the scope from rings really struck; the pitch map, the keyboard and the lanes, sounding and silent, in each way and with the keys on tracks; TRACKS muted, soloed, looping and waiting; every state of FX; and the six that the site's FM-1 page shows, with no version and no CPU figure); none runs past the 240 pixel
   width, touches the screen's edge, or goes over the title and status lines.
 - **The button reference.** `python3 tools/gen_buttons.py --check`: every card's K1 to K4, SEL and ENV chips are the
@@ -600,7 +624,7 @@ On a computer (each is a script in `tests/`; the release workflow runs them):
 - **The chip's rules.** `tests/chip_rules.py` compiles the new code for a 32-bit soft-float target and finds no float
   or 64-bit division helper. Compiled as the real app (without the hardware headers' chip-only instructions), RAM
   `.data` + `.bss` comes to about 94 KB of the 96 KB budget (95,336 bytes at 3.0, 196 more than at 2.9's 95,140: the rhythm's settings, 24 bytes, and the engine's queue and state, which `dinghy.c`'s own order and flags (about 50 bytes) are not in; 95,140 bytes at 2.9, 344 more than at 2.8's 94,796 (the voices' glide, a wider event, HANDS' settings; the app's own chord tags, 384 bytes, and its hold and glide state are in `dinghy.c`, which this measure leaves out); 94,796 bytes at 2.8, 428 more than at 2.7's 94,368: the touch's settings, each voice's hold and bloom, the eight drawbar gains and the screen's levels; 94,368 bytes at 2.7, 404 more than at 2.6's 93,964: the voices' envelope, the LFO and filter state, a wider tag for each held note; 93,964 bytes at 2.6, 1,736 more than at 2.5's 92,228: the fifth track's list, a table of notes by five, the set code's reply; 84 more at 2.5 than at 2.4; about 67 KB before FX and the tracks, which add 23 KB, 22 of
-  them the effects' lines, and 1.3 KB for the tools; the symbols are constants in flash, about 2 KB); the screen strip is in the pool. It is tight. If the real build runs out, `FX_EN` in `setfx.h`
+  them the effects' lines, and 1.3 KB for the tools; the symbols are constants in flash, about 2 KB); the screen strip is in the pool. 3.1.0 adds about 20 bytes (the waterfall's and the orbit's buffers, about 10 KB, are in the pool). It is tight. If the real build runs out, `FX_EN` in `setfx.h`
   is the echo's line: 6144 saves 4 KB and shortens the longest echo to 278 ms.
 
 Not checked:
@@ -624,9 +648,14 @@ Not checked:
   384 bytes of chord tags and about 30 of state, so the real margin is thinner than the 96 KB budget suggests; the real link shows it.
 - **The real build's figures.** The release workflow builds the package with JieLi's compiler and SDK on GitHub, and it passed
   its build rules. The RAM figure above is from a host compile of the same rules; the real RAM and flash figures are in that build's log.
-- **The app's main loop has never run.** It was only compiled. The template's host harness (`tests/run_host.sh`) runs it
-  on a computer with a fake FM-1; `tests/scripts/setmaker.txt` and `tracks_fx.txt` are written for it. The template's other host scripts
-  (`basics.txt`, `midi.txt`) expect the old sine synth with pitch bend and sustain, and will fail on the changes above.
+- **The app's main loop has run on a computer, never on the chip.** Until 3.1.0 it was only compiled. The WebAssembly build runs the real
+  `dinghy.c` loop with a fake clock: `tests/web_test.mjs` drives it in node (start-up, every EDIT view in every way with every knob, the ARP tap,
+  standby and wake, the sound and the lights, the saved settings, 34 checks) and the panel was looked at in a headless Chrome. That is the
+  app's logic and drawing, not the chip's timing, its flash, its backlight or its keys' feel. The template's own host harness
+  (`tests/run_host.sh`) is a second way to run it; `tests/scripts/setmaker.txt` and `tracks_fx.txt` are written for it, and its other
+  scripts (`basics.txt`, `midi.txt`) expect the old sine synth with pitch bend and sustain, and will fail on the changes above.
+- **The browser panel** has been tried in Chrome on a computer only (not Safari, Firefox or a phone's touch), and the workflow job that builds
+  and publishes it has not run on GitHub yet. Its layout is schematic.
 - **The symbols and the held buttons on the FM-1.** The symbols are drawn on a computer at the screen's size, 240 by 240, and
   the colours they use measure 3.9 to 1 or more on white (the empty steps of a meter are lighter and decorative: the figure beside
   them says the value), but how they read on the panel's own screen, and how a button that acts when let

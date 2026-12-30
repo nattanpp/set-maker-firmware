@@ -224,6 +224,10 @@ static void recompute(void)                     /* the working way made again: i
     uint32_t i;
     sm_make(&set.cur, set.way, &res);
     sp_make_list(&list, &res, &set.cur, set.left_out);
+    if (set.left_out && !list.n) {              /* (3.0.2) nothing was left out: hearing it would silence the keys and blank EDIT, so the set is heard */
+        set.left_out = 0;
+        sp_make_list(&list, &res, &set.cur, 0);
+    }
     for (i = 0; i < SM_N; i++) in_set[i] = 0;
     for (i = 0; i < res.nset; i++) in_set[res.set[i]] = 1;
     bank_clamp();
