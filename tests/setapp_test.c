@@ -424,7 +424,7 @@ int main(void)
         uint8_t old_prefix[SET_V10_SIZE];
         set_defaults();
         CK("a fresh start: no Euclid, no chance, no roll, no accent", !set.rx.hits && !set.rx.spin && !set.rx.roll && !set.rx.every && !set.rx.cr[0] && !set.rx.cr[15]);
-        CK("the page picker's twenty places hold the nineteen pages it can open on", SET_STARTS == 19u);
+        CK("the page picker's twenty places hold the twenty pages it can open on", SET_STARTS == 20u);
         CK("what 3.0 to 3.2.2 saved is the same bytes before the SHAPE tail", SET_V10_SIZE == 1284u && sizeof(set_t) == SET_V10_SIZE + sizeof(rx_t), "%u + %u", (unsigned)SET_V10_SIZE, (unsigned)sizeof(rx_t));
         memset(&set, 0xFF, sizeof set);
         set_check();

@@ -632,8 +632,8 @@ int main(int argc, char **argv)
         page(base, "scope-pinned-target", PG_TONE);
         ui_sc_hold = 1; FEED(60); ui_tone_live(); page(base, "scope-frozen", PG_TONE);
         ui_sc_hold = 0; ui_pin = 0xFFu; ui_tone_view = 0; SILENCE(); way_pick(WAY_CONTROL); recompute();
-        if (!(PICK_N == 19u && PICK_PAGE[14] == PG_STEPS && PICK_PAGE[15] == PG_SHAPE && PICK_PAGE[16] == PG_FX && PICK_PAGE[17] == PG_GLOBAL && PICK_PAGE[18] == PG_HELP && PICK_GL[15] == GL_EUCLID)) { printf("FAIL picker: SHAPE must sit after STEPS and FX, GLOBAL, HELP after it (an old blob's start page moves by one from FX on)\n"); bad++; }
-        for (k = 0; k < PICK_N; k++) {          /* the picker, at each of its nineteen places */
+        if (!(PICK_N == 20u && PICK_PAGE[14] == PG_STEPS && PICK_PAGE[15] == PG_SHAPE && PICK_PAGE[16] == PG_FX && PICK_PAGE[17] == PG_GLOBAL && PICK_PAGE[18] == PG_HELP && PICK_PAGE[19] == PG_KEEP && PICK_GL[15] == GL_EUCLID && PICK_GL[19] == GL_KEEP)) { printf("FAIL picker: SHAPE must sit after STEPS and FX, GLOBAL, HELP after it (an old blob's start page moves by one from FX on)\n"); bad++; }
+        for (k = 0; k < PICK_N; k++) {          /* the picker, at each of its twenty places */
             char nm[24];
             lcd_fill(0, 0, 240, 240, C_BG);
             ui_page = PG_MAKE; ui_head(); ui_picker(k);   /* (as the app does it: the page it came from, then the picker alone) */
@@ -763,6 +763,36 @@ int main(int argc, char **argv)
         rx_defaults(&set.rx);
         set.voice.mode = (uint8_t)keep_mode; rr_write = 0; rr_cur = 0; rr_pos = 0; rh_defaults(h); ui_ar_row = 0; set.hands.hold = 0;
     }
+    {                                           /* KEEP (3.4): empty, waiting, being taken, looping with an overdub, stopped, with slots kept */
+        uint32_t i, t0 = 20000u;
+        static const uint8_t N[12] = {60, 64, 67, 72, 67, 64, 62, 65, 69, 74, 69, 65};
+        kp_clear(); kp_sel = 0; kp_pend = 0; kp_known = 0; memset(kp_info, 0, sizeof kp_info);
+        fm1_ms = t0;
+        page(base, "keep-empty", PG_KEEP);
+        kp_rec_press(fm1_ms);
+        page(base, "keep-waiting", PG_KEEP);
+        fm1_ms = t0 + 400u; kp_input(fm1_ms, 1, N[0], 100);
+        for (i = 1; i < 12u; i++) { fm1_ms = t0 + 400u + i * 300u; kp_input(fm1_ms, 0, N[i - 1u], 0); kp_input(fm1_ms + 150u, 1, N[i], 90); }
+        fm1_ms = t0 + 400u + 12u * 300u; kp_input(fm1_ms, 0, N[11], 0);
+        page(base, "keep-recording", PG_KEEP);
+        fm1_ms += 700u; kp_rec_press(fm1_ms);
+        fm1_ms += 900u; kp_poll(fm1_ms);
+        page(base, "keep-playing", PG_KEEP);
+        kp_rec_press(fm1_ms);
+        kp_input(fm1_ms, 1, 79, 100); fm1_ms += 120u; kp_input(fm1_ms, 0, 79, 0); fm1_ms += 500u; kp_input(fm1_ms, 1, 55, 100); fm1_ms += 200u; kp_input(fm1_ms, 0, 55, 0);
+        kp_poll(fm1_ms);
+        page(base, "keep-overdub", PG_KEEP);
+        kp_rec_press(fm1_ms); kp_play_press(fm1_ms);
+        kp_known = 0xFFu; kp_info[0].len = 4200; kp_info[0].n = 24; kp_info[0].notes = 12; kp_info[2].len = 12800; kp_info[2].n = 340; kp_info[2].notes = 170; kp_info[5].len = 900; kp_info[5].n = 6; kp_info[5].notes = 3;
+        kp_sel = 2;
+        page(base, "keep-stopped-slots", PG_KEEP);
+        kp_sel = 3; kp_pend = 4;
+        page(base, "keep-saving", PG_KEEP);
+        kp_sel = 0; kp_pend = 0;
+        kp_level_adjust(-4);
+        page(base, "keep-quiet-loop", PG_KEEP);
+        kp_clear(); kp_known = 0; memset(kp_info, 0, sizeof kp_info); kp_level_adjust(10); kp_sel = 0; kp_pend = 0;
+    }
     {                                           /* every notice the app raises (dinghy.c), on the page where it arises */
         uint32_t k;
         static const struct { const char *msg; uint32_t pg; } N[] = {
@@ -774,7 +804,7 @@ int main(int argc, char **argv)
             {"PITCH", PG_LFO}, {"NOWHERE", PG_LFO}, {"SWEEP", PG_LFO}, {"STRUCK", PG_TOUCH}, {"BOWED", PG_TOUCH},
             {"MUTED", PG_SCULPT}, {"BACK", PG_SCULPT}, {"ALONE", PG_SCULPT}, {"ALL", PG_SCULPT}, {"FREE HANDS", PG_HANDS}, {"LET GO", PG_HANDS},
             {"BRIGHTNESS 45%", PG_MAKE}, {"BRIGHTNESS 100%", PG_TONE}, {"ARP ON", PG_ARP}, {"ARP OFF", PG_ARP}, {"SWING", PG_ARP}, {"STRAIGHT", PG_ARP},
-            {"ROLLS", PG_SHAPE}, {"NO ROLL", PG_SHAPE}, {"DICE", PG_STEPS}, {"WRITE ON", PG_STEPS}, {"WRITE OFF", PG_STEPS}, {"RUN", PG_STEPS}, {"STOP", PG_STEPS}};
+            {"ROLLS", PG_SHAPE}, {"NO ROLL", PG_SHAPE}, {"PLAY A KEY", PG_KEEP}, {"UNDONE", PG_KEEP}, {"NOTHING TO UNDO", PG_KEEP}, {"CLEARED", PG_KEEP}, {"NOTHING KEPT", PG_KEEP}, {"LOADED 3", PG_KEEP}, {"SLOT 3 IS EMPTY", PG_KEEP}, {"ENV AGAIN TO REPLACE", PG_KEEP}, {"SEL AGAIN TO REPLACE", PG_KEEP}, {"KEPT IN 3", PG_KEEP}, {"NOT SAVED", PG_KEEP}, {"STOP PLAYING FIRST", PG_KEEP}, {"SAVES WHEN QUIET", PG_KEEP}, {"DICE", PG_STEPS}, {"WRITE ON", PG_STEPS}, {"WRITE OFF", PG_STEPS}, {"RUN", PG_STEPS}, {"STOP", PG_STEPS}};
         char nm[32];
         for (k = 0; k < sizeof N / sizeof N[0]; k++) {
             char *q;

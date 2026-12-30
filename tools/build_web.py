@@ -4,7 +4,7 @@
 the browser host (firmware/web/host_web.c), and the page module that drives it (web/fm1emu.js).
 
   python3 tools/build_web.py                    build/web/fm1.wasm, build/web/fm1emu.js
-  python3 tools/build_web.py --release 3.3.0    build/web/fm1-3.3.0.wasm, build/web/fm1emu-3.3.0.js (the module names its wasm)
+  python3 tools/build_web.py --release 3.4.0    build/web/fm1-3.4.0.wasm, build/web/fm1emu-3.4.0.js (the module names its wasm)
 
 Needs clang with the wasm32 target and wasm-ld (the packages clang and lld). No libc, no emscripten: the firmware needs none.
 The checks here: the module imports nothing (it is a closed machine), exports what the page calls, fits the size limit."""
@@ -20,7 +20,7 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parents[1]
 FW = SRC / "firmware"
 OUT = SRC / "build" / "web"
-MAX_WASM = 400 * 1024
+MAX_WASM = 448 * 1024
 EXPORTS = ["fm1_step", "fm1_ms_now", "fm1_fb", "fm1_key", "fm1_button", "fm1_knob", "fm1_knob_pos", "fm1_midi", "fm1_leds_lo",
            "fm1_leds_hi", "fm1_glow_lo", "fm1_glow_hi", "fm1_audio", "fm1_audio_w", "fm1_audio_cap", "fm1_store", "fm1_store_n",
            "fm1_store_gen", "fm1_persist_n", "fm1_midi_out_w", "fm1_midi_out", "memory"]

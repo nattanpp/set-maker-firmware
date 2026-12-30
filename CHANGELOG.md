@@ -4,6 +4,25 @@ Every release. Dinghy's own packages and their build attestations are on the
 [releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
 ([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
 
+## 3.4.0 (SET-MAKER, KEEP: record, overdub, eight slots)
+
+**A fourth page under the voice's tab, KEEP: it keeps what you play.** Hold the ARP button once more: ARP, STEPS, SHAPE, KEEP, back (the page picker has it last, the
+twentieth place, so a start page saved by an older release keeps its page). (1) *Record:* REC waits for the first key (it blinks), the take begins with that key, and
+the second press of REC ends it: the loop is as long as the take took (a quarter of a second at the least, 65.5 seconds at the most) and plays at once. A take is each
+key or MIDI note down and up with its velocity and its time in milliseconds, up to 4,090 events. (2) *Overdub:* REC again while it loops puts the notes you play into the loop
+where you play them; ARP tap undoes the last pass (one level); held FX forgets the take; PLAY stops and starts the loop; K1 sets the level the loop plays at, a tenth to the whole of the velocity played.
+A key you hold is yours: the loop does not strike over it. (3) *Eight slots:* SELECT chooses one (a filled box holds a take), SEL loads it, ENV keeps the take in it
+(a slot in use, or a take not kept yet, asks you to press again). A save waits until nothing sounds and the clock is stopped, because the flash erases with the
+interrupts off; the screen says SAVES WHEN QUIET. A slot is a whole flash slot of the platform (16,372 bytes, one write, the header last; a cut or damaged slot is refused on loading), read once when the page opens to show what it holds.
+What a loop plays is what the FM-1 is now (the set, the free mode, a chord, HOLD, the arpeggio) and it goes out over MIDI as the keys do. It keeps its own time in milliseconds
+and is **not locked to the clock**. The panic and the standby stop the loop and keep the take; a loop that plays counts as activity for the sleep and the exhibition. The settings did not grow; the take
+and the slot being read are in the pool. Three new symbols (a tape, a record ring, an undo arc); the new code is `firmware/src/setkeep.h` (the logic, no platform in it), `setui.h`, `setlights.h` and
+`dinghy.c` (notes are taken at the one place every note passes, `MIDI_NOTE`). `tests/keep_test.c` has 81 checks (recording, loop, wrap, a late poll, a held key, level, overdub, undo, a
+65.5 s take, a full take, the panic, the slots saved, loaded, damaged and failed, and a fuzz of 160,000 operations against the invariants), `tests/setui_test.c` draws 286 screens (8 KEEP screens, 13 notices, the picker at twenty places)
+and `tests/web_test.mjs` runs the real main loop through 105 checks (21 new: the page by ARP held, REC and PLAY and their lights, the loop heard through MIDI out, level, overdub, undo, panic, save, clear and load).
+The web build limit went from 400 to 448 KiB (the emulator grew by 16 KB). **On the site** the slots live in the page's memory and are lost when the page is reloaded. **Not checked:** an FM-1; the real flash and RAM figures
+(the build report of the release has them; RAM was 568 bytes from full in 3.3.0, and KEEP costs about 130); how the save sounds when a note is struck at the moment it starts; how a loop keeps time over minutes on the device's clock.
+
 ## 3.3.0 (SET-MAKER, SHAPE: Euclid, chance, rolls, an accent that drifts)
 
 **The step sequencer gets a third page, SHAPE.** Hold the ARP button once more: ARP, STEPS, SHAPE, back (the page picker has it after STEPS). SHAPE does not add

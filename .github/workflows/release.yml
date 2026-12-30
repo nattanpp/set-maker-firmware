@@ -76,6 +76,8 @@ jobs:
           build/rhythm_run_test
           cc -O2 -Wall -Ifirmware/src -o build/chord_test tests/chord_test.c
           build/chord_test
+          cc -O2 -Wall -Wno-unused-function -Ifirmware/src -o build/keep_test tests/keep_test.c
+          build/keep_test
           cc -O2 -Wall -Ifirmware/src -Ifirmware/gen -o build/beat_test tests/beat_test.c -lm
           build/beat_test
           cc -O2 -Wall -Wno-format-zero-length -Wno-unused-function -Ifirmware/src -Ifirmware/gen -o build/demo_test tests/demo_test.c

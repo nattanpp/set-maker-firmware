@@ -377,7 +377,9 @@ async function boot(store) {
   ck("SHAPE: PLAY runs the pattern and it sounds", m.peak(w) > 200, "peak " + m.peak(w));
   m.tap(B.PLAY); m.run(1500);
   m.hold(B.ARP, 800); m.run(300);
-  ck("SHAPE: ARP held once more goes back (the page is not SHAPE any more)", m.hash() !== s5);
+  ck("SHAPE: ARP held once more goes on to KEEP (the page is not SHAPE any more)", m.hash() !== s5);
+  m.hold(B.ARP, 800); m.run(300);
+  ck("SHAPE: ... and once more goes back to where it was left", m.hash() !== s5);
   m.hold(B.ARP, 800); m.hold(B.ARP, 800); m.hold(B.ARP, 800); m.run(300);
   const want = m.hash();
   m.hold(B.FX, 800); m.run(300);
@@ -389,6 +391,85 @@ async function boot(store) {
   m2.run(2300);
   m2.hold(B.ARP, 800); m2.hold(B.ARP, 800); m2.hold(B.ARP, 800); m2.run(300);
   ck("SHAPE: the hits and the accent were saved with the settings (the same screen at the next power-on)", m2.hash() === kept_screen);
+}
+
+/* 3.4.0: KEEP, the fourth rhythm page (ARP held four times): REC takes the keys as played, the loop plays them, REC again overdubs, ARP undoes,
+ * ENV keeps the take in a slot, SEL loads it. Read through what the FM-1 sends out over MIDI (the loop goes out like the keys do) */
+{
+  const m = await boot();
+  m.run(2300);
+  const led = (b) => m.x.fm1_leds_lo() >>> b & 1;
+  const msgs = (from) => { const o = new Uint8Array(m.x.memory.buffer, m.x.fm1_midi_out(), 64 * 3), out = []; for (let i = from; i < m.x.fm1_midi_out_w(); i++) out.push([o[(i % 64) * 3], o[(i % 64) * 3 + 1], o[(i % 64) * 3 + 2]]); return out; };
+  const ons = (a, n) => a.filter((x) => (x[0] & 0xF0) === 0x90 && x[2] > 0 && (n === undefined || x[1] === n));
+  const offs = (a, n) => a.filter((x) => ((x[0] & 0xF0) === 0x80 || ((x[0] & 0xF0) === 0x90 && x[2] === 0)) && (n === undefined || x[1] === n));
+  const now = () => m.x.fm1_midi_out_w();
+  for (let i = 0; i < 4; i++) m.hold(B.ARP, 800);
+  m.run(300);
+  const k0 = m.hash();
+  ck("KEEP: ARP held four times draws a page, ARP is lit, REC is out", m.ink() > 3000 && led(B.ARP) === 1 && led(B.REC) === 0, "ink " + m.ink());
+  m.tap(B.REC);
+  let blink = 0;
+  for (let i = 0; i < 12; i++) { blink += led(B.REC); m.run(100); }
+  ck("KEEP: REC waits for a key and its light blinks", blink > 0 && blink < 12, String(blink));
+  const wrec = now();
+  m.key(7, 200); m.run(200); m.key(12, 200); m.run(300);
+  const take = msgs(wrec), w1 = now(), wa = m.x.fm1_audio_w();
+  m.tap(B.REC);
+  ck("KEEP: the keys sounded as played (two notes sent out)", ons(take).length === 2 && ons(take, 60).length === 1 && ons(take, 65).length === 1, JSON.stringify(take));
+  m.run(3200);
+  const a = msgs(w1);
+  ck("KEEP: REC again ends the take and the loop plays it over and over", ons(a, 60).length >= 2 && ons(a, 65).length >= 2 && offs(a, 60).length >= 2, JSON.stringify(ons(a).length));
+  ck("KEEP: the loop keeps the order it was played in", ons(a)[0][1] === 60 && ons(a)[1][1] === 65);
+  ck("KEEP: ... and it sounds", m.peak(wa) > 200, "peak " + m.peak(wa));
+  ck("KEEP: PLAY is lit while it loops, REC is out", led(B.PLAY) === 1 && led(B.REC) === 0);
+  const v1 = ons(a, 60)[0][2];
+  m.knob(E.K1, -5);
+  const w2 = now(); m.run(2600);
+  const v2 = ons(msgs(w2), 60)[0][2];
+  ck("KEEP: K1 sets how loud the loop plays (half the level, half the velocity)", v2 < v1 && Math.abs(v2 * 2 - v1) <= 1, v1 + " " + v2);
+  m.knob(E.K1, 5);
+  m.tap(B.PLAY); m.run(400);
+  const w3 = now(); m.run(2600);
+  ck("KEEP: PLAY stops the loop (nothing is struck), and its light is out", ons(msgs(w3)).length === 0 && led(B.PLAY) === 0);
+  m.tap(B.PLAY);
+  const w4 = now(); m.run(2600);
+  ck("KEEP: PLAY starts it again from the top", ons(msgs(w4), 60).length >= 2);
+  m.tap(B.REC); m.run(300);
+  ck("KEEP: REC in the loop takes more notes (its light is on)", led(B.REC) === 1);
+  m.key(14, 150); m.run(100);
+  m.tap(B.REC);
+  const w5 = now(); m.run(3300);
+  const b5 = msgs(w5);
+  ck("KEEP: the overdubbed note is struck on the next passes", ons(b5, 67).length >= 2 && ons(b5, 60).length >= 2, ons(b5, 67).length + " " + ons(b5, 60).length);
+  m.tap(B.ARP); m.run(300);
+  const w6 = now(); m.run(3300);
+  const b6 = msgs(w6);
+  ck("KEEP: ARP (undo) takes the last pass of notes out again and leaves the take", ons(b6, 67).length === 0 && ons(b6, 60).length >= 2 && ons(b6, 65).length >= 2);
+  m.x.fm1_key(0, 1); m.x.fm1_key(26, 1); m.run(300); m.x.fm1_key(0, 0); m.x.fm1_key(26, 0); m.run(300);
+  const w7 = now(); m.run(2600);
+  ck("KEEP: the panic (the lowest and the highest key together) stops the loop", ons(msgs(w7)).length === 0 && led(B.PLAY) === 0);
+  m.tap(B.SEL); m.run(200);
+  m.tap(B.ENV); m.run(300);
+  m.run(9000);
+  const store = new Uint8Array(m.x.memory.buffer, m.x.fm1_store(), m.x.fm1_store_n());
+  let found = 0;
+  for (let i = 0; i + 4 < store.length; i++) if (store[i] === 0x4B && store[i + 1] === 0x45 && store[i + 2] === 0x45 && store[i + 3] === 0x50) found++;
+  ck("KEEP: ENV kept the take in slot 1 (the take is in the store, once)", found === 1, String(found));
+  m.run(2500);
+  const saved = m.hash();
+  m.hold(B.FX, 800); m.run(2500);
+  const cleared = m.hash();
+  ck("KEEP: FX held clears the take (the screen changes)", cleared !== saved);
+  m.tap(B.SEL); m.run(2500);
+  ck("KEEP: SEL loads the slot: the same screen as when it was kept", m.hash() === saved);
+  const w8 = now();
+  m.tap(B.PLAY); m.run(2600);
+  ck("KEEP: the loaded take plays", ons(msgs(w8), 60).length >= 2 && ons(msgs(w8), 65).length >= 2);
+  m.tap(B.PLAY); m.run(500);
+  m.knob(E.SELECT, 1); m.run(300);
+  ck("KEEP: SELECT chooses another slot (the screen changes)", m.hash() !== saved);
+  m.tap(B.REC); m.run(200);
+  ck("KEEP: REC with a stopped take plays it and takes more (its light and PLAY's are on), and no set is collected", (() => { let n = 0; for (let i = 0; i < 8; i++) { n += led(B.REC) + led(B.PLAY); m.run(100); } return n === 16; })());
 }
 
 /* the module is closed: nothing imported, only what the page calls exported */

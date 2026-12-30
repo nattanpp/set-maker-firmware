@@ -20,7 +20,7 @@
 #define SET_VER 10u
 #define TRACKS (WAYS + 1u)                      /* the four collected sets, and a fifth: the rings none of them kept */
 #define TRK_LEFT WAYS                           /* its number */
-#define SET_STARTS 19u                          /* the pages it can open on: the page picker's list (setui.h checks they agree) */
+#define SET_STARTS 20u                          /* the pages it can open on: the page picker's list (setui.h checks they agree) */
 #define SET_SLEEPS 6u
 static const uint16_t SET_SLEEP_S[SET_SLEEPS] = {0, 60, 120, 300, 600, 1800};   /* quiet seconds before the screen sleeps: never, 1, 2, 5, 10, 30 minutes */
 #define PAGE_NOTE0 53u                          /* key 0 = F3: the first key of a bank */

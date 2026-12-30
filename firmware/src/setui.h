@@ -17,6 +17,7 @@
 #include "setlive.h"                            /* the waterfall and the orbit: more pictures of what sounds now */
 #include "setscope.h"                           /* the output's last 20 ms, and the tuner */
 #include "setrhythm_run.h"                       /* the arpeggio and the steps (their state the pages show) */
+#include "setkeep.h"                              /* the keys kept as played: the take and its eight places (3.4) */
 
 /* The look is the site's (set-maker.eu): ink on white paper, one teal for what is kept or selected, greys for what is left out, a pale
  * rule and a tint of teal. Same colours as the site's own style sheet. The font is the FM-1's (8 x 16, one weight): the site's
@@ -34,7 +35,7 @@
 #define C_PLATE RGB(244, 244, 242)              /*           #f4f4f2: the plate itself */
 #define C_TLINE RGB(166, 201, 202)              /*           #a6c9ca: the line through its target (the kept dots show on it) */
 
-enum { PG_MAKE, PG_LABEL, PG_TONE, PG_EXHIB, PG_GLOBAL, PG_HELP, PG_MIX, PG_FX, PG_MAP, PG_KEYS, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PG_HANDS, PG_ARP, PG_STEPS, PG_SHAPE, PGS };
+enum { PG_MAKE, PG_LABEL, PG_TONE, PG_EXHIB, PG_GLOBAL, PG_HELP, PG_MIX, PG_FX, PG_MAP, PG_KEYS, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PG_HANDS, PG_ARP, PG_STEPS, PG_SHAPE, PG_KEEP, PGS };
 #define Y_TITLE 24
 #define Y_ROW0 42
 #define Y_CHART 152
@@ -168,7 +169,7 @@ static uint32_t ui_tab_of(uint32_t pg)
     case PG_LABEL: return 1;
     case PG_TONE: return 2;
     case PG_EXHIB: case PG_MIX: case PG_LANES: return 3;
-    case PG_VOICE: case PG_LFO: case PG_TOUCH: case PG_SCULPT: case PG_HANDS: case PG_ARP: case PG_STEPS: case PG_SHAPE: return 4;
+    case PG_VOICE: case PG_LFO: case PG_TOUCH: case PG_SCULPT: case PG_HANDS: case PG_ARP: case PG_STEPS: case PG_SHAPE: case PG_KEEP: return 4;
     case PG_FX: return 5;
     case PG_GLOBAL: return 6;
     default: return 7;
@@ -310,16 +311,16 @@ static void ui_status(uint32_t cpu)
 }
 
 /* ---- the page picker (HOME held, SELECT turned): every page as a symbol, the chosen one a teal block */
-#define PICK_N 19u
-static const uint8_t PICK_PAGE[PICK_N] = {PG_MAKE, PG_MAP, PG_KEYS, PG_LABEL, PG_TONE, PG_EXHIB, PG_MIX, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PG_HANDS, PG_ARP, PG_STEPS, PG_SHAPE, PG_FX, PG_GLOBAL, PG_HELP};
-static const uint8_t PICK_GL[PICK_N] = {GL_MAKE, GL_MAP, GL_KEYS, GL_LABEL, GL_TONE, GL_EXHIB, GL_TRACKS, GL_LANES, GL_VOICE, GL_LFO, GL_TOUCH, GL_SCULPT, GL_HANDS, GL_ARP, GL_STEPS, GL_EUCLID, GL_FX, GL_GLOBAL, GL_HELP};
-static const char *const PICK_NAME[PICK_N] = {"MAKE", "MAP", "KEYS", "LABEL", "TONE", "EXHIBIT", "TRACKS", "LANES", "VOICE", "LFO", "TOUCH", "SCULPT", "HANDS", "ARP", "STEPS", "SHAPE", "FX", "GLOBAL", "HELP"};
+#define PICK_N 20u
+static const uint8_t PICK_PAGE[PICK_N] = {PG_MAKE, PG_MAP, PG_KEYS, PG_LABEL, PG_TONE, PG_EXHIB, PG_MIX, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PG_HANDS, PG_ARP, PG_STEPS, PG_SHAPE, PG_FX, PG_GLOBAL, PG_HELP, PG_KEEP};
+static const uint8_t PICK_GL[PICK_N] = {GL_MAKE, GL_MAP, GL_KEYS, GL_LABEL, GL_TONE, GL_EXHIB, GL_TRACKS, GL_LANES, GL_VOICE, GL_LFO, GL_TOUCH, GL_SCULPT, GL_HANDS, GL_ARP, GL_STEPS, GL_EUCLID, GL_FX, GL_GLOBAL, GL_HELP, GL_KEEP};
+static const char *const PICK_NAME[PICK_N] = {"MAKE", "MAP", "KEYS", "LABEL", "TONE", "EXHIBIT", "TRACKS", "LANES", "VOICE", "LFO", "TOUCH", "SCULPT", "HANDS", "ARP", "STEPS", "SHAPE", "FX", "GLOBAL", "HELP", "KEEP"};
 static void ui_picker(uint32_t sel)
 {
     uint32_t i, r, keep = ui_page;
     ui_page = PICK_PAGE[sel % PICK_N]; ui_tabs(); ui_page = keep;   /* (the tab row follows the pick) */
     lcd_fill(0, 24, 240, 198, C_BG);
-    for (r = 0; r < 4u; r++) {                  /* nineteen places (room for twenty): four rows of five */
+    for (r = 0; r < 4u; r++) {                  /* twenty places: four rows of five */
         st_begin(28u + r * 46u, 44);
         for (i = 0; i < 5u; i++) {
             uint32_t n = r * 5u + i;
@@ -334,7 +335,7 @@ static void ui_picker(uint32_t sel)
 }
 /* ---- the start-up screen and the standby screen (3.0.1). The start-up shows the bell, the name and the version for 1.8 s, or until a
  * touch, with a bar of eight segments that fills; the standby is the screen put out (and, on the FM-1, its backlight: dinghy.c). */
-#define SM_VERSION "3.3.0"
+#define SM_VERSION "3.4.0"
 #define SPLASH_MS 1800u
 #define C_NIGHT RGB(0, 0, 0)
 static void ui_splash_bell(uint32_t ms);        /* (setmotion.h: the bell, and the rings that go out from it) */
@@ -1566,6 +1567,74 @@ static void ui_shape(void)
     ui_hint(GL_EUCLID, GL_LOOP, GL_ROLL, GL_ACCENT, GL_ROLL, GL_N);
 }
 
+/* ---- KEEP (3.4): the keys as you played them, kept and looped; eight places to keep a take */
+static const char *const KP_WORD[6] = {"EMPTY", "WAIT", "REC", "PLAY", "DUB", "STOP"};
+static void lb_secs(lb_t *b, uint32_t ms) { lb_u(b, ms / 1000u); lb_c(b, '.'); lb_c(b, (char)('0' + ms % 1000u / 100u)); }
+static void ui_keep(void)
+{
+    uint32_t i, st = kp.st, n = kp_take.h.n, len = kp_take.h.len, span, lo = 127u, hi = 0u, rec = st == KP_REC, head = 0, has_head = 0, blink = fm1_ms / 350u & 1u;
+    uint32_t el = rec ? fm1_ms - kp.t0 : 0u;
+    lb_t *b;
+    ui_title(GL_KEEP, "Keep");
+    if (st == KP_REC || st == KP_DUB) { tr_text(KP_WORD[st], C_INK); tr_x -= 2; tr_glyph(GL_REC, C_ACT); }
+    else tr_text(KP_WORD[st == KP_IDLE && n ? KP_STOP : st], st == KP_PLAY ? C_ACT : st == KP_ARM && blink ? C_ACT : C_OFF);
+    ui_title_end();
+    span = rec ? (el < 4000u ? 4000u : el) : len;            /* the strip: the whole loop, or while it is taken the first four seconds, then all there is */
+    if (rec) { head = el * 224u / span; has_head = 1; }
+    else if (kp_playing() && len) { head = kp_pos(fm1_ms) * 224u / len; has_head = 1; }
+    for (i = 0; i < n; i++) if (kp_take.e[i].nk & 128u) { uint32_t k = kp_take.e[i].nk & 127u; if (k < lo) lo = k; if (k > hi) hi = k; }
+    st_begin(42, 70);                           /* the take: a dot where a note was struck, as high as its pitch; the last pass of notes in teal; the playhead */
+    if (has_head) cv_rect(8 + (int32_t)head - 1, 0, 4, 66, C_TINT);
+    cv_rect(8, 66, 224, 1, C_BAR);
+    if (n && span) {
+        for (i = 0; i < n; i++) {
+            uint32_t nk = kp_take.e[i].nk, t = kp_take.e[i].t;
+            int32_t px, py;
+            if (!(nk & 128u)) continue;
+            px = 8 + (int32_t)(t * 224u / span);
+            py = 60 - (int32_t)(((nk & 127u) - lo) * 54u / (hi > lo ? hi - lo : 1u));
+            if (px > 230) continue;
+            cv_rect(px, py, 4, 4, kp_take.e[i].vl & 128u ? C_ACT : C_INK);
+        }
+    } else if (st == KP_ARM) {
+        if (blink) ty_text(120 - ty_w("PLAY A KEY TO BEGIN", 1) / 2, 28, "PLAY A KEY TO BEGIN", C_ACT, 1);
+    } else {
+        ty_text(120 - ty_w("NOTHING KEPT", 1) / 2, 22, "NOTHING KEPT", C_OFF, 1);
+        ty_text(120 - ty_w("PRESS REC AND PLAY", 1) / 2, 36, "PRESS REC AND PLAY", C_MID, 1);
+    }
+    if (has_head) cv_rect(8 + (int32_t)head, 0, 2, 66, C_ACC);
+    st_end();
+    st_begin(114, 18);                          /* how long, how many notes, how loud the loop plays */
+    gl_draw(GL_TIME, 4, 1, n || rec ? C_ACT : C_OFF);
+    b = u_start(); lb_secs(b, rec ? el : len); lb_c(b, 'S');
+    cv_text(22, 1, &FONT_S, ub_buf, n || rec ? C_INK : C_OFF);
+    b = u_start(); lb_u(b, kp_notes()); lb_s(b, " NOTES");
+    cv_text(80, 1, &FONT_S, ub_buf, n ? C_INK : C_OFF);
+    gl_draw(GL_LEVEL, 160, 1, C_ACT);
+    gl_bar(180, 6, 52, 8, kp.level, KP_LEVELS, C_ACC);
+    st_end();
+    st_begin(136, 22);                          /* the eight places: filled where a take is kept, the chosen one framed */
+    for (i = 0; i < KP_NSLOT; i++) {
+        int32_t x = 8 + (int32_t)i * 28;
+        uint32_t has = kp_info[i].n != 0u, sel = i == kp_sel, pend = kp_pend == i + 1u;
+        if (sel) gl_ring(x - 2, 0, 30, 22, C_INK, 2);
+        if (has) gl_box(x, 3, 26, 16, C_ACT, 1); else gl_box(x, 3, 26, 16, C_OFF, 0);
+        if (pend) { if (blink) ty_text(x + 13 - ty_w("...", 1) / 2, 8, "...", has ? C_BG : C_ACT, 1); }
+        else ty_text(x + 13 - ty_w(fm_u(i + 1u), 1) / 2, 8, fm_u(i + 1u), has ? C_BG : C_OFF, 1);
+    }
+    st_end();
+    st_begin(158, 40);                          /* what is in the chosen place, and what the buttons do */
+    b = u_start(); lb_s(b, "SLOT "); lb_u(b, kp_sel + 1u);
+    if (kp_info[kp_sel & 7u].n) { lb_s(b, ": "); lb_secs(b, kp_info[kp_sel & 7u].len); lb_s(b, "S  "); lb_u(b, kp_info[kp_sel & 7u].notes); lb_s(b, " NOTES"); }
+    else lb_s(b, kp_known >> (kp_sel & 7u) & 1u ? ": EMPTY" : "");
+    ty_text(8, 2, ub_buf, C_INK, 1);
+    ty_text(8, 12, "REC: TAKE OR OVERDUB   PLAY: LOOP", C_MID, 1);
+    ty_text(8, 22, "ARP: UNDO   FX HELD: CLEAR   SELECT: SLOT", C_MID, 1);
+    ty_text(8, 32, "SEL: LOAD THE SLOT   ENV: SAVE INTO IT", C_MID, 1);
+    st_end();
+    ui_hint(GL_LEVEL, GL_N, GL_N, GL_N, GL_UP, GL_COLLECT);
+}
+
 /* ---- GLOBAL (the template's): MIDI, sync, tempo, click, link */
 static void ui_gchoice(int32_t x, int32_t w, uint32_t on, uint32_t gl, const char *word)
 {
@@ -1756,6 +1825,7 @@ static void ui_draw_page(void)
     case PG_ARP: ui_arp(); break;
     case PG_STEPS: ui_stepseq(); break;
     case PG_SHAPE: ui_shape(); break;
+    case PG_KEEP: ui_keep(); break;
     case PG_MAP: ui_map(); break;
     case PG_KEYS: ui_keys(); break;
     case PG_LANES: ui_lanes(); break;

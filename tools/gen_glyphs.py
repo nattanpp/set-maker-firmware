@@ -302,6 +302,26 @@ def g_keys(c):                                     # a keyboard
 
 
 @glyph
+def g_keep(c):                                     # a tape in its case: two reels
+    c.poly([(0, 3), (15, 3), (15, 13), (0, 13), (0, 3)])
+    c.circle(4.5, 8, 2.2)
+    c.circle(10.5, 8, 2.2)
+    c.line(5, 11, 10, 11)
+
+
+@glyph
+def g_rec(c):                                      # the record dot, in a ring
+    c.circle(7.5, 7.5, 6.8)
+    c.circle(7.5, 7.5, 3.6, True)
+
+
+@glyph
+def g_undo(c):                                     # an arrow that goes back round
+    c.arc(7.5, 8, 5.6, -150, 150)
+    c.fillpoly([(6, 0), (6, 6), (1, 3)])
+
+
+@glyph
 def g_lanes(c):                                    # three lanes, a playhead across them
     for y in (3, 8, 13):
         c.line(0, y, 15, y)

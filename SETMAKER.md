@@ -260,8 +260,8 @@ samples. The hold is a bit per note; a chord's added rings keep their tags per n
 
 ## Rhythm
 
-**From 3.0 the set can play itself on the clock.** Two more pages, ARP and STEPS (and from 3.3 a third, SHAPE), sit under the voice's tab. Hold the ARP button for 0.7 s to
-open ARP, hold it again for STEPS, again for SHAPE (3.3), again to go back to where you were; the page picker has all three too. A rhythm uses the one
+**From 3.0 the set can play itself on the clock.** Two more pages, ARP and STEPS (and from 3.3 a third, SHAPE, and from 3.4 KEEP), sit under the voice's tab. Hold the ARP button for 0.7 s to
+open ARP, hold it again for STEPS, again for SHAPE (3.3), again for KEEP (3.4), again to go back to where you were; the page picker has them all too. A rhythm uses the one
 clock (the tempo and the sync are on GLOBAL), and it never moves a ring's pitch in the set mode: a note it plays is a ring of the set's own list,
 exactly as measured. In the free mode (VOICE) a note is a semitone of the one ring you chose. Off is the default, and the mode is always off
 when the FM-1 starts, so a saved set never wakes up playing.
@@ -317,6 +317,33 @@ hits over length, spin, roll strikes and the accent's step. **How it is done:** 
 roll, every), integers only; the clock's tick asks `rh_roll_events` for the strikes and let-gos of a step (the same events as before for one strike), and the loop
 sounds them through the one call. The chance dice is the loop's own and is thrown on the step's first strike. The 24 bytes are appended to the settings (the settings were 1,284 bytes and are 1,308); settings saved by 3.0 to 3.2.2
 are read as they are (their length is accepted) and the SHAPE bytes start as nothing, and a saved start page keeps its page (FX, GLOBAL and HELP moved one place on in the picker).
+
+**KEEP, the fourth rhythm page (3.4).** Hold the ARP button once more after SHAPE (held again: back to where you were; the page picker has it last, the twentieth
+place, so a start page saved by an older release keeps its page). KEEP does not make notes of its own: it keeps the keys as you play them, loops them and plays them
+again. A **take** is each key (or MIDI note) down and up as it was played: which note, how hard, and when, in milliseconds from the first key. It is one loop of up to
+65.5 seconds and 4,090 events (an event is four bytes). What the loop plays is whatever the FM-1 is now: the set, the free mode, the tracks, a chord, HOLD, the arpeggio,
+and the notes go out over MIDI as the keys do. The loop keeps its own time in milliseconds and is **not locked to the clock**: a pattern on STEPS and a loop of another length
+drift against each other. It plays whatever page you are on; only the controls below are on KEEP.
+
+| Control | What it does |
+| --- | --- |
+| REC | With nothing kept: it waits for the first key (REC blinks), the take begins with that key, and the second press ends it: the loop is as long as the take took (a quarter of a second at the least) and plays at once. Pressed while it loops: more notes go into it where you play them (REC lit); pressed again: back to the loop. A stopped take: REC plays it and takes more. A key still down when a pass ends ends there. |
+| PLAY | Stops the loop (what it holds is let go), or starts it again from the top. Lit while it plays. |
+| ARP tap | Undo: the last pass of notes you added goes. One level; the take before it stays. |
+| FX held | The take is forgotten. |
+| SELECT | The slot, one of eight. A filled box holds a take, the framed one is chosen. |
+| SEL | Loads the chosen slot as the take, stopped (SEL lit while the slot holds one). A take not kept yet asks you to press again. |
+| ENV | Keeps the take in the chosen slot (ENV lit while the take has not been kept). A slot that holds a take asks you to press again. The save waits until nothing sounds and the clock is stopped, because the flash erases for about a third of a second and the sound would drop. |
+| K1 | The level the loop plays at: a tenth to the whole of the velocity you played. The take does not change. |
+
+A key you hold when the loop would strike the same note is yours: the loop leaves it alone. The panic (the lowest and the highest key together) and the standby stop the loop and keep the take.
+The screen draws the take as a row of dots (each where a note was struck, as high as its pitch, the last pass of notes in teal) and a thin line for where the loop is. **How it is done:**
+`firmware/src/setkeep.h` is the logic and has no platform in it (the main loop gives it the time and the notes, `tests/keep_test.c` does the same with a clock of its own): events
+kept in time order (an overdub is put where it falls, the pass marked so Undo can take it out), a loop that fires what is due from the clock in milliseconds, and the
+slots. The notes are taken at the one place every note passes (`MIDI_NOTE` in `dinghy.c`, so the sustain pedal is kept as played) and the loop calls `play` and `stop`
+itself, so what it plays is never taken again. A slot is a whole flash slot of the platform (16,372 bytes, the take padded with zeros: one write, the header last, so a
+cut save stays invalid and a damaged slot is refused on loading); the two buffers (a take and a slot being read) are in the pool, not in RAM, and the settings did not
+grow. Each slot is read once, one a pass, when the page opens, to show what it holds. **On the site** the slots live in the page's memory and are lost when the page is reloaded.
 
 ## The waterfall, the orbit and the FM-1 in a browser
 
@@ -401,7 +428,7 @@ The standby is not saved: a new power-on always starts as usual.
 
 **The screen speaks in symbols.** From 2.5 every page of the FM-1 is drawn as pictures and numbers; a value is a symbol
 and a figure, and a word appears only where a symbol would be ambiguous (the way's name, the ring's name, "Omni"). Units
-stay (Hz, ms, dB, cents, %, BPM). The set has 109 symbols of 16 by 16 pixels, drawn with the same plain shapes as the site's
+stay (Hz, ms, dB, cents, %, BPM). The set has 112 symbols of 16 by 16 pixels, drawn with the same plain shapes as the site's
 marks (`tools/gen_glyphs.py` is their one source and writes `firmware/gen/glyph_data.h`; `python3 tools/gen_glyphs.py --sheet
 out.png` draws them all) and a tiny 3 by 5 type for ratios and button names. Every page has the same frame: a row of eight
 tabs (MAKE and the pitch map and keyboard, LABEL, TONE, the exhibition and tracks and lanes, VOICE with LFO, TOUCH, SCULPT, HANDS, ARP, STEPS and SHAPE, FX, GLOBAL, HELP), the page's
@@ -416,7 +443,7 @@ The LABEL page is the exception: it is the text of the set's label, word for wor
 
 | Do | What happens |
 | --- | --- |
-| Hold HOME, turn SELECT | The page picker: all nineteen pages as icons, SELECT walks them, letting go of HOME goes to the one lit. |
+| Hold HOME, turn SELECT | The page picker: all twenty pages as icons, SELECT walks them, letting go of HOME goes to the one lit. |
 | Hold SEL, press a key | The cursor goes to that key's ring (on TONE, PITCH MAP and KEYBOARD). The key sounds as well. |
 | Hold SEL for 0.7 s | Pins the ring under the cursor (again, lets it go). The pitch map and the keyboard bracket the cursor's ring to the pinned one and say the interval as a ratio when there is a simple one (3:2, 5:4, an octave and a fifth), else in cents, and the beat between the two in Hz; the scope's tuner measures against the pinned ring, plus or minus 10 cents. The pin is not saved. |
 | OCT- and OCT+ together | Back to the first bank (in the free mode, to the middle octave). |
@@ -672,7 +699,7 @@ On a computer (each is a script in `tests/`; the release workflow runs them):
 - **Rhythm.** `tests/rhythm_test.c`, 3,709 checks: the settings' ranges and what flash may hold; the six rates dividing a quarter evenly; every rate, swing and gate setting (270 in all) run over 60 steps of the clock, each step striking exactly once on its own tick (swing included) and let go exactly its gate later, or never at gate 0, a let-go always listed before a strike on the same tick; the arpeggio's slots and patterns (up, down, up and down, as played, random) over a pool of held keys, every slot reached and none past the end, and the order the keys were struck; the step sequencer's tables (length, rest, accent, place, the written step) and its dice. `tests/rhythm_run_test.c`, 82 checks, runs the engine tick by tick against the real ring voice: a set-mode step plays the ring it should and no other, the base and the whole keyboard's wrap, gates and rests, accents, a ring struck again while its gate is open (with the heaviest swing), each arpeggio pattern and range on held keys, the free mode's semitones, WRITE, and a stop that leaves nothing ringing.
 - **The whole keyboard.** `tests/setapp_test.c` (a default set of twelve across all the keys, the list's wrap, negative keys wrapping from the end, SET leaving the rest silent), `tests/tools_test.c` (the key lights wrap the same way) and `tests/tracks_test.c` (a track's keys wrap the same way).
 - **The chords.** `tests/chord_test.c`, 1,257 checks: the picker (HOME held, SELECT turned, HOME let go), SEL as a tap, a pick and a pin, the two octave buttons, the lowest and highest key, EDIT, SEQ and LFO held, and the interval names; and `tools/gen_glyphs.py --check`, which finds the symbol table in the firmware the generator's own.
-- **The screens.** `tests/setui_check.py` draws 264 screens with the real font and symbols into `build/ui/` (the page picker at all nineteen places, VOICE in the set and the free mode, the LFO page, TOUCH (off, struck, bowed, quiet), SCULPT (as it starts, sculpted, a bar muted, a wide light) HANDS (nothing set, a chord of set neighbours with a note kept, the free mode's chord, a glide), ARP, STEPS and SHAPE (off, an arpeggio on three held keys, the free mode, a pattern running, written to, the Euclidean hits with chances and a roll), the start-up screen (empty, half, full bar) and the standby, with the tab row following the pick, a pinned ring on the map, the keyboard and the scope, a frozen scope, the four help cards, every notice with its real two-word text, eleven states of GLOBAL and one with the level lowered; the TONE views, with the
+- **The screens.** `tests/setui_check.py` draws 264 screens with the real font and symbols into `build/ui/` (the page picker at all twenty places, VOICE in the set and the free mode, the LFO page, TOUCH (off, struck, bowed, quiet), SCULPT (as it starts, sculpted, a bar muted, a wide light) HANDS (nothing set, a chord of set neighbours with a note kept, the free mode's chord, a glide), ARP, STEPS and SHAPE (off, an arpeggio on three held keys, the free mode, a pattern running, written to, the Euclidean hits with chances and a roll), the start-up screen (empty, half, full bar) and the standby, with the tab row following the pick, a pinned ring on the map, the keyboard and the scope, a frozen scope, the four help cards, every notice with its real two-word text, eleven states of GLOBAL and one with the level lowered; the TONE views, with the
   spectrum, the sand and the scope from rings really struck; the pitch map, the keyboard and the lanes, sounding and silent, in each way and with the keys on tracks; TRACKS muted, soloed, looping and waiting; every state of FX; and the six that the site's FM-1 page shows, with no version and no CPU figure); none runs past the 240 pixel
   width, touches the screen's edge, or goes over the title and status lines.
 - **The button reference.** `python3 tools/gen_buttons.py --check`: every card's K1 to K4, SEL and ENV chips are the

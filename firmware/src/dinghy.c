@@ -45,6 +45,15 @@ static void clock_rt(uint32_t st);
 #include "setdemo.h"                            /* exhibition mode: left alone, it plays what was collected */
 #include "settracks.h"                          /* the four collected sets played together: keys and loops */
 #include "setrhythm_run.h"                      /* the arpeggio and the step sequencer: the clock's ticks into strikes of the rings */
+static void kp_strike(uint32_t on, uint32_t note, uint32_t vel);   /* (what the kept loop sounds, and sends out over MIDI: below) */
+#define KP_ON(note, vel) kp_strike(1u, (note), (vel))
+#define KP_OFF(note) kp_strike(0u, (note), 0u)
+#ifdef DINGHY_WEB
+#define KP_POOL                                 /* (the browser's module: plain zero memory costs it no bytes) */
+#else
+#define KP_POOL __attribute__((section(".pool")))   /* the chip: 32 KB of the pool, not the 96 KB of RAM */
+#endif
+#include "setkeep.h"                            /* KEEP (3.4): the keys as played, kept, looped, and eight places to keep a take */
 #include "setscope.h"                           /* the output's last 20 ms (the audio interrupt stores them), and the tuner */
 
 typedef char set_fits_the_sector[sizeof(set_t) <= SECTOR_MAX ? 1 : -1];
@@ -83,10 +92,16 @@ static void app_tick(uint32_t tick, uint32_t ofs)
 static void play(uint32_t note, uint32_t vel);
 static void stop(uint32_t note);
 static void all_off(void);
-#define MIDI_NOTE(on, note, vel) ((on) ? play(note, vel) : stop(note))
+#define MIDI_NOTE(on, note, vel) (kp_input(fm1_ms, (on), (note), (vel)), (on) ? play(note, vel) : stop(note))   /* (KEEP takes the note as played, then it sounds) */
 #define MIDI_PANIC() all_off()
 #define BEND_RANGE ((int32_t)VC_BEND[vc_live.mode & 3u])   /* the wheel bends in the free mode only (VOICE: 2, 7 or 12 semitones) */
 #include "kit_midi.h"
+static void kp_strike(uint32_t on, uint32_t note, uint32_t vel)   /* the kept loop plays a note: it sounds like a key and goes out like one, and is not kept again */
+{
+    note &= 127u;
+    midi_send((on ? 0x90u : 0x80u) | midi_out_ch(), note, on ? vel : 0u);
+    if (on) play(note, vel); else stop(note);
+}
 
 static void app_audio(int32_t *out, uint32_t n)
 {
@@ -300,7 +315,7 @@ static void rr_service(void)                    /* once a pass */
 #include "kit_mirror.h"                         /* FM-1 Mirror: the screen on a computer */
 static void pb_stop(uint32_t silence);
 static void trk_stop(uint32_t stop_clock);
-#define BACKUP_STOP() (all_off(), rr_stop(), pb_stop(0), trk_stop(1u), clock_stop())
+#define BACKUP_STOP() (all_off(), kp_halt(fm1_ms), rr_stop(), pb_stop(0), trk_stop(1u), clock_stop())
 #include "kit_backup.h"                         /* the backup page: settings, blobs, slots to a file and back */
 #include "kit_setcode.h"                        /* set codes: the working way's settings to the site and back */
 static uint32_t ui_bpm(void) { return clock_bpm10() / 10u; }   /* the tempo the screens show the echo against */
@@ -381,12 +396,13 @@ static void pb_poll(void)
 static uint32_t idle_ok;
 static void app_idle(void)
 {
-    if (idle_ok) { midi_poll(1); pb_poll(); trk_poll(); rr_poll(held_notes, rr_order, rr_nord); }
+    if (idle_ok) { midi_poll(1); pb_poll(); trk_poll(); rr_poll(held_notes, rr_order, rr_nord); kp_poll(fm1_ms); }
 }
 
 static uint32_t ui_fx_back;                     /* the page the FX page goes back to */
 static uint32_t ui_vc_back;                     /* and the LFO button's: where VOICE and LFO go back to */
-static uint32_t ui_ar_back;                     /* and the ARP button's, held: where ARP and STEPS go back to */
+static uint32_t ui_ar_back;                     /* and the ARP button's, held: where ARP, STEPS, SHAPE and KEEP go back to */
+static uint32_t kp_conf, kp_conf_t, kp_pend_t, kp_draw_t;   /* KEEP: what a second press confirms (1 save, 2 load) and until when; when a save began to wait; the last redraw */
 /* K3 is the brightness (the filter's cutoff) on every page where it has no job of its own */
 static uint32_t k3_own(uint32_t pg)
 {
@@ -488,6 +504,7 @@ static void app_main(void)
         pb_poll();
         trk_poll();
         rr_poll(held_notes, rr_order, rr_nord);
+        kp_poll(fm1_ms);
         rr_service();
 
         if (link_mode == 2u) {                  /* VIBE LINK CONTROL: the panel is the VIBE's */
@@ -495,7 +512,7 @@ static void app_main(void)
             if (link_control(&o)) { ui_head(); status_drawn = ~0u; clear = redraw = 1; prev = fm1_in.notes; }
             set.link = link_mode;
             midi_poll(0);                       /* (MIDI in still plays nothing here: the voices were stopped) */
-            all_off(); pb_stop(0);
+            all_off(); kp_halt(fm1_ms); pb_stop(0);
             (void)dm_touch(&demo, fm1_ms);      /* (the panel is the VIBE's: not idle) */
             continue;
         }
@@ -606,7 +623,7 @@ static void app_main(void)
             if (fx_armed && (fm1_in.buttons >> BTN_FX & 1u) && fm1_ms - fx_t0 >= 700u) { fx_armed = 0; fx_long = 1; }
             if (rel & (1u << BTN_FX)) { if (fx_armed) fx_short = 1; fx_armed = 0; }
         }
-        {                                       /* ARP: let go quickly = its job on this page; held 0.7 s = the ARP and STEPS pages (and back) */
+        {                                       /* ARP: let go quickly = its job on this page; held 0.7 s = the ARP, STEPS, SHAPE and KEEP pages (and back) */
             ar_short = ar_long = 0;
             if (b & (1u << BTN_ARP)) { ar_t0 = fm1_ms; ar_armed = 1; }
             if (ar_armed && (fm1_in.buttons >> BTN_ARP & 1u) && fm1_ms - ar_t0 >= 700u) { ar_armed = 0; ar_long = 1; }
@@ -658,10 +675,11 @@ static void app_main(void)
             else { ui_vc_back = ui_page; ui_page = PG_VOICE; }
             clear = redraw = 1;
         }
-        if (ar_long) {                          /* held: the arpeggio page; again the steps; again the shape; again back to where it was left */
+        if (ar_long) {                          /* held: the arpeggio page; again the steps, the shape, the keep; again back to where it was left */
             if (ui_page == PG_ARP) ui_page = PG_STEPS;
             else if (ui_page == PG_STEPS) ui_page = PG_SHAPE;
-            else if (ui_page == PG_SHAPE) ui_page = ui_ar_back % PGS;
+            else if (ui_page == PG_SHAPE) ui_page = PG_KEEP;
+            else if (ui_page == PG_KEEP) ui_page = ui_ar_back % PGS;
             else { ui_ar_back = ui_page; ui_page = PG_ARP; }
             clear = redraw = 1;
         }
@@ -936,6 +954,38 @@ static void app_main(void)
                 if (fx_long) { rx_defaults(&set.rx); moved = 1; notice("RESET"); }
                 if (b & (1u << BTN_PLAY)) { set.rhythm.mode = set.rhythm.mode == RH_STEPS ? RH_OFF : RH_STEPS; moved = 1; notice(set.rhythm.mode == RH_STEPS ? "RUN" : "STOP"); }
                 if (moved) { chg |= 4u; redraw = 1; }
+            } else if (ui_page == PG_KEEP) {    /* KEEP: REC takes, again overdubs; PLAY loops; SELECT the slot, K1 the level; ARP undoes, FX held clears, SEL loads the slot, ENV saves into it */
+                static char kn[24];
+                lb_t kb;
+                if (kp_conf && fm1_ms - kp_conf_t > 3000u) kp_conf = 0;
+                if (es) { kp_sel = (uint8_t)((uint32_t)((int32_t)kp_sel + es) & 7u); kp_conf = 0; redraw = 1; }
+                if (k1 && kp_level_adjust(k1)) redraw = 1;
+                if (b & (1u << BTN_REC)) { kp_rec_press(fm1_ms); kp_conf = 0; redraw = 1; if (kp.st == KP_ARM) notice("PLAY A KEY"); }
+                if (b & (1u << BTN_PLAY)) { if (!kp_play_press(fm1_ms)) notice("NOTHING KEPT"); redraw = 1; }
+                if (fx_long) { kp_clear(); kp_pend = 0; kp_conf = 0; redraw = 1; notice("CLEARED"); }
+                if (b & (1u << BTN_SEL)) {      /* load the chosen slot: it is the take, stopped (a take not kept yet asks first) */
+                    uint32_t sl = kp_sel & 7u;
+                    if (kp_busy()) (void)kp_play_press(fm1_ms);
+                    if (kp.dirty && kp_take.h.n && kp_conf != 2u) { kp_conf = 2; kp_conf_t = fm1_ms; notice("SEL AGAIN TO REPLACE"); }
+                    else {
+                        kp_conf = 0;
+                        lb_start(&kb, kn, sizeof kn);
+                        if (kp_load(slot_load, sl)) { lb_s(&kb, "LOADED "); lb_u(&kb, sl + 1u); }
+                        else { lb_s(&kb, "SLOT "); lb_u(&kb, sl + 1u); lb_s(&kb, " IS EMPTY"); }
+                        notice(kn);
+                    }
+                    redraw = 1;
+                }
+                if (b & (1u << BTN_ENV)) {      /* save the take into the chosen slot, once the sound has died away (a slot that holds one asks first) */
+                    uint32_t sl = kp_sel & 7u;
+                    if (kp_busy() && (kp_take.h.n || kp.st == KP_REC)) (void)kp_play_press(fm1_ms);
+                    if (!(kp_known >> sl & 1u)) (void)kp_scan(slot_load, sl);
+                    if (!kp_take.h.n || !kp_take.h.len) notice("NOTHING KEPT");
+                    else if (clk_run || pb_on || trk_on) notice("STOP PLAYING FIRST");
+                    else if (kp_info[sl].n && kp_conf != 1u) { kp_conf = 1; kp_conf_t = fm1_ms; notice("ENV AGAIN TO REPLACE"); }
+                    else { kp_pend = (uint8_t)(sl + 1u); kp_pend_t = fm1_ms; kp_conf = 0; notice("SAVES WHEN QUIET"); }
+                    redraw = 1;
+                }
             } else if (ui_page == PG_SCULPT) {  /* SCULPT: SELECT the drawbar, ALGORITHM moves it; the knobs: slope, where the light stands, how hard, how wide */
                 uint32_t moved = 0;
                 if (es) { int32_t c = ((int32_t)ui_sc_bar + es) % 8; ui_sc_bar = (uint32_t)(c < 0 ? c + 8 : c); redraw = 1; }
@@ -978,6 +1028,9 @@ static void app_main(void)
                 if (ui_page == PG_ARP) {        /* the arpeggio, on or off */
                     set.rhythm.mode = set.rhythm.mode == RH_ARP ? RH_OFF : RH_ARP;
                     chg |= 4u; redraw = 1; notice(set.rhythm.mode == RH_ARP ? "ARP ON" : "ARP OFF");
+                } else if (ui_page == PG_KEEP) {   /* the last pass of notes goes */
+                    notice(kp_undo(fm1_ms) ? "UNDONE" : "NOTHING TO UNDO");
+                    redraw = 1;
                 } else if (ui_page == PG_STEPS || ui_page == PG_SHAPE) {   /* the dice: a new pattern */
                     rh_dice(&set.rhythm, &rr_rng);
                     chg |= 4u; redraw = 1; notice("DICE");
@@ -988,7 +1041,7 @@ static void app_main(void)
                     chg |= 1u; clear = redraw = 1;
                 }
             }
-            if ((b & (1u << BTN_REC)) && ui_page != PG_STEPS) {          /* collect this way's set in the exhibition (on STEPS, REC is WRITE) */
+            if ((b & (1u << BTN_REC)) && ui_page != PG_STEPS && ui_page != PG_KEEP) {          /* collect this way's set in the exhibition (on STEPS REC is WRITE, on KEEP it takes) */
                 ex_collect();
                 chg |= 1u; redraw = 1;
                 notice("COLLECTED");
@@ -997,6 +1050,22 @@ static void app_main(void)
         if (rr_edited) { rr_edited = 0; chg |= 4u; redraw = 1; }   /* a key wrote a step */
         if (ui_page != PG_STEPS) rr_write = 0;
         if (rr_moved) { rr_moved = 0; if ((ui_page == PG_STEPS || ui_page == PG_SHAPE) && fm1_ms - rr_draw_t >= 80u) { rr_draw_t = fm1_ms; redraw = 1; } }   /* the step that sounds, followed on the screen */
+        if (kp_pend) {                          /* KEEP: a save waits for the sound to die away (it erases flash: nothing may play) */
+            if (kp_busy() || clk_run || pb_on || trk_on) { kp_pend = 0; notice("NOT SAVED"); redraw = 1; }
+            else if (quiet()) {
+                static char kn[24];
+                lb_t kb;
+                uint32_t sl = (uint32_t)kp_pend - 1u;
+                kp_pend = 0;
+                lb_start(&kb, kn, sizeof kn);
+                if (kp_save(slot_save, sl)) { lb_s(&kb, "KEPT IN "); lb_u(&kb, sl + 1u); } else lb_s(&kb, "NOT SAVED");
+                notice(kn); redraw = 1;
+            } else if (fm1_ms - kp_pend_t > 10000u) { kp_pend = 0; notice("NOT SAVED"); redraw = 1; }
+        }
+        if (ui_page == PG_KEEP) {
+            if (kp_known != 0xFFu) { uint32_t i = 0; while (kp_known >> i & 1u) i++; (void)kp_scan(slot_load, i); redraw = 1; }   /* (what the slots hold, one a pass) */
+            if ((kp_busy() || kp_pend) && fm1_ms - kp_draw_t >= 100u) { kp_draw_t = fm1_ms; redraw = 1; }   /* the playhead */
+        }
         if (chg) { dirty = 1; t_change = fm1_ms; status_drawn = ~0u; redraw = 1; }
         midi_ch = set.ch;
         vc_publish(&set.voice);                 /* (a change that did not come from the panel: a restore, a set code) */
@@ -1019,7 +1088,8 @@ static void app_main(void)
         default: break;
         }
         ui_exh = demo_shown;                                                                  /* (the exhibition's bowls are drawn while it plays) */
-        if (pb_on || trk_on || clk_run || !quiet() || dm_active(&demo)) sl_last = fm1_ms;     /* (not quiet while anything plays, sounds, or the exhibition runs) */
+        if (kp_busy()) (void)dm_touch(&demo, fm1_ms);                                          /* (a loop that plays is not a panel left alone) */
+        if (pb_on || trk_on || clk_run || kp_busy() || !quiet() || dm_active(&demo)) sl_last = fm1_ms;     /* (not quiet while anything plays, sounds, or the exhibition runs) */
         else if (sleep_due(set.sleep, sl_last, fm1_ms)) {                                     /* left alone as long as chosen: the standby, as GLO held does */
             BACKUP_STOP();
             leds_out();
@@ -1051,13 +1121,13 @@ static void app_main(void)
         fm1_led_key(BTN_SEL, lt_sel());         /* what SEL acts on is on / what ENV acts on is on (setlights.h) */
         fm1_led_key(BTN_ENV, lt_env());
         fm1_led_key(BTN_FX, ui_page == PG_FX || fx_active(&set.fx));
-        fm1_led_key(BTN_LFO, ui_page == PG_VOICE || ui_page == PG_LFO || ui_page == PG_TOUCH || ui_page == PG_SCULPT || ui_page == PG_HANDS || ui_page == PG_ARP || ui_page == PG_STEPS || ui_page == PG_SHAPE || (set.voice.depth[0] && set.voice.dest[0]) || (set.voice.depth[1] && set.voice.dest[1]));
-        fm1_led_key(BTN_ARP, set.left_out || set.rhythm.mode == RH_ARP || ui_page == PG_ARP || ui_page == PG_STEPS || ui_page == PG_SHAPE);
-        fm1_led_key(BTN_REC, ui_page != PG_GLOBAL && (set.made >> set.way & 1u));
+        fm1_led_key(BTN_LFO, ui_page == PG_VOICE || ui_page == PG_LFO || ui_page == PG_TOUCH || ui_page == PG_SCULPT || ui_page == PG_HANDS || ui_page == PG_ARP || ui_page == PG_STEPS || ui_page == PG_SHAPE || ui_page == PG_KEEP || (set.voice.depth[0] && set.voice.dest[0]) || (set.voice.depth[1] && set.voice.dest[1]));
+        fm1_led_key(BTN_ARP, set.left_out || set.rhythm.mode == RH_ARP || ui_page == PG_ARP || ui_page == PG_STEPS || ui_page == PG_SHAPE || ui_page == PG_KEEP);
+        fm1_led_key(BTN_REC, ui_page == PG_KEEP ? (kp.st == KP_REC || kp.st == KP_DUB || (kp.st == KP_ARM && (fm1_ms / 350u & 1u))) : ui_page != PG_GLOBAL && (set.made >> set.way & 1u));
         {
             static uint32_t beat_seen, beat_t;   /* PLAY: lit while it runs, out for a moment on each beat */
             if (clk_ui_beat != beat_seen) { beat_seen = clk_ui_beat; beat_t = fm1_ms; }
-            fm1_led_key(BTN_PLAY, pb_on || trk_on || (clk_run && fm1_ms - beat_t > 90u));
+            fm1_led_key(BTN_PLAY, pb_on || trk_on || kp_playing() || (clk_run && fm1_ms - beat_t > 90u));
         }
 #if BOARD_SMK37
         for (k = 0; k < 16u; k++) {             /* a pad glows lilac while it has a member, brighter while its key is held */
