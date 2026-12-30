@@ -4,6 +4,23 @@ Every release. Dinghy's own packages and their build attestations are on the
 [releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
 ([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
 
+## 3.5.0 (SET-MAKER, WATER: a bowl that ripples, a decay picture with a cursor)
+
+**The two pictures that moved by themselves now move with the sound.** (1) *The bowl* (EDIT's second picture): the round "plate" beside the bowl in section is
+now a surface of water, a simulated ripple tank (two 96 by 96 `int16` height fields stepped with integers every 25 ms, the rim reflecting). At rest it is perfectly still,
+the section bowl too, and nothing breathes or rocks by itself. A strike drops up to five smooth bumps on the water and, while the ring sounds, three sources go on
+whose frequencies come from its pitch and partials, so ripples cross the whole bowl, bounce off the rim and cross each other, as strong as the ring still rings and for as
+long as its decay time (the damping follows it). Then the water settles and the simulation stops (3.5 s after the ring has died away, in the test). The water's
+middle row is the surface of the bowl in section, and the small bowls of the strip rock only while their ring sounds. The sand figure is not on this picture any
+more (SAND still shows it). (2) *The decay picture* (the third): when the ring is struck a cursor runs along its time axis at real time, what it has passed dimmed to a
+third and a bright head, three pixels wide, on each partial's row; only the columns that changed are drawn each 50 ms. Struck again it starts over, and when the time is up
+it is the plain picture again. Both pictures are drawn by the same code on the FM-1 and in the browser. **Smaller:** the 92 KB map of the plate's modes is gone, so the
+pool in use falls by 46 KB, RAM falls by 12 bytes (the build report of the release has the exact figure) and the web build is 85 KB smaller (321,806 bytes). `tests/setui_test.c` draws 296 screens
+(rest: no pixel changes in 2.5 s; every quarter of the round bowl moves after a strike; it settles and stops; a second strike moves it again; the decay picture at rest, struck,
+1.5 s later and plain again), `tests/web_test.mjs` runs 107 checks (the bowl still at rest, drops, waves, plain again). **Not checked:** an FM-1; how long a frame takes on the
+chip (about 9,000 cells stepped two or three times and 9,216 pixels shaded every 50 ms, only while a ring sounds) and whether the main loop keeps its other work in time.
+If it does not, the steps a frame are capped at three and can be cut to one. The site's bowl studio is unchanged (the still pictures).
+
 ## 3.4.0 (SET-MAKER, KEEP: record, overdub, eight slots)
 
 **A fourth page under the voice's tab, KEEP: it keeps what you play.** Hold the ARP button once more: ARP, STEPS, SHAPE, KEEP, back (the page picker has it last, the

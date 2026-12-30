@@ -254,7 +254,7 @@ async function boot(store) {
     m.tap(B.SEL); m.run(300);
     ck("in Gathering a tap of SEL still acts", m.hash() !== h0);
   }
-  /* the bowl: it is never still, and a ring struck throws up drops */
+  /* the bowl (3.5): still at rest, a ring struck throws up drops and sends water across the round bowl, and it is still again when the ring has died away */
   {
     const m = await boot();
     m.run(2300); m.tap(B.EDIT); m.run(200); m.tap(B.EDIT); m.run(500);
@@ -263,14 +263,19 @@ async function boot(store) {
     const seen = new Set(), plates = new Set();
     const plate = () => { let h = 2166136261; const f = m.fb(); for (let y = 44; y < 140; y++) for (let x = 140; x < 236; x++) h = Math.imul(h ^ f[y * 240 + x], 16777619) >>> 0; return h; };
     for (let i = 0; i < 8; i++) { seen.add(bowl()); plates.add(plate()); m.run(450); }
-    ck("the bowl at rest is not one picture (the water rocks)", seen.size >= 4, "pictures " + seen.size);
-    ck("and the plate beside it moves", plates.size >= 5, "pictures " + plates.size);
+    const restPlate = plate();
+    ck("the bowl at rest is one picture (nothing moves by itself)", seen.size === 1, "pictures " + seen.size);
+    ck("and the water beside it is one picture too", plates.size === 1, "pictures " + plates.size);
     ck("nothing is in the air above a bowl at rest", above() === 0, "ink " + above());
     m.x.fm1_button(B.SEL, 1); m.run(80); m.x.fm1_key(7, 1); m.run(150); m.x.fm1_key(7, 0); m.run(60); m.x.fm1_button(B.SEL, 0); m.run(500);   /* (SEL held and a key: the cursor goes to that key's ring, and the key sounds) */
     const air = above();
     ck("a ring struck throws drops up out of the bowl", air >= 3, "ink " + air);
+    const waves = new Set();
+    for (let i = 0; i < 8; i++) { waves.add(plate()); m.run(200); }
+    ck("and the water beside it moves (" + waves.size + " pictures in 1.6 s)", waves.size >= 5, "pictures " + waves.size);
     m.run(20000);
     ck("and the air above it is clear again when the ring has died away", above() === 0, "ink " + above());
+    ck("and the water is the plain picture again", plate() === restPlate, "hash " + plate() + " not " + restPlate);
   }
 }
 

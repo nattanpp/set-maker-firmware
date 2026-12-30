@@ -431,9 +431,9 @@ int main(int argc, char **argv)
             shot(base, "motion-standby-after-shutter");
         }
 
-        /* THE BOWL (3.2.1): the plate's sand is vz_vib_px's pixel for pixel, the bowl is about the still bowl, it moves when its ring is
-         * struck and is still again when the ring has died away, it grows to the next ring, the plate's parts that move breathe and its
-         * sand does not move */
+        /* THE BOWL (3.2.1, 3.5): the bowl is about the still bowl, it moves when its ring is struck and is still again when the ring has
+         * died away, it grows to the next ring; at rest all of it is still, and a strike sets the water moving over the whole of the round
+         * picture, which settles and stops by itself (THE WATER, below) */
         {
             static const uint32_t pickb[3] = {0, 3, 7};
             static uint16_t ab[240 * 240];
@@ -442,12 +442,9 @@ int main(int argc, char **argv)
             way_pick(WAY_CONTROL); recompute(); ui_tone_view = 1; SILENCE();
             for (q = 0; q < 3u; q++) {
                 char nm[24];
-                uint32_t diff = 0, ns = 0, no = 0;
+                uint32_t ns = 0, no = 0;
                 ui_tone_i = pickb[q]; fm1_ms += 2000u; snprintf(nm, sizeof nm, "bowl-rest-%u", q);
                 page(base, nm, PG_TONE);
-                for (y2 = 0; y2 < BW_S; y2++) for (x2 = 0; x2 < BW_S; x2++)         /* (the sand: every pixel the same as the site's) */
-                    if (bw_sand_px(y2 * BW_S + x2) != vz_vib_px(&ui_vb, (int32_t)x2, (int32_t)y2)) diff++;
-                if (diff) { printf("FAIL bowl: the sand of ring %u differs from vz_vib_px in %u pixels\n", pickb[q], diff); bad++; }
                 for (y2 = 0; y2 < BW_H; y2++) for (x2 = 0; x2 < BW_W; x2++) {       /* (the bowl: about as many pixels as the still one has) */
                     if (vz_bowl_px(&ui_bw, (int32_t)x2, (int32_t)y2) != C_BG) ns++;
                     if (fb[(48u + y2) * 240u + 6u + x2] != C_BG) no++;
@@ -465,36 +462,108 @@ int main(int argc, char **argv)
                 if (bw_env(10000u, 4000u) != 0u) { printf("FAIL bowl: a ring not struck rings\n"); bad++; }
                 bw_struck[5] = 0u;
             }
-            {   /* at rest the water moves and the plate breathes; the sand does not */
-                uint32_t moved = 0, plate = 0, sandn = 0, sandmoved = 0, f;
+            {   /* at rest nothing moves: not the water in the bowl, not the round picture (it is one flat colour), not the small bowls */
+                uint32_t moved = 0, still = 0, colours = 0, f;
+                uint16_t c0 = 0;
                 ui_tone_i = 3; fm1_ms += 2000u; page(base, "bowl-rest-3b", PG_TONE);
                 TICKS(6); memcpy(ab, fb, sizeof ab);
-                for (f = 0; f < 5u; f++) {                                   /* (five more pictures, half a second apart: the largest change counts) */
-                    uint32_t mv = 0, pl = 0, sm = 0;
+                for (f = 0; f < 5u; f++) {                                   /* (five more pictures, half a second apart) */
                     TICKS(10);
-                    for (y2 = 48; y2 < 120u; y2++) for (x2 = 6; x2 < 134u; x2++) mv += ab[y2 * 240u + x2] != fb[y2 * 240u + x2];
-                    for (y2 = 0; y2 < BW_S; y2++) for (x2 = 0; x2 < BW_S; x2++) {
-                        uint32_t at = (44u + y2) * 240u + 140u + x2;
-                        ix = y2 * BW_S + x2;
-                        if (bw_cls[ix] != 2u) continue;
-                        if (bw_nod[ix] >= 252u) { if (f == 4u) sandn++; sm += ab[at] != fb[at]; }
-                        else pl += ab[at] != fb[at];
-                    }
-                    if (mv > moved) moved = mv;
-                    if (pl > plate) plate = pl;
-                    if (sm > sandmoved) sandmoved = sm;
+                    for (y2 = 44; y2 < 202u; y2++) for (x2 = 6; x2 < 236u; x2++) moved += ab[y2 * 240u + x2] != fb[y2 * 240u + x2];
+                }
+                for (y2 = 0; y2 < BW_S; y2++) for (x2 = 0; x2 < BW_S; x2++) {
+                    uint16_t c = fb[(44u + y2) * 240u + 140u + x2];
+                    if (bw_cls[y2 * BW_S + x2] != 2u) continue;
+                    if (!colours) c0 = c;
+                    colours++; still += c == c0;
                 }
                 shot(base, "bowl-rest-later");
-                if (moved < 20u) { printf("FAIL bowl: the water in a bowl at rest barely moves (%u pixels changed in 2.5 s)\n", moved); bad++; }
-                if (plate < 200u) { printf("FAIL bowl: the plate's moving parts barely move (%u pixels changed)\n", plate); bad++; }
-                if (sandmoved * 50u > sandn + 50u) { printf("FAIL bowl: the sand moved in %u of %u pixels\n", sandmoved, sandn); bad++; }
-                printf("bowl at rest: %u bowl pixels changed in 2.5 s, %u plate pixels, sand %u of %u\n", moved, plate, sandmoved, sandn);
+                if (moved) { printf("FAIL bowl: a bowl at rest moves (%u pixels changed in 2.5 s)\n", moved); bad++; }
+                if (still != colours || colours < 5000u) { printf("FAIL bowl: the water at rest is not one flat colour (%u of %u pixels)\n", still, colours); bad++; }
+                printf("bowl at rest: %u pixels changed in 2.5 s, water %u of %u pixels the same\n", moved, still, colours);
+            }
+            {   /* THE WATER (3.5): a strike sets it moving over the whole round picture, with fine ripples as well as swells; the bowl's surface follows it;
+                 * it dies away and stops by itself, flat again, and a second strike sets it going again */
+                uint32_t q4[4] = {0, 0, 0, 0}, n4[4] = {0, 0, 0, 0}, f, k2, T = bw_decay_ms(&RS_RINGS[list.m[3].ring]), flat = 0, nwat = 0, live0;
+                static uint16_t wr[96 * 96];
+                static uint8_t ever[96 * 96];
+                uint16_t flatc;
+                ui_tone_i = 3; fm1_ms += 2000u; page(base, "water-rest", PG_TONE); TICKS(4);
+                for (y2 = 0; y2 < BW_S; y2++) for (x2 = 0; x2 < BW_S; x2++) wr[y2 * BW_S + x2] = fb[(44u + y2) * 240u + 140u + x2];
+                live0 = bw_live; flatc = fb[(44u + 48u) * 240u + 140u + 48u]; memset(ever, 0, sizeof ever);
+                STRIKE(&list.m[3]); TICKS(2);
+                for (f = 0; f < 60u; f++) {                                  /* (three seconds, every pixel that is ever not the flat colour) */
+                    if (f == 4u) shot(base, "water-struck-4");
+                    if (f == 12u) shot(base, "water-struck-12");
+                    if (f == 24u) shot(base, "water-struck-24");
+                    if (f == 48u) shot(base, "water-struck-48");
+                    for (y2 = 0; y2 < BW_S; y2++) for (x2 = 0; x2 < BW_S; x2++) {
+                        ix = y2 * BW_S + x2;
+                        if (bw_cls[ix] != 2u) continue;
+                        if (fb[(44u + y2) * 240u + 140u + x2] != wr[ix] && !ever[ix]) { ever[ix] = 1; q4[(x2 >= 48u) + 2u * (y2 >= 48u)]++; }
+                    }
+                    TICKS(1);
+                }
+                for (y2 = 0; y2 < BW_S; y2++) for (x2 = 0; x2 < BW_S; x2++) {
+                    ix = y2 * BW_S + x2;
+                    if (bw_cls[ix] == 2u) n4[(x2 >= 48u) + 2u * (y2 >= 48u)]++;
+                }
+                for (k2 = 0; k2 < 4u; k2++)
+                    if (q4[k2] * 100u < n4[k2] * 60u) { printf("FAIL water: only %u of %u places in quarter %u ever moved in 3 s\n", q4[k2], n4[k2], k2); bad++; }
+                if (!live0 && !bw_live) { printf("FAIL water: a strike did not start the water\n"); bad++; }
+                /* after the decay and the time it takes to settle it has stopped and is flat */
+                fm1_ms += T + 600u; TICKS(2);
+                for (f = 0; f < 400u && bw_live; f++) TICKS(1);
+                TICKS(2); shot(base, "water-settled");
+                for (y2 = 0; y2 < BW_S; y2++) for (x2 = 0; x2 < BW_S; x2++) {
+                    ix = y2 * BW_S + x2;
+                    if (bw_cls[ix] != 2u) continue;
+                    nwat++; flat += fb[(44u + y2) * 240u + 140u + x2] == flatc;
+                }
+                if (bw_live) { printf("FAIL water: the water has not stopped %u ms after the ring died away\n", f * 50u + 600u); bad++; }
+                if (flat != nwat) { printf("FAIL water: after it has stopped %u of %u places are not flat\n", nwat - flat, nwat); bad++; }
+                {   /* struck again: it moves again */
+                    uint32_t mv = 0;
+                    memcpy(ab, fb, sizeof ab);
+                    STRIKE(&list.m[3]); TICKS(12);
+                    for (y2 = 44; y2 < 140u; y2++) for (x2 = 140; x2 < 236u; x2++) mv += ab[y2 * 240u + x2] != fb[y2 * 240u + x2];
+                    if (mv < 1000u) { printf("FAIL water: struck a second time only %u pixels moved in 0.6 s\n", mv); bad++; }
+                }
+                printf("water: places that moved in each quarter %u %u %u %u of %u %u %u %u, stopped %u ms after the ring died away\n",
+                       q4[0], q4[1], q4[2], q4[3], n4[0], n4[1], n4[2], n4[3], f * 50u + 600u);
+            }
+            {   /* THE DECAY PICTURE, ALIVE (3.5): still at rest, a cursor runs along the time axis when the ring is struck, plain again when the time is up */
+                static uint16_t fr[240 * 240];
+                uint32_t d1 = 0, d2 = 0, d3 = 0, fx, fy, fT = (uint32_t)RS_RINGS[list.m[3].ring].decay_cs * 10u;
+                bw_struck[list.m[3].ring] = 0u;
+                ui_tone_i = 3; ui_tone_view = 2; fm1_ms += 20000u; page(base, "fade-rest", PG_TONE); TICKS(4);
+                memcpy(fr, fb, sizeof fr);
+                STRIKE(&list.m[3]); TICKS(6); shot(base, "fade-struck-1");
+                for (fy = 44; fy < 124u; fy++) for (fx = 8; fx < 232u; fx++) d1 += fr[fy * 240u + fx] != fb[fy * 240u + fx];
+                memcpy(ab, fb, sizeof ab);
+                TICKS(30); shot(base, "fade-struck-2");
+                for (fy = 44; fy < 124u; fy++) for (fx = 8; fx < 232u; fx++) d2 += ab[fy * 240u + fx] != fb[fy * 240u + fx];
+                fm1_ms += fT + 300u; TICKS(2); shot(base, "fade-done");
+                for (fy = 44; fy < 124u; fy++) for (fx = 8; fx < 232u; fx++) d3 += fr[fy * 240u + fx] != fb[fy * 240u + fx];
+                if (d1 < 100u) { printf("FAIL fade: struck 0.3 s ago only %u pixels differ from the picture at rest\n", d1); bad++; }
+                if (d2 < 500u) { printf("FAIL fade: the cursor moved only %u pixels in 1.5 s\n", d2); bad++; }
+                if (d3 != 0u) { printf("FAIL fade: after the decay time %u pixels differ from the plain picture\n", d3); bad++; }
+                printf("fade: the picture is struck: %u pixels differ at 0.3 s, the cursor moves %u pixels in 1.5 s, plain again after (%u differ)\n", d1, d2, d3);
+                ui_tone_view = 1; bw_struck[list.m[3].ring] = 0u;
+            }
+            if (getenv("FD_SEQ")) {                                     /* (the decay picture struck, a picture every 100 ms: for looking at, not a check) */
+                uint32_t f;
+                bw_struck[list.m[3].ring] = 0u;
+                ui_tone_i = 3; ui_tone_view = 2; fm1_ms += 20000u; page(base, "fseq-pre", PG_TONE); TICKS(6);
+                STRIKE(&list.m[3]); TICKS(1);
+                for (f = 0; f < (uint32_t)atoi(getenv("FD_SEQ")); f++) { char nm[24]; snprintf(nm, sizeof nm, "fseq-%02u", f); shot(base, nm); TICKS(2); }
+                ui_tone_view = 1; bw_struck[list.m[3].ring] = 0u;
             }
             if (getenv("BW_SEQ")) {                                     /* (a strike, a picture every 100 ms: for looking at, not a check) */
                 uint32_t f;
                 ui_tone_i = 3; fm1_ms += 2000u; page(base, "seq-pre", PG_TONE); TICKS(6);
                 STRIKE(&list.m[3]); TICKS(1);
-                for (f = 0; f < 16u; f++) { char nm[24]; snprintf(nm, sizeof nm, "seq-%02u", f); shot(base, nm); TICKS(2); }
+                for (f = 0; f < (uint32_t)atoi(getenv("BW_SEQ")) + 0u; f++) { char nm[24]; snprintf(nm, sizeof nm, "seq-%02u", f); shot(base, nm); TICKS(2); }
             }
             {   /* struck: the rim wobbles, then it is still again when the ring has died away */
                 uint32_t row = (uint32_t)ui_bw.yb + 1u - (uint32_t)ui_bw.Hd + 2u, T = bw_decay_ms(&RS_RINGS[list.m[3].ring]), t;
@@ -541,7 +610,7 @@ int main(int argc, char **argv)
                 if (rmax - rmin < 6) { printf("FAIL bowl: all the rings are the same width (%d, %d)\n", (int)rmin, (int)rmax); bad++; }
                 else if (w1 < wt - 3 || w1 > wt + 3 || w1 >= w0) { printf("FAIL bowl: a second after the change the bowl is %d wide (was %d), wanted about %d\n", (int)w1, (int)w0, (int)wt); bad++; }
                 printf("bowl change: %d wide, then %d, wanted %d (half widths %d to %d)\n", (int)w0, (int)w1, (int)wt, (int)rmax, (int)rmin);
-                ui_tone_view = 1; ui_tone_i = 3; fm1_ms += 2000u; bw_pkey = 0xFFFFFFFFu;
+                ui_tone_view = 1; ui_tone_i = 3; fm1_ms += 2000u;
             }
             SILENCE(); ui_tone_view = 0; ui_tone_i = 3;
             {   /* THE STRIP (3.2.2): a row of small bowls under the picture, instead of the counter; each rings when its ring is struck */

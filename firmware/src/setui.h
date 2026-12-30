@@ -335,7 +335,7 @@ static void ui_picker(uint32_t sel)
 }
 /* ---- the start-up screen and the standby screen (3.0.1). The start-up shows the bell, the name and the version for 1.8 s, or until a
  * touch, with a bar of eight segments that fills; the standby is the screen put out (and, on the FM-1, its backlight: dinghy.c). */
-#define SM_VERSION "3.4.0"
+#define SM_VERSION "3.5.0"
 #define SPLASH_MS 1800u
 #define C_NIGHT RGB(0, 0, 0)
 static void ui_splash_bell(uint32_t ms);        /* (setmotion.h: the bell, and the rings that go out from it) */
@@ -842,7 +842,7 @@ static void ui_axis(int32_t x100, int32_t x1k, int32_t x10k, uint32_t y)   /* 10
     ty_text(x10k - ty_w("10K", 1) / 2, (int32_t)y + 6, "10K", C_OFF, 1);
 }
 
-#include "setbowl.h"                          /* the bowl and the plate, moving (3.2.1) */
+#include "setbowl.h"                          /* the bowl and its water, moving (3.2.1, 3.5) */
 
 /* the row of small bowls under the bowl picture (setbowl.h): the set around the cursor, or in the exhibition the piece's own rings.
  * Drawn at once when the page is drawn; live, every frame while one of them rings, else now and then (the water rocks slowly). */
@@ -864,6 +864,46 @@ static void ui_strip(uint32_t full)
     bw_strip(win, first, cnt, n, cur, fm1_ms);
 }
 
+/* the decay picture, alive (3.5): a ring struck, a cursor runs along the time axis at real time. What it has passed is dimmed, and on each
+ * partial's row a bright head sits where the cursor is, as bright as that partial still rings there. When the time is up it is the plain picture again. */
+static uint8_t ui_fd_on, ui_fd_xo;              /* 1 while the cursor is on the picture, and the column it was last drawn at */
+static void ui_fade_cols(int32_t x0, int32_t x1, int32_t xn)   /* the columns x0..x1 of the picture; xn < 0: as the plain picture */
+{
+    const vz_fade *g = &ui_fd;
+    int32_t rh, x, y, fb, row, l;
+    uint32_t cr, cg, cb;
+    if (x1 > g->w) x1 = g->w;
+    if (x1 <= x0 || !g->n) return;
+    rh = g->h / g->n;
+    cv_begin(x1 - x0, 80, C_BG);
+    for (y = 0; y < 80; y++) {
+        fb = g->h - 1 - y; row = fb / rh;
+        if (row >= g->n || (rh >= 3 && fb % rh == rh - 1)) continue;
+        if (g->kind[row] == 0u) { cr = VZ_INK; cg = VZ_INK; cb = VZ_INK; }
+        else if (g->kind[row] == 1u) { cr = VZ_TEAL_R; cg = VZ_TEAL_G; cb = VZ_TEAL_B; }
+        else { cr = 154; cg = 152; cb = 145; }
+        for (x = x0; x < x1; x++) {
+            l = g->lev[row][x];
+            if (xn >= 0) { if (x < xn) l = l * 85 >> 8; else if (x < xn + 3) l = 90 + (l * 165 >> 8); }     /* (what has sounded, and the head) */
+            cv_pset(x - x0, y, VZ_PACK(VZ_MIX(cr, l), VZ_MIX(cg, l), VZ_MIX(cb, l)));
+        }
+    }
+    cv_blit(8 + x0, 44);
+}
+static void ui_fade_live(const rs_ring *r, uint32_t ring)
+{
+    uint32_t t0 = ring < RS_NRINGS ? bw_struck[ring] : 0u, T = (uint32_t)r->decay_cs * 10u, age = fm1_ms - t0;
+    int32_t xn, xo;
+    if (T < 200u) T = 200u;
+    if (!t0 || age >= T) { if (ui_fd_on) { ui_fade_cols(0, 224, -1); ui_fd_on = 0; } return; }      /* (not ringing: the plain picture, once) */
+    xn = (int32_t)(age * 224u / T);
+    xo = ui_fd_on ? (int32_t)ui_fd_xo : 0;
+    if (ui_fd_on && xn == xo) return;
+    if (xn < xo) ui_fade_cols(0, xo + 3, xn);                       /* (struck again: the cursor starts over) */
+    else ui_fade_cols(xo, xn + 3, xn);                              /* (only the columns that changed are drawn) */
+    ui_fd_on = 1; ui_fd_xo = (uint8_t)xn;
+}
+
 static void ui_tone_pic(const sp_mem *m, const rs_ring *r)     /* the views after the bars */
 {
     int32_t x, y;
@@ -880,6 +920,7 @@ static void ui_tone_pic(const sp_mem *m, const rs_ring *r)     /* the views afte
         for (y = 0; y < 80; y++)
             for (x = 0; x < 224; x++) { c = vz_fade_px(&ui_fd, x, y); if (c) cv_pset(x, y, c); }
         cv_blit(8, 44);
+        ui_fd_on = 0;
         st_begin(126, 40);                      /* the time axis, and what the colours are */
         ty_text(8, 0, "0", C_OFF, 1);
         { const char *e = fm_s1(r->decay_cs); ty_text(232 - ty_w(e, 1) - 8, 0, e, C_OFF, 1); ty_text(232 - 6, 0, "S", C_OFF, 1); }
@@ -1796,6 +1837,7 @@ static void ui_tone_live(void)                  /* what moves on its own: called
     if (ui_page != PG_TONE || !list.n) return;
     if (ui_tone_view == 3u) ui_spec_draw();
     else if (ui_tone_view == 1u) { if (ui_tone_i < list.n) { bw_frame(&RS_RINGS[list.m[ui_tone_i].ring], fm1_ms, 0); ui_strip(0); } }
+    else if (ui_tone_view == 2u) { if (ui_tone_i < list.n) ui_fade_live(&RS_RINGS[list.m[ui_tone_i].ring], list.m[ui_tone_i].ring); }
     else if (ui_tone_view == 4u) { ui_sand_draw(1); ui_sand_text(0); }
     else if (ui_tone_view == 5u) ui_scope_live();
     else if (ui_tone_view == 6u) ui_wf_draw(1);
