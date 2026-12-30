@@ -920,6 +920,20 @@ def g_write(c):                                    # a pencil
     c.line(3, 9, 6, 12)
 
 
+@glyph
+def g_euclid(c):                                   # a ring, three beats struck round it
+    c.circle(7.5, 7.5, 6.3)
+    for k in (0, 3, 6):
+        a = math.radians(-90 + k * 45)
+        c.circle(7.5 + 6.3 * math.cos(a), 7.5 + 6.3 * math.sin(a), 2.0, True)
+
+
+@glyph
+def g_roll(c):                                     # a ratchet: the same strike again, softer each time
+    for i, h in enumerate((13, 10, 7, 4)):
+        c.rect(1 + i * 4, 14 - h, 2, h + 1, True)
+
+
 NAMES = list(G)
 
 

@@ -142,7 +142,7 @@ static void level_apply(void) { level_g = (uint32_t)set.level * (uint32_t)set.le
 
 static void set_load(void)
 {
-    if (settings_load(&set, sizeof set) || set.ver != SET_VER) set_defaults();   /* nothing saved, or another version's */
+    set_read(settings_load);                    /* what was saved (3.0 to 3.2.2's too), or the defaults */
     set_check();
     set.rhythm.mode = RH_OFF;                   /* (a rhythm never starts at power on) */
     rr_apply();
@@ -390,7 +390,7 @@ static uint32_t ui_ar_back;                     /* and the ARP button's, held: w
 /* K3 is the brightness (the filter's cutoff) on every page where it has no job of its own */
 static uint32_t k3_own(uint32_t pg)
 {
-    return pg == PG_FX || pg == PG_VOICE || pg == PG_LFO || pg == PG_TOUCH || pg == PG_SCULPT || pg == PG_HANDS || pg == PG_ARP || pg == PG_STEPS;
+    return pg == PG_FX || pg == PG_VOICE || pg == PG_LFO || pg == PG_TOUCH || pg == PG_SCULPT || pg == PG_HANDS || pg == PG_ARP || pg == PG_STEPS || pg == PG_SHAPE;
 }
 typedef char pick_pages_agree[CH_PAGES == PICK_N ? 1 : -1];
 
@@ -658,9 +658,10 @@ static void app_main(void)
             else { ui_vc_back = ui_page; ui_page = PG_VOICE; }
             clear = redraw = 1;
         }
-        if (ar_long) {                          /* held: the arpeggio page; again the steps; again back to where it was left */
+        if (ar_long) {                          /* held: the arpeggio page; again the steps; again the shape; again back to where it was left */
             if (ui_page == PG_ARP) ui_page = PG_STEPS;
-            else if (ui_page == PG_STEPS) ui_page = ui_ar_back % PGS;
+            else if (ui_page == PG_STEPS) ui_page = PG_SHAPE;
+            else if (ui_page == PG_SHAPE) ui_page = ui_ar_back % PGS;
             else { ui_ar_back = ui_page; ui_page = PG_ARP; }
             clear = redraw = 1;
         }
@@ -923,6 +924,18 @@ static void app_main(void)
                 if (fx_long) { rh_pattern_default(&set.rhythm); moved = 1; notice("RESET"); }
                 if (b & (1u << BTN_PLAY)) { set.rhythm.mode = set.rhythm.mode == RH_STEPS ? RH_OFF : RH_STEPS; moved = 1; notice(set.rhythm.mode == RH_STEPS ? "RUN" : "STOP"); }
                 if (moved) { chg |= 4u; redraw = 1; }
+            } else if (ui_page == PG_SHAPE) {   /* SHAPE: SELECT the step, ALGORITHM its chance; the knobs: Euclid hits, spin, the roll's strikes, the accent every n */
+                uint32_t moved = 0;
+                if (es) { rr_cur = (uint32_t)((int32_t)rr_cur + es) & 15u; redraw = 1; }
+                if (ea) moved |= rx_chance_adjust(&set.rx, rr_cur, ea);
+                if (k1) moved |= rx_adjust(&set.rx, RXR_HITS, k1);
+                if (k2) moved |= rx_adjust(&set.rx, RXR_SPIN, k2);
+                if (k3) moved |= rx_adjust(&set.rx, RXR_ROLL, k3);
+                if (k4) moved |= rx_adjust(&set.rx, RXR_EVERY, k4);
+                if (b & (1u << BTN_SEL)) { rx_roll_toggle(&set.rx, rr_cur); moved = 1; notice(rx_rolls_step(&set.rx, rr_cur) ? "ROLLS" : "NO ROLL"); }
+                if (fx_long) { rx_defaults(&set.rx); moved = 1; notice("RESET"); }
+                if (b & (1u << BTN_PLAY)) { set.rhythm.mode = set.rhythm.mode == RH_STEPS ? RH_OFF : RH_STEPS; moved = 1; notice(set.rhythm.mode == RH_STEPS ? "RUN" : "STOP"); }
+                if (moved) { chg |= 4u; redraw = 1; }
             } else if (ui_page == PG_SCULPT) {  /* SCULPT: SELECT the drawbar, ALGORITHM moves it; the knobs: slope, where the light stands, how hard, how wide */
                 uint32_t moved = 0;
                 if (es) { int32_t c = ((int32_t)ui_sc_bar + es) % 8; ui_sc_bar = (uint32_t)(c < 0 ? c + 8 : c); redraw = 1; }
@@ -965,7 +978,7 @@ static void app_main(void)
                 if (ui_page == PG_ARP) {        /* the arpeggio, on or off */
                     set.rhythm.mode = set.rhythm.mode == RH_ARP ? RH_OFF : RH_ARP;
                     chg |= 4u; redraw = 1; notice(set.rhythm.mode == RH_ARP ? "ARP ON" : "ARP OFF");
-                } else if (ui_page == PG_STEPS) {   /* the dice: a new pattern */
+                } else if (ui_page == PG_STEPS || ui_page == PG_SHAPE) {   /* the dice: a new pattern */
                     rh_dice(&set.rhythm, &rr_rng);
                     chg |= 4u; redraw = 1; notice("DICE");
                 } else {                        /* hear what the set left out */
@@ -983,7 +996,7 @@ static void app_main(void)
         }
         if (rr_edited) { rr_edited = 0; chg |= 4u; redraw = 1; }   /* a key wrote a step */
         if (ui_page != PG_STEPS) rr_write = 0;
-        if (rr_moved) { rr_moved = 0; if (ui_page == PG_STEPS && fm1_ms - rr_draw_t >= 80u) { rr_draw_t = fm1_ms; redraw = 1; } }   /* the step that sounds, followed on the screen */
+        if (rr_moved) { rr_moved = 0; if ((ui_page == PG_STEPS || ui_page == PG_SHAPE) && fm1_ms - rr_draw_t >= 80u) { rr_draw_t = fm1_ms; redraw = 1; } }   /* the step that sounds, followed on the screen */
         if (chg) { dirty = 1; t_change = fm1_ms; status_drawn = ~0u; redraw = 1; }
         midi_ch = set.ch;
         vc_publish(&set.voice);                 /* (a change that did not come from the panel: a restore, a set code) */
@@ -1038,8 +1051,8 @@ static void app_main(void)
         fm1_led_key(BTN_SEL, lt_sel());         /* what SEL acts on is on / what ENV acts on is on (setlights.h) */
         fm1_led_key(BTN_ENV, lt_env());
         fm1_led_key(BTN_FX, ui_page == PG_FX || fx_active(&set.fx));
-        fm1_led_key(BTN_LFO, ui_page == PG_VOICE || ui_page == PG_LFO || ui_page == PG_TOUCH || ui_page == PG_SCULPT || ui_page == PG_HANDS || ui_page == PG_ARP || ui_page == PG_STEPS || (set.voice.depth[0] && set.voice.dest[0]) || (set.voice.depth[1] && set.voice.dest[1]));
-        fm1_led_key(BTN_ARP, set.left_out || set.rhythm.mode == RH_ARP || ui_page == PG_ARP || ui_page == PG_STEPS);
+        fm1_led_key(BTN_LFO, ui_page == PG_VOICE || ui_page == PG_LFO || ui_page == PG_TOUCH || ui_page == PG_SCULPT || ui_page == PG_HANDS || ui_page == PG_ARP || ui_page == PG_STEPS || ui_page == PG_SHAPE || (set.voice.depth[0] && set.voice.dest[0]) || (set.voice.depth[1] && set.voice.dest[1]));
+        fm1_led_key(BTN_ARP, set.left_out || set.rhythm.mode == RH_ARP || ui_page == PG_ARP || ui_page == PG_STEPS || ui_page == PG_SHAPE);
         fm1_led_key(BTN_REC, ui_page != PG_GLOBAL && (set.made >> set.way & 1u));
         {
             static uint32_t beat_seen, beat_t;   /* PLAY: lit while it runs, out for a moment on each beat */

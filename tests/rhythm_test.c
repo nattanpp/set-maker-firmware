@@ -313,8 +313,243 @@ static void test_arp(void)
     }
 }
 
+
+/* ---- SHAPE (3.3): Euclid, chance, rolls, the accent that counts on its own */
+static void test_shape(void)
+{
+    rx_t x, d;
+    rh_t h;
+    uint32_t i, n, k, ok;
+    rx_defaults(&x); rh_defaults(&h);
+    CHECK(sizeof(rx_t) == 24u, "the shape settings are 24 bytes: %u", (unsigned)sizeof(rx_t));
+    for (i = 0, ok = 1; i < 16u; i++) if (x.cr[i]) ok = 0;
+    CHECK(ok && !x.hits && !x.spin && !x.roll && !x.every, "the defaults change nothing: every step always, no Euclid, no roll, no accent");
+    rx_check(&x);
+    CHECK(!x.hits && !x.every, "the defaults pass their own check");
+    CHECK(rx_adjust(&x, RXR_HITS, 99) && x.hits == 16u && !rx_adjust(&x, RXR_HITS, 1), "hits stop at 16");
+    CHECK(rx_adjust(&x, RXR_HITS, -99) && x.hits == 0u && !rx_adjust(&x, RXR_HITS, -1), "... and at 0");
+    CHECK(rx_adjust(&x, RXR_SPIN, 99) && x.spin == 15u && rx_adjust(&x, RXR_SPIN, -99) && x.spin == 0u, "spin runs 0..15");
+    CHECK(rx_adjust(&x, RXR_ROLL, 99) && x.roll == 2u && rx_adjust(&x, RXR_ROLL, -99) && x.roll == 0u, "a roll is 2, 3 or 4 strikes");
+    CHECK(rx_rolls_n(&x) == 2u && (x.roll = 2u, rx_rolls_n(&x) == 4u), "... as 2 + the setting");
+    x.roll = 0;
+    CHECK(rx_adjust(&x, RXR_EVERY, 1) && x.every == 2u, "every: from off one click is 2");
+    CHECK(rx_adjust(&x, RXR_EVERY, 3) && x.every == 5u, "... then up one at a time");
+    CHECK(rx_adjust(&x, RXR_EVERY, 99) && x.every == 9u && !rx_adjust(&x, RXR_EVERY, 1), "... to 9");
+    CHECK(rx_adjust(&x, RXR_EVERY, -7) && x.every == 2u && rx_adjust(&x, RXR_EVERY, -1) && x.every == 0u && !rx_adjust(&x, RXR_EVERY, -1), "... and down to 2, and off (never 1)");
+    CHECK(rx_adjust(&x, RXR_EVERY, 4) && x.every == 5u, "from off, four clicks is 5");
+    x.every = 0;
+    CHECK(!rx_adjust(&x, 99, 1) && !rx_adjust(&x, RXR_HITS, 0), "a row out of range, or no turn, does nothing");
+
+    CHECK(rx_chance(&x, 3) == 0u, "a step starts as always");
+    CHECK(rx_chance_adjust(&x, 3, -1) && rx_chance(&x, 3) == 1u, "turned down it sounds less often (3 in 4)");
+    CHECK(rx_chance_adjust(&x, 3, -9) && rx_chance(&x, 3) == 3u && !rx_chance_adjust(&x, 3, -1), "... to 1 in 4, and no further");
+    CHECK(rx_chance_adjust(&x, 3, 9) && rx_chance(&x, 3) == 0u && !rx_chance_adjust(&x, 3, 1), "turned up it is always again, and no further");
+    CHECK(!rx_chance_adjust(&x, 3, 0), "no turn, no change");
+    CHECK(!rx_rolls_step(&x, 3), "a step does not roll at first");
+    rx_roll_toggle(&x, 3); rx_chance_adjust(&x, 3, -2);
+    CHECK(rx_rolls_step(&x, 3) && rx_chance(&x, 3) == 2u, "rolling and chance are kept apart in one byte");
+    rx_roll_toggle(&x, 3);
+    CHECK(!rx_rolls_step(&x, 3) && rx_chance(&x, 3) == 2u, "... toggling the roll leaves the chance");
+    CHECK(rx_chance(&x, 19) == rx_chance(&x, 3), "a step number wraps at 16");
+    rx_defaults(&x); h.len = 8;
+    CHECK(!rx_any_roll(&h, &x), "no step rolls");
+    rx_roll_toggle(&x, 5);
+    CHECK(rx_any_roll(&h, &x), "a step in the pattern rolls");
+    h.len = 4;
+    CHECK(!rx_any_roll(&h, &x), "... but a rolling step past the end of the pattern does not count");
+    h.len = 8;
+
+    {                                           /* noise: the check leaves only legal bytes */
+        uint32_t seed = 777u, legal = 1, m;
+        for (m = 0; m < 400u; m++) {
+            for (i = 0; i < sizeof d; i++) ((uint8_t *)&d)[i] = (uint8_t)(rh_rand(&seed) >> 11);
+            rx_check(&d);
+            for (i = 0; i < 16u; i++) if (d.cr[i] & ~7u) legal = 0;
+            if (d.hits > 16u || d.spin > 15u || d.roll > 2u || d.every == 1u || d.every > 9u) legal = 0;
+            for (i = 0; i < 4u; i++) if (d.pad[i]) legal = 0;
+        }
+        CHECK(legal, "400 settings of noise, all of them legal after the check");
+        rx_defaults(&d); d.hits = 5; d.spin = 3; d.roll = 1; d.every = 3; d.cr[2] = 5;
+        rx_check(&d);
+        CHECK(d.hits == 5u && d.spin == 3u && d.roll == 1u && d.every == 3u && d.cr[2] == 5u, "a good setting is kept");
+    }
+
+    {                                           /* Euclid */
+        uint32_t good_count = 1, good_even = 1, good_spin = 1, cases = 0, sp2;
+        for (n = 1; n <= 16u; n++)
+            for (k = 0; k <= 16u; k++) {
+                uint32_t hits = 0, first = 99, last = 0, mingap = 99, maxgap = 0, prevhit = 99;
+                for (i = 0; i < n; i++) {
+                    if (rh_euclid(i, n, k, 0u)) {
+                        hits++;
+                        if (first == 99u) first = i;
+                        last = i;
+                        if (prevhit != 99u) { uint32_t g = i - prevhit; if (g < mingap) mingap = g; if (g > maxgap) maxgap = g; }
+                        prevhit = i;
+                    }
+                }
+                cases++;
+                if (hits != (k >= n ? n : k)) good_count = 0;
+                if (hits >= 2u) {               /* the gaps, wrap included, differ by at most one */
+                    uint32_t wrap = n - last + first;
+                    if (wrap < mingap) mingap = wrap;
+                    if (wrap > maxgap) maxgap = wrap;
+                    if (maxgap - mingap > 1u) good_even = 0;
+                }
+                for (sp2 = 1; sp2 < 16u; sp2++) {   /* a spin only rotates: the same hits, moved */
+                    uint32_t c2 = 0, same = 1;
+                    for (i = 0; i < n; i++) {
+                        c2 += rh_euclid(i, n, k, sp2);
+                        if (rh_euclid((i + sp2) % n, n, k, sp2) != rh_euclid(i, n, k, 0u)) same = 0;
+                    }
+                    if (c2 != hits || !same) good_spin = 0;
+                }
+            }
+        CHECK(cases == 16u * 17u, "all %u (length, hits) pairs checked", (unsigned)cases);
+        CHECK(good_count, "Euclid sounds exactly as many steps as hits (all of them when hits reach the length)");
+        CHECK(good_even, "the hits are as even as whole steps allow: the gaps differ by at most one");
+        CHECK(good_spin, "a spin only turns the pattern round");
+        {                                       /* known rhythms */
+            char b[17];
+            static const struct { uint32_t n, k; const char *w; } K[] = {
+                {8, 3, "x..x..x."}, {8, 5, "x.x.xx.x"}, {8, 4, "x.x.x.x."}, {16, 4, "x...x...x...x..."}, {4, 1, "x..."}, {5, 2, "x..x."} };
+            for (i = 0; i < 6u; i++) {
+                uint32_t j;
+                for (j = 0; j < K[i].n; j++) b[j] = rh_euclid(j, K[i].n, K[i].k, 0u) ? 'x' : '.';
+                b[K[i].n] = 0;
+                CHECK(!strcmp(b, K[i].w), "%u in %u is %s (got %s)", (unsigned)K[i].k, (unsigned)K[i].n, K[i].w, b);
+            }
+            for (i = 0; i < 8u; i++) b[i] = rh_euclid(i, 8u, 3u, 1u) ? 'x' : '.';
+            b[8] = 0;
+            CHECK(!strcmp(b, ".x..x..x"), "3 in 8, spun by 1, is .x..x..x (got %s)", b);
+        }
+    }
+    {                                           /* which steps sound: Euclid over the drawn pattern */
+        uint32_t c = 0;
+        rh_defaults(&h); rx_defaults(&x);
+        h.step[2] = (uint8_t)rh_step_make(0u, 0u, 4u);
+        CHECK(!rx_on(&h, &x, 2) && rx_on(&h, &x, 3), "with no Euclid the steps are as drawn");
+        x.hits = 3;
+        for (i = 0; i < 8u; i++) c += rx_on(&h, &x, i);
+        CHECK(c == 3u, "with 3 hits, three of the eight steps sound");
+        CHECK(!rx_on(&h, &x, 9u) && !rx_on(&h, &x, 15u), "... and none past the pattern's end");
+        h.len = 5; x.hits = 2; c = 0;
+        for (i = 0; i < 5u; i++) c += rx_on(&h, &x, i);
+        CHECK(c == 2u, "Euclid follows the pattern's length (2 of 5)");
+        h.len = 8; x.hits = 16;
+        for (i = 0, c = 0; i < 8u; i++) c += rx_on(&h, &x, i);
+        CHECK(c == 8u, "hits past the length: every step");
+        CHECK(rh_step_val(h.step[2]) == 4u && !rh_step_on(h.step[2]), "Euclid does not change the steps (the places stay, the rests stay)");
+    }
+    {                                           /* the accent that counts on its own */
+        uint32_t a;
+        rh_defaults(&h); rx_defaults(&x);
+        CHECK(rh_step_acc(h.step[0]) && rx_acc(&h, &x, 0, 0) && !rx_acc(&h, &x, 1, 1), "with every off, the first step carries its own accent and the second none");
+        x.every = 3;
+        for (i = 0, a = 0; i < 24u; i++) a += (i % 3u == 0u) == (rx_acc(&h, &x, 1u + (i & 1u) * 0u, i) != 0u);
+        CHECK(a == 24u, "every 3: steps 0, 3, 6 ... are accented, whatever the pattern holds");
+        x.every = 0;
+        CHECK(!rx_acc(&h, &x, 1, 0) && !rx_acc(&h, &x, 1, 3), "every off: only the steps' own accents");
+        x.every = 3; h.len = 8;
+        {                                       /* against 8 steps, every 3 lands on a different step each time round */
+            uint32_t pos_first = 99, pos_second = 99, st;
+            for (st = 1; st < 8u; st++) if (st % 3u == 0u && pos_first == 99u) pos_first = st % 8u;
+            for (st = 9; st < 17u; st++) if (st % 3u == 0u && pos_second == 99u) pos_second = st % 8u;
+            CHECK(pos_first == 3u && pos_second == 1u, "it drifts against the pattern: step 3 the first time, step 1 the next (%u, %u)", pos_first, pos_second);
+        }
+    }
+    {                                           /* chance */
+        static const uint32_t WANT[4] = {1000u, 750u, 500u, 250u};
+        uint32_t lvl, seed = 2024u;
+        for (lvl = 0; lvl < 4u; lvl++) {
+            uint32_t pass = 0, t;
+            rx_defaults(&x);
+            x.cr[1] = (uint8_t)lvl;
+            for (t = 0; t < 4000u; t++) pass += rx_pass(&x, 1u, &seed);
+            CHECK(pass * 1000u / 4000u + 40u >= WANT[lvl] && pass * 1000u / 4000u <= WANT[lvl] + 40u, "chance level %u sounds about %u%% of the time: %u of 4000", lvl, RX_PCT[lvl], pass);
+        }
+        {
+            uint32_t a = 5u, b = 5u, same = 1, t;
+            rx_defaults(&x); x.cr[0] = 2;
+            for (t = 0; t < 500u; t++) if (rx_pass(&x, 0u, &a) != rx_pass(&x, 0u, &b)) same = 0;
+            CHECK(same, "the same seed, the same chances");
+        }
+        rx_defaults(&x);
+        seed = 9;
+        CHECK(rx_pass(&x, 0u, &seed) == 1u && seed == 9u, "a step that always sounds does not use the dice");
+    }
+}
+
+/* the roll's events: the strikes inside a step and their let-gos, over all rates, swings, gates and counts */
+static void test_roll(void)
+{
+    uint32_t ri, sw, gt, nn, bad_same = 0, bad_strike = 0, bad_off = 0, bad_n = 0, cfg = 0, bad_dup = 0;
+    for (ri = 0; ri < RH_RATES; ri++)
+        for (sw = 0; sw <= 4u; sw++)
+            for (gt = 0; gt <= 8u; gt++)
+                for (nn = 1; nn <= 4u; nn++) {
+                    uint32_t r = RH_TICKS[ri], s = rh_swing_ticks(r, sw), n = nn > r ? r : nn, sub = n > 1u ? rh_sub(r, n) : 0u;
+                    uint32_t gs = n > 1u ? rh_gate_ticks(sub, gt) : 0u, g = rh_gate_ticks(r, gt), tick, nsteps = 40u, last = nsteps * r, i, k;
+                    int32_t on_at[40][4], off_at[40][5];
+                    cfg++;
+                    for (i = 0; i < 40u; i++) { for (k = 0; k < 4u; k++) on_at[i][k] = -1; for (k = 0; k < 5u; k++) off_at[i][k] = -1; }
+                    for (tick = 0; tick < last; tick++) {
+                        uint32_t ev[RX_EVMAX], ev0[2], m = rh_roll_events(tick, r, s, gt, nn, ev), m0 = rh_events(tick, r, s, g, ev0), j, plain = 0;
+                        if (m > RX_EVMAX) { bad_n++; continue; }
+                        for (j = 0; j < m; j++) {
+                            uint32_t e = ev[j], st, code;
+                            if (e & RH_SUB) {
+                                st = (e >> 5) & 0x3FFFFFFu; code = (e >> 1) & 15u;
+                                if (st >= 40u) { bad_n++; continue; }
+                                if (e & 1u) { if (code < 1u || code > 4u || off_at[st][code] >= 0) bad_dup++; else off_at[st][code] = (int32_t)tick; }
+                                else { if (code < 1u || code > 3u || on_at[st][code] >= 0) bad_dup++; else on_at[st][code] = (int32_t)tick; }
+                            } else {
+                                st = e >> 1;
+                                if (st >= 40u) { bad_n++; continue; }
+                                if (e & 1u) { if (off_at[st][0] >= 0) bad_dup++; off_at[st][0] = (int32_t)tick; }
+                                else { if (on_at[st][0] >= 0) bad_dup++; on_at[st][0] = (int32_t)tick; }
+                                if (plain < m0 && e == ev0[plain]) plain++;
+                            }
+                        }
+                        if (plain != m0) bad_same++;       /* the plain events are the ones rh_events gives, in order, first */
+                    }
+                    for (i = 0; i + 2u < nsteps; i++) {
+                        uint32_t t0 = i * r + ((i & 1u) ? s : 0u);
+                        if (on_at[i][0] != (int32_t)t0) bad_strike++;
+                        if (g && off_at[i][0] != (int32_t)(t0 + g)) bad_off++;
+                        if (!g && off_at[i][0] >= 0) bad_off++;
+                        for (k = 1; k < 4u; k++) {
+                            int32_t want = (n > 1u && k < n) ? (int32_t)(t0 + k * sub) : -1;
+                            if (on_at[i][k] != want) bad_strike++;
+                        }
+                        for (k = 0; k < 4u; k++) {
+                            int32_t want = (n > 1u && k < n && gs) ? (int32_t)(t0 + k * sub + gs) : -1;
+                            if (off_at[i][1u + k] != want) bad_off++;
+                        }
+                    }
+                }
+    CHECK(cfg == RH_RATES * 5u * 9u * 4u, "all %u rate, swing, gate and roll settings run", (unsigned)cfg);
+    CHECK(!bad_same, "the plain events come first and are the ones rh_events gives (%u wrong)", bad_same);
+    CHECK(!bad_strike, "a rolling step strikes n times, evenly spread inside it, swing included (%u wrong)", bad_strike);
+    CHECK(!bad_off, "each strike is let go its gate after it, an eighth of the time between two strikes (%u wrong)", bad_off);
+    CHECK(!bad_dup, "no event comes twice, none has a code out of range (%u wrong)", bad_dup);
+    CHECK(!bad_n, "never more than %u events on a tick (%u wrong)", RX_EVMAX, bad_n);
+    CHECK(rh_sub(24u, 2u) == 12u && rh_sub(24u, 3u) == 8u && rh_sub(24u, 4u) == 6u && rh_sub(6u, 4u) == 1u && rh_sub(3u, 3u) == 1u, "the spacing of a roll: whole ticks");
+    {
+        uint32_t ev[RX_EVMAX];
+        CHECK(rh_roll_events(0, 24u, 0u, 0u, 3u, ev) == 1u && ev[0] == 0u, "a quarter rolling three: the first strike is the step's own");
+        CHECK(rh_roll_events(8, 24u, 0u, 0u, 3u, ev) == 1u && ev[0] == (RH_SUB | (0u << 5) | (1u << 1)), "... the second on tick 8");
+        CHECK(rh_roll_events(16, 24u, 0u, 0u, 3u, ev) == 1u && ev[0] == (RH_SUB | (0u << 5) | (2u << 1)), "... the third on tick 16");
+        CHECK(rh_roll_events(24, 24u, 0u, 0u, 3u, ev) == 1u && ev[0] == 2u, "... and the next step on tick 24");
+        CHECK(rh_roll_events(4, 24u, 0u, 4u, 3u, ev) == 1u && ev[0] == (RH_SUB | (0u << 5) | (1u << 1) | 1u), "a gate of 4/8: strike 0 is let go on tick 4 (half of 8)");
+        CHECK(rh_roll_events(5, 6u, 0u, 0u, 1u, ev) == 0u && rh_roll_events(3, 6u, 0u, 0u, 2u, ev) == 1u, "a sixteenth rolling two: the second strike on tick 3; one strike adds nothing");
+    }
+}
+
 int main(void)
 {
+    test_shape();
+    test_roll();
     test_settings();
     test_steps();
     test_clock();

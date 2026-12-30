@@ -66,6 +66,7 @@ static int32_t last_member(uint32_t st)
 static void reset_rh(void)
 {
     rh_defaults(&set.rhythm);
+    rx_defaults(&set.rx);
     set.hands.fill = 1; set.trk_keys = 0; set.voice.mode = 0; set.voice.oct = 3; set.bank = 0;
     set.voice.att = set.voice.sus = set.voice.rel = 0;
     keys_clear(); rr_cur = rr_write = 0; rr_edited = 0;
@@ -83,15 +84,15 @@ int main(void)
     CK("the engine's tags are above the loops' and below the free mode's", RR_TAG_SET > TRK_LOOP_TAG(TRACKS, 199u) && RR_TAG_FREE + 0x3FFu < 0x4000u && RR_TAG_SET + 256u <= RR_TAG_FREE);
     reset_rh();
     set.rhythm.rate = 1; set.rhythm.swing = 2; set.rhythm.gate = 4; rr_apply();
-    CK("rr_apply publishes the rate, the swing and the gate in ticks", rr_r == 12u && rr_sw == rh_swing_ticks(12u, 2u) && rr_g == 6u && !rr_on);
+    CK("rr_apply publishes the rate and the swing in ticks, the gate in eighths, and one strike a step", rr_r == 12u && rr_sw == rh_swing_ticks(12u, 2u) && rr_gate == 4u && rr_n == 1u && !rr_on);
     set.rhythm.mode = RH_STEPS; rr_apply();
     CK("and turns the interrupt on with the mode", rr_on == 1u);
 
     printf("the interrupt's queue\n");
     {
-        uint32_t t, total = 0, ev[2];
+        uint32_t t, total = 0, ev[RX_EVMAX];
         reset_rh(); set.rhythm.mode = RH_STEPS; set.rhythm.rate = 3; set.rhythm.swing = 3; set.rhythm.gate = 5; rr_apply();
-        for (t = 0; t < 48u; t++) { rr_tick(t); total += rh_events(t, rr_r, rr_sw, rr_g, ev); if (rr_qw - rr_qr > 16u) break; rr_qr = rr_qw; }
+        for (t = 0; t < 48u; t++) { rr_tick(t); total += rh_roll_events(t, rr_r, rr_sw, rr_gate, rr_n, ev); if (rr_qw - rr_qr > 16u) break; rr_qr = rr_qw; }
         CK("a tick queues what rh_events says (48 ticks, a sixteenth, swing 3, gate 5)", t == 48u && total >= 16u, "%u events", total);
         rr_qr = rr_qw = 0;
         for (t = 0; t < 400u; t++) rr_tick(t);                  /* the main loop is away: the queue keeps 16 and drops the rest */
@@ -338,6 +339,120 @@ int main(void)
             }
             CK("arpeggio, a range of three: the held notes, then an octave up, then two octaves", ok);
         }
+    }
+
+
+    printf("SHAPE: Euclid, chance, the accent that counts, rolls\n");
+    {
+        uint32_t st, n, w0, lvl, seed_ok = 1, c;
+        reset_rh();
+        set.rhythm.mode = RH_STEPS; set.rhythm.rate = 1; rr_apply();
+        CK("no roll marked: one strike a step (the interrupt does not queue the extra ones)", rr_n == 1u);
+        set.rx.hits = 3; rr_apply();
+        for (st = 0, n = 0, c = 0; st < 8u; st++) {
+            silence(); rr_apply();
+            run(st * 12u, st * 12u + 1u);
+            if (rr_ok[st & 7u]) { n++; c |= 1u << st; }
+        }
+        CK("Euclid 3 hits over 8 steps: steps 0, 3 and 6 sound, the others are rests", n == 3u && c == ((1u << 0) | (1u << 3) | (1u << 6)), "mask %02x", c);
+        reset_rh(); set.rhythm.mode = RH_STEPS; set.rx.hits = 3; set.rx.spin = 1; rr_apply();
+        for (st = 0, c = 0; st < 8u; st++) { silence(); run(st * 12u, st * 12u + 1u); if (rr_ok[st & 7u]) c |= 1u << st; }
+        CK("spun by one: steps 1, 4 and 7", c == ((1u << 1) | (1u << 4) | (1u << 7)), "mask %02x", c);
+        reset_rh(); set.rhythm.mode = RH_STEPS; set.rhythm.len = 5; set.rx.hits = 2; rr_apply();
+        for (st = 0, n = 0; st < 5u; st++) { silence(); run(st * 12u, st * 12u + 1u); n += rr_ok[st & 7u]; }
+        CK("Euclid follows the pattern's length: 2 hits over 5", n == 2u);
+        reset_rh(); set.rhythm.mode = RH_STEPS; set.rhythm.step[1] = (uint8_t)rh_step_make(0u, 0u, 2u); rr_apply();
+        silence(); run(12, 13);
+        CK("no Euclid: a rest drawn on the pattern is still a rest", rr_ok[1] == 0u && last_member(1) == -1);
+        set.rx.hits = 8; rr_apply();
+        silence(); run(24, 25);
+        silence(); run(12, 13);
+        CK("Euclid on (all 8 hits) sounds the drawn rest too, at the place that was drawn", rr_ok[1] == 1u && last_member(1) == 2);
+
+        reset_rh(); set.rhythm.mode = RH_STEPS; set.rhythm.len = 1; set.rhythm.rate = 0; rr_apply();   /* a quarter, one step: the dice, 400 times */
+        for (lvl = 1; lvl <= 3u; lvl++) {
+            uint32_t sounded = 0;
+            set.rx.cr[0] = (uint8_t)lvl; rr_apply(); rr_rng = 0x1234567u + lvl;
+            for (st = 0; st < 400u; st++) { run(st * 24u, st * 24u + 1u); sounded += rr_ok[st & 7u]; if ((st & 31u) == 31u) silence(); }
+            CK("chance level 1..3 sounds about 75, 50, 25 percent of 400 steps", sounded * 100u / 400u + 6u >= RX_PCT[lvl] && sounded * 100u / 400u <= RX_PCT[lvl] + 6u, "level %u: %u of 400", lvl, sounded);
+            if (lvl == 3u && sounded == 0u) seed_ok = 0;
+        }
+        CK("(the dice did not stick)", seed_ok);
+
+        reset_rh(); set.rhythm.mode = RH_STEPS; set.rhythm.rate = 1; set.rx.every = 3;
+        for (i = 0; i < 8u; i++) set.rhythm.step[i] = (uint8_t)rh_step_make(1u, 0u, 0u);
+        rr_apply();
+        {
+            uint32_t a3, a4, a6, a7;
+            silence(); run(36, 37); a3 = amp0(RR_TAG_SET + list.m[0].ring + 1u);     /* step 3: every 3rd */
+            silence(); run(48, 49); a4 = amp0(RR_TAG_SET + list.m[0].ring + 1u);
+            silence(); run(72, 73); a6 = amp0(RR_TAG_SET + list.m[0].ring + 1u);
+            silence(); run(84, 85); a7 = amp0(RR_TAG_SET + list.m[0].ring + 1u);
+            CK("every 3: steps 3 and 6 are struck harder than 4 and 7, with no accent drawn", a3 > a4 && a6 > a7 && a3 == a6 && a4 == a7, "%u %u %u %u", a3, a4, a6, a7);
+        }
+
+        reset_rh(); set.rhythm.mode = RH_STEPS; set.rhythm.rate = 0; set.rhythm.len = 1; rr_apply();   /* a quarter: 24 ticks a step */
+        silence(); w0 = rs_qw; run(0, 24u);
+        CK("a step that does not roll: one strike in its 24 ticks", rs_qw - w0 == 1u, "%u", rs_qw - w0);
+        set.rx.cr[0] = RX_ROLLF; set.rx.roll = 1; rr_apply();
+        CK("a step marked to roll: the interrupt now queues the extra strikes (three)", rr_n == 3u);
+        silence(); rr_apply(); w0 = rs_qw; run(0, 24u);
+        CK("it strikes three times inside its own 24 ticks", rs_qw - w0 == 3u, "%u", rs_qw - w0);
+        set.rx.roll = 2; rr_apply();
+        silence(); rr_apply(); w0 = rs_qw; run(0, 24u);
+        CK("a roll of four", rs_qw - w0 == 4u, "%u", rs_qw - w0);
+        set.rx.roll = 0; rr_apply();
+        silence(); rr_apply(); w0 = rs_qw; run(0, 24u);
+        CK("a roll of two", rs_qw - w0 == 2u, "%u", rs_qw - w0);
+        {
+            uint32_t am, as;
+            set.rx.roll = 1; rr_apply(); silence(); rr_apply();
+            run(0, 1u); am = amp0(RR_TAG_SET + list.m[0].ring + 1u);
+            run(1, 9u); as = amp0(RR_TAG_SET + list.m[0].ring + 1u);
+            CK("the strikes after the first are softer", as < am, "%u then %u", am, as);
+        }
+        set.rx.cr[0] = 0; rr_apply(); silence(); rr_apply();
+        CK("the roll mark removed: the interrupt queues one strike again", rr_n == 1u);
+
+        reset_rh(); set.rhythm.mode = RH_STEPS; set.rhythm.rate = 1; set.rx.hits = 1;       /* a roll only follows a step that sounded */
+        for (i = 0; i < 8u; i++) set.rx.cr[i] = RX_ROLLF;
+        set.rx.roll = 0; rr_apply();
+        silence(); rr_apply(); w0 = rs_qw; run(0, 96u);
+        CK("Euclid with 1 hit, every step marked to roll two: the one step strikes twice, the rests none", rs_qw - w0 == 2u, "%u", rs_qw - w0);
+
+        reset_rh(); set.rhythm.mode = RH_STEPS; set.rhythm.rate = 0; set.rhythm.len = 1; set.rx.cr[0] = (uint8_t)(RX_ROLLF | 3u); set.rx.roll = 1; rr_rng = 99u; rr_apply();
+        {
+            uint32_t bad = 0, all = 0, none = 0;
+            for (st = 0; st < 300u; st++) {
+                uint32_t a = rs_qw;
+                run(st * 24u, st * 24u + 24u);
+                a = rs_qw - a;
+                if (a == 3u) all++; else if (a == 0u) none++; else bad++;
+                if ((st & 15u) == 15u) silence();
+            }
+            CK("a rolling step with a chance of one in four: all three strikes or none (the dice are thrown once)", !bad && all > 40u && all < 110u && all + none == 300u, "%u all, %u none, %u odd", all, none, bad);
+        }
+
+        reset_rh(); set.rhythm.mode = RH_STEPS; set.rhythm.rate = 0; set.rhythm.len = 2; set.rhythm.gate = 8; set.rx.cr[0] = RX_ROLLF; set.rx.roll = 0; rr_apply();
+        {
+            uint32_t tg = RR_TAG_SET + list.m[0].ring + 1u;
+            silence(); rr_apply();
+            run(0, 12u);
+            CK("a rolling step, full gate, two strikes: the first still rings until the second", held_with_tag(tg) == 1u && released_with_tag(tg) == 0u);
+            run(12, 13u);
+            CK("... on tick 12 it is let go and struck again (one held)", held_with_tag(tg) == 1u);
+            run(13, 25u);
+            CK("... the second strike is let go on tick 24, when the next step strikes (the step's own let-go, also on 24, was dropped for it)", released_with_tag(tg) >= 1u);
+        }
+        reset_rh(); set.rhythm.mode = RH_STEPS; set.rhythm.rate = 1; set.rhythm.gate = 4; set.rx.cr[1] = RX_ROLLF; rr_apply();
+        {
+            uint32_t tg0 = RR_TAG_SET + list.m[0].ring + 1u;
+            silence(); rr_apply();
+            run(0, 7u);
+            CK("a step that does not roll, next to one that does, keeps its gate (step 0 let go at tick 6)", released_with_tag(tg0) == 1u && held_with_tag(tg0) == 0u);
+        }
+        reset_rh(); set.rhythm.mode = RH_ARP; set.rx.cr[0] = RX_ROLLF; rr_apply();
+        CK("in the arpeggio no step rolls (the arpeggio has none)", rr_n == 1u && !rr_rolls(0));
     }
 
     printf("writing steps with the keys\n");

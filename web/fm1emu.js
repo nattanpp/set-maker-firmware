@@ -2,7 +2,7 @@
 /* The FM-1 in a web page: the SET-MAKER firmware itself (firmware/src/dinghy.c, compiled to WebAssembly by tools/build_web.py),
  * with its screen, its keys, buttons and knobs, their lights, and its sound. No library, no build step: one ES module.
  *
- *   import { mountFM1 } from "https://.../fm1emu-3.2.2.js";
+ *   import { mountFM1 } from "https://.../fm1emu-3.3.0.js";
  *   const fm1 = await mountFM1(document.getElementById("fm1"), { theme: "auto" });
  *
  * Options: theme "auto" | "paper" | "graphite" | "night" (auto follows the page's light or dark), sound true | false (it still

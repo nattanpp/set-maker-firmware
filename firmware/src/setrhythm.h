@@ -13,6 +13,12 @@
  *           with a gate (how long a note is held before it is let go; 0 lets it ring out) and a swing (every second step
  *           comes a little late).
  *
+ * 3.3 SHAPE (rx_t, kept after the settings of the rest): on the step sequencer,
+ *   EUCLID   HITS of the pattern's steps sound, spread as evenly as they can be (3 of 8 is the tresillo), and SPIN turns the
+ *            pattern round; the places stay as they were, only which steps sound changes. 0 hits leaves the steps as drawn.
+ *   CHANCE   each step sounds always, three times in four, half the time or one time in four.
+ *   ROLL     a step marked to roll strikes two, three or four times inside its own length (a ratchet).
+ *   EVERY    an accent on every n-th step of the run, counted on its own: against a pattern of another length it drifts.
  * How it runs. The clock's interrupt (kit_clock.h) calls rh_events() on every tick and queues what it says; the main loop
  * sounds it (the interrupt must not post to the voices). An event is (step number << 1) | off: bit 0 set means "let go the
  * note that step struck". rh_events() uses no division by a variable (the chip has no divide).
@@ -138,6 +144,107 @@ static void rh_dice(rh_t *h, uint32_t *rng)
     h->step[0] |= RH_STEP_ON;                   /* (a pattern starts by sounding) */
 }
 
+/* ---- SHAPE (3.3): Euclid, chance, rolls, an accent that counts on its own. Stored after the rest of the settings (setapp.h). */
+typedef struct {
+    uint8_t cr[16];                             /* per step: bits 0..1 the chance (0 always, 1 three in four, 2 half, 3 one in four), bit 2 the step rolls */
+    uint8_t hits, spin;                         /* Euclid: 0 off, else 1..16 hits over the pattern's length; the spin 0..15 */
+    uint8_t roll;                               /* a rolling step strikes 2 + roll times (0..2) */
+    uint8_t every;                              /* an accent on every n-th step of the run: 0 off, 2..9 */
+    uint8_t pad[4];
+} rx_t;
+enum { RXR_HITS, RXR_SPIN, RXR_ROLL, RXR_EVERY, RX_ROWS };
+#define RX_ROLLF 4u
+#define RX_CHMAX 3u
+#define RX_EVMAX 8u                             /* what one tick can queue at most */
+#define RH_SUB 0x80000000u                      /* an event of a roll: SUB | step << 5 | code << 1 | off (code: the strike, or 1 + the strike a let-go ends) */
+static const uint8_t RX_PCT[4] = {100, 75, 50, 25};
+
+static void rx_defaults(rx_t *x)
+{
+    uint32_t i;
+    for (i = 0; i < 16u; i++) x->cr[i] = 0;
+    x->hits = 0; x->spin = 0; x->roll = 0; x->every = 0;
+    for (i = 0; i < 4u; i++) x->pad[i] = 0;
+}
+static void rx_check(rx_t *x)                   /* what flash cannot have right becomes the defaults */
+{
+    uint32_t i, bad = 0;
+    for (i = 0; i < 16u; i++) if (x->cr[i] & ~7u) bad = 1;
+    if (x->hits > 16u || x->spin > 15u || x->roll > 2u || x->every == 1u || x->every > 9u) bad = 1;
+    if (bad) rx_defaults(x);
+    for (i = 0; i < 4u; i++) x->pad[i] = 0;
+}
+static uint32_t rx_adjust(rx_t *x, uint32_t row, int32_t d)
+{
+    uint8_t *p;
+    int32_t lo = 0, hi, v;
+    switch (row) {
+    case RXR_HITS: p = &x->hits; hi = 16; break;
+    case RXR_SPIN: p = &x->spin; hi = 15; break;
+    case RXR_ROLL: p = &x->roll; hi = 2; break;
+    case RXR_EVERY: p = &x->every; hi = 9; break;
+    default: return 0;
+    }
+    if (!d) return 0;
+    v = (int32_t)*p + d;
+    if (row == RXR_EVERY) {                     /* off, or 2..9: from off one click is 2, and 2 turned down is off */
+        if (*p == 0u && d > 0) v = d + 1;
+        else if (v < 2) v = 0;
+    }
+    v = v < lo ? lo : v > hi ? hi : v;
+    if (v == (int32_t)*p) return 0;
+    *p = (uint8_t)v;
+    return 1;
+}
+/* a step's chance: turned up it sounds more often (up to always), turned down less */
+static uint32_t rx_chance_adjust(rx_t *x, uint32_t i, int32_t d)
+{
+    int32_t v = (int32_t)(x->cr[i & 15u] & 3u) - d;
+    v = v < 0 ? 0 : v > (int32_t)RX_CHMAX ? (int32_t)RX_CHMAX : v;
+    if (!d || v == (int32_t)(x->cr[i & 15u] & 3u)) return 0;
+    x->cr[i & 15u] = (uint8_t)((x->cr[i & 15u] & ~3u) | (uint32_t)v);
+    return 1;
+}
+static void rx_roll_toggle(rx_t *x, uint32_t i) { x->cr[i & 15u] ^= RX_ROLLF; }
+static uint32_t rx_chance(const rx_t *x, uint32_t i) { return x->cr[i & 15u] & 3u; }
+static uint32_t rx_rolls_step(const rx_t *x, uint32_t i) { return (x->cr[i & 15u] & RX_ROLLF) != 0u; }
+static uint32_t rx_rolls_n(const rx_t *x) { return 2u + x->roll; }          /* the strikes of a rolling step */
+static uint32_t rx_any_roll(const rh_t *h, const rx_t *x)                   /* any step of the pattern rolls */
+{
+    uint32_t i;
+    for (i = 0; i < h->len && i < 16u; i++) if (rx_rolls_step(x, i)) return 1;
+    return 0;
+}
+/* Euclid: step i of n is a hit when its turn, (j x hits) mod n, falls under hits: the hits fall as evenly as whole steps allow */
+static uint32_t rh_euclid(uint32_t i, uint32_t n, uint32_t hits, uint32_t spin)
+{
+    uint32_t j;
+    if (!hits || !n) return 0;
+    if (hits >= n) return 1;
+    j = (i + n - spin % n) % n;
+    return (j * hits) % n < hits;
+}
+/* does the pattern's step sound (before the chance)? With Euclid on, the hits decide; else the steps as drawn */
+static uint32_t rx_on(const rh_t *h, const rx_t *x, uint32_t pos)
+{
+    pos &= 15u;
+    if (x->hits) return pos < h->len && rh_euclid(pos, h->len, x->hits, x->spin);
+    return rh_step_on(h->step[pos]);
+}
+/* the accent: the step's own, or the run's every-n-th (st counts the steps since the clock started) */
+static uint32_t rx_acc(const rh_t *h, const rx_t *x, uint32_t pos, uint32_t st)
+{
+    return rh_step_acc(h->step[pos & 15u]) || (x->every && st % x->every == 0u);
+}
+/* the chance's dice: 1 if the step sounds this time */
+static uint32_t rx_pass(const rx_t *x, uint32_t pos, uint32_t *rng)
+{
+    uint32_t c = rx_chance(x, pos), d;
+    if (!c) return 1;
+    d = (rh_rand(rng) >> 16) & 3u;              /* 0..3, each a quarter */
+    return d >= c;                              /* 1: three in four; 2: two in four; 3: one in four */
+}
+
 /* ---- the clock's side: what a tick of the transport asks of the rhythm */
 static uint32_t rh_div(uint32_t t, uint32_t r)  /* t / r for the six rates, by constants (no divide by a variable) */
 {
@@ -174,6 +281,35 @@ static uint32_t rh_events(uint32_t tick, uint32_t r, uint32_t sw, uint32_t g, ui
     }
     if (ph == at) out[n++] = st << 1;
     return n;
+}
+
+static uint32_t rh_sub(uint32_t r, uint32_t n)  /* the ticks between the strikes of a roll (by constants) */
+{
+    switch (n) {
+    case 2u: return r / 2u;
+    case 3u: return r / 3u;
+    default: return r / 4u;
+    }
+}
+/* the events at this tick for a pattern that may roll: what rh_events says, and the extra strikes of a rolling step and their
+ * let-gos. A roll of n strikes spreads them evenly over the step (it is swung with the step); the gate is then an eighth of the
+ * time between two strikes. The interrupt cannot tell which steps roll, so it queues the strikes of every step; the main loop
+ * drops those of the steps that do not (setrhythm_run.h). n < 2: nothing extra. */
+static uint32_t rh_roll_events(uint32_t tick, uint32_t r, uint32_t sw, uint32_t gate, uint32_t n, uint32_t out[RX_EVMAX])
+{
+    uint32_t m = rh_events(tick, r, sw, rh_gate_ticks(r, gate), out), st, sp, gs, i, k, s, t0;
+    if (n < 2u) return m;
+    if (n > r) n = r;                           /* (a thirty-second has three ticks: at most three strikes) */
+    if (n < 2u) return m;
+    sp = rh_sub(r, n); gs = rh_gate_ticks(sp, gate);
+    st = rh_div(tick, r);
+    for (i = 0; i < 2u; i++) {                  /* the step before (a late one ends in this), then this one */
+        if (i == 0u) { if (!st) continue; s = st - 1u; } else s = st;
+        t0 = s * r + ((s & 1u) ? sw : 0u);
+        if (gs) for (k = 0; k < n; k++) if (tick == t0 + k * sp + gs) out[m++] = RH_SUB | (s << 5) | ((1u + k) << 1) | 1u;
+        for (k = 1; k < n; k++) if (tick == t0 + k * sp) out[m++] = RH_SUB | (s << 5) | (k << 1);
+    }
+    return m;
 }
 
 /* ---- the arpeggio */

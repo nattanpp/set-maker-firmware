@@ -73,6 +73,7 @@ static uint32_t lt_sel(void)
     case PG_HANDS: return set.hands.hold != 0u;                 /* HOLD is on */
     case PG_ARP: return set.rhythm.swing != 0u;                 /* swung */
     case PG_STEPS: return rh_step_acc(set.rhythm.step[rr_cur & 15u]);   /* the step under the cursor is accented */
+    case PG_SHAPE: return rx_rolls_step(&set.rx, rr_cur);               /* the step under the cursor rolls */
     default: return 0;
     }
 }
@@ -87,6 +88,7 @@ static uint32_t lt_env(void)
     case PG_HANDS: return hd_latched(latch) != 0u;             /* something is kept */
     case PG_ARP: return set.hands.hold != 0u;                  /* HOLD: it plays on its own */
     case PG_STEPS: return !rh_step_on(set.rhythm.step[rr_cur & 15u]);   /* the step under the cursor is a rest */
+    case PG_SHAPE: return !rx_on(&set.rhythm, &set.rx, rr_cur);          /* the step under the cursor does not sound now (a rest, or no hit) */
     case PG_SCULPT: { uint32_t i, n = 0; for (i = 0; i < 8u; i++) n += set.touch.bar[i] != 0u; return n == 1u && set.touch.bar[ui_sc_bar % 8u]; }   /* this one alone */
     case PG_TONE: if (ui_tone_view == 5u || ui_tone_view == 6u) return ui_sc_hold != 0u;   /* the trace is frozen */
         return pb_on && pb_kind == 2u;

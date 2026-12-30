@@ -34,7 +34,7 @@
 #define C_PLATE RGB(244, 244, 242)              /*           #f4f4f2: the plate itself */
 #define C_TLINE RGB(166, 201, 202)              /*           #a6c9ca: the line through its target (the kept dots show on it) */
 
-enum { PG_MAKE, PG_LABEL, PG_TONE, PG_EXHIB, PG_GLOBAL, PG_HELP, PG_MIX, PG_FX, PG_MAP, PG_KEYS, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PG_HANDS, PG_ARP, PG_STEPS, PGS };
+enum { PG_MAKE, PG_LABEL, PG_TONE, PG_EXHIB, PG_GLOBAL, PG_HELP, PG_MIX, PG_FX, PG_MAP, PG_KEYS, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PG_HANDS, PG_ARP, PG_STEPS, PG_SHAPE, PGS };
 #define Y_TITLE 24
 #define Y_ROW0 42
 #define Y_CHART 152
@@ -168,7 +168,7 @@ static uint32_t ui_tab_of(uint32_t pg)
     case PG_LABEL: return 1;
     case PG_TONE: return 2;
     case PG_EXHIB: case PG_MIX: case PG_LANES: return 3;
-    case PG_VOICE: case PG_LFO: case PG_TOUCH: case PG_SCULPT: case PG_HANDS: case PG_ARP: case PG_STEPS: return 4;
+    case PG_VOICE: case PG_LFO: case PG_TOUCH: case PG_SCULPT: case PG_HANDS: case PG_ARP: case PG_STEPS: case PG_SHAPE: return 4;
     case PG_FX: return 5;
     case PG_GLOBAL: return 6;
     default: return 7;
@@ -310,16 +310,16 @@ static void ui_status(uint32_t cpu)
 }
 
 /* ---- the page picker (HOME held, SELECT turned): every page as a symbol, the chosen one a teal block */
-#define PICK_N 18u
-static const uint8_t PICK_PAGE[PICK_N] = {PG_MAKE, PG_MAP, PG_KEYS, PG_LABEL, PG_TONE, PG_EXHIB, PG_MIX, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PG_HANDS, PG_ARP, PG_STEPS, PG_FX, PG_GLOBAL, PG_HELP};
-static const uint8_t PICK_GL[PICK_N] = {GL_MAKE, GL_MAP, GL_KEYS, GL_LABEL, GL_TONE, GL_EXHIB, GL_TRACKS, GL_LANES, GL_VOICE, GL_LFO, GL_TOUCH, GL_SCULPT, GL_HANDS, GL_ARP, GL_STEPS, GL_FX, GL_GLOBAL, GL_HELP};
-static const char *const PICK_NAME[PICK_N] = {"MAKE", "MAP", "KEYS", "LABEL", "TONE", "EXHIBIT", "TRACKS", "LANES", "VOICE", "LFO", "TOUCH", "SCULPT", "HANDS", "ARP", "STEPS", "FX", "GLOBAL", "HELP"};
+#define PICK_N 19u
+static const uint8_t PICK_PAGE[PICK_N] = {PG_MAKE, PG_MAP, PG_KEYS, PG_LABEL, PG_TONE, PG_EXHIB, PG_MIX, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PG_HANDS, PG_ARP, PG_STEPS, PG_SHAPE, PG_FX, PG_GLOBAL, PG_HELP};
+static const uint8_t PICK_GL[PICK_N] = {GL_MAKE, GL_MAP, GL_KEYS, GL_LABEL, GL_TONE, GL_EXHIB, GL_TRACKS, GL_LANES, GL_VOICE, GL_LFO, GL_TOUCH, GL_SCULPT, GL_HANDS, GL_ARP, GL_STEPS, GL_EUCLID, GL_FX, GL_GLOBAL, GL_HELP};
+static const char *const PICK_NAME[PICK_N] = {"MAKE", "MAP", "KEYS", "LABEL", "TONE", "EXHIBIT", "TRACKS", "LANES", "VOICE", "LFO", "TOUCH", "SCULPT", "HANDS", "ARP", "STEPS", "SHAPE", "FX", "GLOBAL", "HELP"};
 static void ui_picker(uint32_t sel)
 {
     uint32_t i, r, keep = ui_page;
     ui_page = PICK_PAGE[sel % PICK_N]; ui_tabs(); ui_page = keep;   /* (the tab row follows the pick) */
     lcd_fill(0, 24, 240, 198, C_BG);
-    for (r = 0; r < 4u; r++) {                  /* eighteen places (room for twenty): four rows of five */
+    for (r = 0; r < 4u; r++) {                  /* nineteen places (room for twenty): four rows of five */
         st_begin(28u + r * 46u, 44);
         for (i = 0; i < 5u; i++) {
             uint32_t n = r * 5u + i;
@@ -334,7 +334,7 @@ static void ui_picker(uint32_t sel)
 }
 /* ---- the start-up screen and the standby screen (3.0.1). The start-up shows the bell, the name and the version for 1.8 s, or until a
  * touch, with a bar of eight segments that fills; the standby is the screen put out (and, on the FM-1, its backlight: dinghy.c). */
-#define SM_VERSION "3.2.2"
+#define SM_VERSION "3.3.0"
 #define SPLASH_MS 1800u
 #define C_NIGHT RGB(0, 0, 0)
 static void ui_splash_bell(uint32_t ms);        /* (setmotion.h: the bell, and the rings that go out from it) */
@@ -1474,10 +1474,10 @@ static void ui_stepseq(void)
     ui_title_end();
     st_begin(42, 66);                           /* the pattern: a bar a step, as high as the place it sounds; a rest is a dot; the cursor is underlined */
     for (i = 0; i < 16u; i++) {
-        uint32_t s = h->step[i], in = i < h->len, now = run && in && rr_pos == i;
+        uint32_t s = h->step[i], in = i < h->len, now = run && in && rr_pos == i, on = in ? rx_on(h, &set.rx, i) : rh_step_on(s);
         int32_t x = 8 + (int32_t)i * 14, hgt = 4 + (int32_t)rh_step_val(s) * 2;
         if (now) cv_rect(x - 2, 0, 14, 62, C_TINT);
-        if (!rh_step_on(s)) cv_rect(x + 3, 56, 4, 4, in ? C_OFF : C_BAR);
+        if (!on) cv_rect(x + 3, 56, 4, 4, in ? C_OFF : C_BAR);
         else {
             cv_rect(x, 60 - hgt, 10, hgt, in ? (rh_step_acc(s) ? C_INK : C_ACC) : C_BAR);
             if (rh_step_acc(s)) cv_rect(x + 3, 60 - hgt - 5, 4, 3, in ? C_INK : C_BAR);
@@ -1488,7 +1488,7 @@ static void ui_stepseq(void)
     st_begin(112, 18);                          /* the step under the cursor */
     b = u_start(); lb_s(b, "STEP "); lb_u(b, cur + 1u);
     cv_text(8, 1, &FONT_S, ub_buf, C_INK);
-    if (!rh_step_on(cs)) cv_text(80, 1, &FONT_S, "REST", C_OFF);
+    if (!rx_on(h, &set.rx, cur)) cv_text(80, 1, &FONT_S, "REST", C_OFF);
     else {
         b = u_start(); lb_c(b, '+'); lb_u(b, rh_step_val(cs)); lb_s(b, fr ? " SEMITONES" : rh_step_val(cs) == 1u ? " PLACE" : " PLACES");
         cv_text(80, 1, &FONT_S, ub_buf, C_INK);
@@ -1508,6 +1508,62 @@ static void ui_stepseq(void)
     ty_text(8, 32, "PLAY: RUN OR STOP", C_MID, 1);
     st_end();
     ui_hint(GL_STEPS, GL_TEMPO, GL_GATE, GL_SWING, GL_ACCENT, GL_REST);
+}
+
+/* ---- SHAPE (3.3): Euclid, chance, rolls, the accent that counts on its own */
+static const char *const RX_CH_TXT[4] = {"ALWAYS", "3 IN 4", "HALF", "1 IN 4"};
+static void ui_shape(void)
+{
+    const rh_t *h = &set.rhythm;
+    const rx_t *x = &set.rx;
+    uint32_t i, cur = rr_cur & 15u, run = h->mode == RH_STEPS, hits = x->hits > h->len ? h->len : x->hits;
+    lb_t *b;
+    ui_title(GL_EUCLID, "Shape");
+    tr_text(run ? "RUN" : "STOP", run ? C_ACT : C_OFF);
+    ui_title_end();
+    st_begin(42, 70);                           /* the pattern as it plays: a bar a step as high as its place, a rest a dot; under it the roll's ticks and the chance's pips */
+    for (i = 0; i < 16u; i++) {
+        uint32_t s = h->step[i], in = i < h->len, on = in && rx_on(h, x, i), now = run && in && rr_pos == i, ch = rx_chance(x, i), k;
+        int32_t px = 8 + (int32_t)i * 14, hgt = 3 + (int32_t)rh_step_val(s) * 2;
+        uint16_t ink = in ? C_INK : C_BAR;
+        if (hgt > 48) hgt = 48;
+        if (now) cv_rect(px - 2, 0, 14, 66, C_TINT);
+        if (!on) cv_rect(px + 3, 44, 4, 4, in ? C_OFF : C_BAR);
+        else {
+            cv_rect(px, 48 - hgt, 10, hgt, in ? (rh_step_acc(s) ? C_INK : C_ACC) : C_BAR);
+            if (rh_step_acc(s)) cv_rect(px + 3, 48 - hgt - 5, 4, 3, ink);
+        }
+        if (in && rx_rolls_step(x, i)) for (k = 0; k < 3u; k++) cv_rect(px + (int32_t)k * 4, 51, 2, 5, C_ACT);
+        for (k = 0; k < 4u; k++) cv_rect(px + (int32_t)k * 3, 58, 2, 2, !in ? C_BAR : k < 4u - ch ? C_ACT : C_BAR);
+        if (i == cur) cv_rect(px - 1, 64, 12, 3, C_INK);
+    }
+    st_end();
+    st_begin(114, 18);                          /* the step under the cursor: its chance and whether it rolls */
+    b = u_start(); lb_s(b, "STEP "); lb_u(b, cur + 1u);
+    cv_text(8, 1, &FONT_S, ub_buf, C_INK);
+    gl_draw(GL_DICE, 78, 1, rx_chance(x, cur) ? C_ACT : C_OFF);
+    cv_text(98, 1, &FONT_S, RX_CH_TXT[rx_chance(x, cur) & 3u], rx_chance(x, cur) ? C_INK : C_OFF);
+    gl_draw(GL_ROLL, 164, 1, rx_rolls_step(x, cur) ? C_ACT : C_OFF);
+    if (rx_rolls_step(x, cur)) { b = u_start(); lb_u(b, rx_rolls_n(x)); lb_c(b, 'X'); cv_text(184, 1, &FONT_S, ub_buf, C_INK); }
+    else cv_text(184, 1, &FONT_S, "NO", C_OFF);
+    st_end();
+    st_begin(136, 20);                          /* the four settings: hits, spin, the roll's strikes, the accent every n */
+    gl_draw(GL_EUCLID, 4, 2, hits ? C_ACT : C_OFF);
+    if (hits) { b = u_start(); lb_u(b, hits); lb_c(b, '/'); lb_u(b, h->len); cv_text(22, 4, &FONT_S, ub_buf, C_INK); }
+    else cv_text(22, 4, &FONT_S, "OFF", C_OFF);
+    gl_draw(GL_LOOP, 64, 2, hits && x->spin ? C_ACT : C_OFF);
+    if (hits && x->spin) cv_text(82, 4, &FONT_S, fm_u(x->spin), C_INK); else cv_text(82, 4, &FONT_S, "-", C_OFF);
+    gl_draw(GL_ROLL, 124, 2, C_ACT); cv_text(142, 4, &FONT_S, fm_u(rx_rolls_n(x)), C_INK);
+    gl_draw(GL_ACCENT, 184, 2, x->every ? C_ACT : C_OFF);
+    if (x->every) cv_text(202, 4, &FONT_S, fm_u(x->every), C_INK); else cv_text(202, 4, &FONT_S, "OFF", C_OFF);
+    st_end();
+    st_begin(158, 40);                          /* how it is played */
+    ty_text(8, 2, hits ? "EUCLID: THE HITS PLAY, THE PLACES STAY" : "HITS 0: THE STEPS AS DRAWN ON STEPS", hits ? C_ACT : C_MID, 1);
+    ty_text(8, 12, "ALGORITHM: THE CHANCE OF THIS STEP", C_MID, 1);
+    ty_text(8, 22, "SEL: THIS STEP ROLLS   ENV LIT: A REST", C_MID, 1);
+    ty_text(8, 32, "FX HELD: CLEAR   PLAY: RUN OR STOP", C_MID, 1);
+    st_end();
+    ui_hint(GL_EUCLID, GL_LOOP, GL_ROLL, GL_ACCENT, GL_ROLL, GL_N);
 }
 
 /* ---- GLOBAL (the template's): MIDI, sync, tempo, click, link */
@@ -1699,6 +1755,7 @@ static void ui_draw_page(void)
     case PG_HANDS: ui_hands(); break;
     case PG_ARP: ui_arp(); break;
     case PG_STEPS: ui_stepseq(); break;
+    case PG_SHAPE: ui_shape(); break;
     case PG_MAP: ui_map(); break;
     case PG_KEYS: ui_keys(); break;
     case PG_LANES: ui_lanes(); break;

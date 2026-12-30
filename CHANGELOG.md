@@ -4,6 +4,24 @@ Every release. Dinghy's own packages and their build attestations are on the
 [releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
 ([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
 
+## 3.3.0 (SET-MAKER, SHAPE: Euclid, chance, rolls, an accent that drifts)
+
+**The step sequencer gets a third page, SHAPE.** Hold the ARP button once more: ARP, STEPS, SHAPE, back (the page picker has it after STEPS). SHAPE does not add
+notes; it changes which of STEPS' steps sound and how. (1) *Euclid:* K1 sets a number of hits spread as evenly as they can go over the pattern's length (3 in 8 is
+x..x..x., 5 in 8 is x.x.xx.x), K2 spins the ring round; while hits are on they decide which steps sound in place of the drawn rests (the places and accents stay as
+drawn, and hits 0 gives the drawn pattern back). (2) *Chance:* ALGORITHM sets the step under the cursor to always, 3 in 4, half or 1 in 4; the dice is thrown once for a
+step. (3) *Rolls:* SEL makes a step roll, K3 sets 2, 3 or 4 strikes inside it, the later ones softer; each is the same ring struck again. (4) *Accent every:* K4 puts an
+accent on every 2nd to 9th step, counted on its own, so against a pattern of another length it drifts. ARP is unchanged. ENV's light on this page says that the step
+under the cursor does not sound now. The settings grow by 24 bytes at their end (1,284 to 1,308); settings saved by 3.0 to 3.2.2 are read as they are and SHAPE starts
+as nothing, and a saved start page keeps its page (FX, GLOBAL and HELP are one place on in the picker). Two new symbols (a ring with three beats, a roll). The new
+code is in `firmware/src/setrhythm.h` (the logic), `setrhythm_run.h` (the runner), `setapp.h` (the bytes and `set_read`), `setui.h`, `setlights.h` and `dinghy.c`.
+`tests/rhythm_test.c` now has 3,709 checks (the Euclidean masks against known rhythms and the even spread of every hits and length, every roll over six rates, five
+swings and nine gates), `tests/rhythm_run_test.c` 82 (the engine tick by tick against the real voice: Euclid with drawn rests, chance over 400 steps, rolls of 2, 3 and
+4, softer strikes, the dice thrown once for a rolling step, the let-gos), `tests/setapp_test.c` 165 (old and new settings blobs, the start page), `tests/setui_test.c`
+draws 264 screens (3 SHAPE screens, two notices, the picker at nineteen places) and `tests/web_test.mjs` runs the real main loop through 84 checks (11 new: the page by
+ARP held three times, each knob, SEL, the lights, the pattern sounding, held FX, the settings kept at the next power-on). **Not checked:** an FM-1; the real flash and
+RAM figures (the build report of the release has them; RAM was 616 bytes from full in 3.2.2); how a roll of four sounds at the fastest rate on the device.
+
 ## 3.2.2 (SET-MAKER, a row of small bowls, a start page and a sleep, a build report)
 
 **The bowl picture gets a row of small bowls (and the exhibition plays on it), GLOBAL gets a start page and a sleep, and every release carries its

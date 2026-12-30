@@ -25,6 +25,18 @@ static int sorted_by_pitch(const sp_list *L)
     return 1;
 }
 
+
+/* a stand-in for the platform's settings sector: exactly the saved length is read, anything else says no */
+static uint8_t fake_blob[8192];
+static uint32_t fake_n;
+static int fake_load(void *p, uint32_t n)
+{
+    if (!fake_n || n != fake_n) return -1;
+    memcpy(p, fake_blob, n);
+    return 0;
+}
+static void fake_save(const void *p, uint32_t n) { memcpy(fake_blob, p, n); fake_n = n; }
+
 int main(void)
 {
     uint32_t w, i, t0;
@@ -403,6 +415,78 @@ int main(void)
         CK("it counts across the 32-bit clock's turn", !sleep_due(1, now, now + 59999u) && sleep_due(1, now, now + 60000u) && sleep_due(1, now, now + 70000u));
         CK("a choice out of range is never due", !sleep_due(SET_SLEEPS, 0, 4000000u) && !sleep_due(200, 0, 4000000u));
         CK("the settings keep their size (the two bytes were spare)", sizeof(set_t) <= 4084u && SET_VER == 10u);
+        set = keep;
+    }
+
+
+    {   /* 3.3: the SHAPE bytes, and the settings 3.0 to 3.2.2 saved */
+        set_t keep = set;
+        uint8_t old_prefix[SET_V10_SIZE];
+        set_defaults();
+        CK("a fresh start: no Euclid, no chance, no roll, no accent", !set.rx.hits && !set.rx.spin && !set.rx.roll && !set.rx.every && !set.rx.cr[0] && !set.rx.cr[15]);
+        CK("the page picker's twenty places hold the nineteen pages it can open on", SET_STARTS == 19u);
+        CK("what 3.0 to 3.2.2 saved is the same bytes before the SHAPE tail", SET_V10_SIZE == 1284u && sizeof(set_t) == SET_V10_SIZE + sizeof(rx_t), "%u + %u", (unsigned)SET_V10_SIZE, (unsigned)sizeof(rx_t));
+        memset(&set, 0xFF, sizeof set);
+        set_check();
+        CK("noise read back from flash: the SHAPE bytes come out legal", set.rx.hits <= 16u && set.rx.spin <= 15u && set.rx.roll <= 2u && set.rx.every != 1u && set.rx.every <= 9u && !(set.rx.cr[3] & ~7u));
+
+        set_defaults();
+        set.tempo = 99; set.trk_lvl[2] = 3; set.rx.hits = 5; set.rx.spin = 2; set.rx.cr[4] = 6; set.rhythm.len = 12;
+        fake_save(&set, sizeof set);
+        set_defaults();
+        set_read(fake_load);
+        CK("a blob of this version's size is read whole, the SHAPE bytes too", set.tempo == 99u && set.trk_lvl[2] == 3u && set.rx.hits == 5u && set.rx.spin == 2u && set.rx.cr[4] == 6u && set.rhythm.len == 12u);
+
+        set_defaults();
+        set.tempo = 77; set.heard = 5; set.way = 2; set.start = 4; set.sleep = 3; set.trk_lvl[1] = 2; set.cur.ctl.tol = 7u; set.slot[2].ctl.tol = 9u; set.rhythm.rate = 3; set.rhythm.len = 6;
+        memcpy(old_prefix, &set, SET_V10_SIZE);
+        fake_save(&set, SET_V10_SIZE);              /* what 3.2.2 would have saved: no tail */
+        memset(&set, 0xA5, sizeof set);             /* (and whatever was in memory) */
+        set_read(fake_load);
+        CK("a blob of the older size is read as far as it goes: every byte before the tail is as it was saved", memcmp(&set, old_prefix, SET_V10_SIZE) == 0);
+        CK("... the saved tempo, the collected sets, the start page and the sleep are all kept", set.tempo == 77u && set.start == 4u && set.sleep == 3u && set.cur.ctl.tol == 7u && set.slot[2].ctl.tol == 9u && set.rhythm.len == 6u);
+        CK("... and the SHAPE bytes start as the defaults, not as what was in memory", !set.rx.hits && !set.rx.spin && !set.rx.roll && !set.rx.every && !set.rx.cr[0] && !set.rx.cr[15] && !set.rx.pad[3]);
+        set_check();
+        CK("... and the whole is a good setting", set.tempo == 77u && !set.rx.hits);
+
+        {                                           /* the start page: SHAPE sits after STEPS in the picker, so FX, GLOBAL and HELP moved one place on */
+            static const uint8_t was[5] = {0, 14, 15, 16, 17}, now[5] = {0, 14, 16, 17, 18};
+            uint32_t k;
+            for (k = 0; k < 5u; k++) {
+                set_defaults(); set.start = was[k];
+                fake_save(&set, SET_V10_SIZE);
+                set.start = 0;
+                set_read(fake_load);
+                CK("an old blob's start page is the same page after SHAPE joined the picker", set.start == now[k], "%u -> %u", (unsigned)was[k], (unsigned)set.start);
+            }
+            set_defaults(); set.start = 15;
+            fake_save(&set, sizeof set);
+            set.start = 0;
+            set_read(fake_load);
+            CK("a blob of this size keeps its start page as it is (15 is SHAPE now)", set.start == 15u);
+        }
+
+        set_defaults();
+        set.ver = (uint8_t)(SET_VER - 1u);
+        fake_save(&set, SET_V10_SIZE);
+        set.tempo = 55;
+        set_read(fake_load);
+        CK("an old-size blob of another version is not read: the defaults", set.ver == SET_VER && set.tempo == 120u);
+        set_defaults();
+        set.ver = (uint8_t)(SET_VER - 1u);
+        fake_save(&set, sizeof set);
+        set.tempo = 55;
+        set_read(fake_load);
+        CK("a blob of this size and another version is not read either", set.ver == SET_VER && set.tempo == 120u);
+        fake_n = 0;
+        set.tempo = 55;
+        set_read(fake_load);
+        CK("nothing saved: the defaults", set.ver == SET_VER && set.tempo == 120u && !set.rx.hits);
+        fake_save(&set, 1000u);
+        set.tempo = 55;
+        set_read(fake_load);
+        CK("a blob of some other size: the defaults", set.tempo == 120u);
+        fake_n = 0;
         set = keep;
     }
 

@@ -20,7 +20,7 @@
 #define SET_VER 10u
 #define TRACKS (WAYS + 1u)                      /* the four collected sets, and a fifth: the rings none of them kept */
 #define TRK_LEFT WAYS                           /* its number */
-#define SET_STARTS 18u                          /* the pages it can open on: the page picker's list (setui.h checks they agree) */
+#define SET_STARTS 19u                          /* the pages it can open on: the page picker's list (setui.h checks they agree) */
 #define SET_SLEEPS 6u
 static const uint16_t SET_SLEEP_S[SET_SLEEPS] = {0, 60, 120, 300, 600, 1800};   /* quiet seconds before the screen sleeps: never, 1, 2, 5, 10, 30 minutes */
 #define PAGE_NOTE0 53u                          /* key 0 = F3: the first key of a bank */
@@ -42,7 +42,10 @@ typedef struct {
     rh_t rhythm;                                /* the ARP and STEPS pages (3.0): the arpeggiator and the step sequencer */
     sm_all_t cur;                               /* the four ways' settings as the workshop has them */
     sm_all_t slot[WAYS];                        /* the settings each collected way had when it was collected */
+    rx_t rx;                                    /* (3.3) the SHAPE page: Euclid, chance, rolls, the accent. Last, so a 3.0 to 3.2.2 blob is this one without its tail (set_read) */
 } set_t;
+#define SET_V10_SIZE 1284u                      /* what 3.0 to 3.2.2 saved: every byte of set_t before rx */
+typedef char set_tail_agrees[sizeof(set_t) - sizeof(rx_t) == SET_V10_SIZE ? 1 : -1];
 static set_t set;
 
 static uint8_t by_pitch[SM_N];                  /* ring numbers, lowest pitch first */
@@ -80,6 +83,7 @@ static void set_defaults(void)
     ts_defaults(&set.touch);
     hd_defaults(&set.hands);
     rh_defaults(&set.rhythm);
+    rx_defaults(&set.rx);
     set.voice.ring_i = (uint8_t)vc_ring_near(261626u);   /* (middle C: the free mode starts on the ring nearest it) */
     sm_defaults(&set.cur);
     for (i = 0; i < WAYS; i++) set.slot[i] = set.cur;
@@ -142,8 +146,23 @@ static void set_check(void)
     ts_check(&set.touch);
     hd_check(&set.hands);
     rh_check(&set.rhythm);
+    rx_check(&set.rx);
     all_check(&set.cur);
     for (i = 0; i < WAYS; i++) all_check(&set.slot[i]);
+}
+
+/* The settings as they were saved, or the defaults. load() is the platform's (it reads exactly n bytes of what was saved, or says
+ * no). 3.0 to 3.2.2 saved SET_V10_SIZE bytes, 3.3 saves them and the SHAPE bytes: a blob of the older size is read as far as it
+ * goes and the SHAPE bytes start as the defaults, so what was collected and set up survives the update. */
+static void set_read(int (*load)(void *, uint32_t))
+{
+    if (load(&set, sizeof set)) {
+        if (load(&set, SET_V10_SIZE) || set.ver != SET_VER) set_defaults();
+        else {
+            rx_defaults(&set.rx);
+            if (set.start >= 15u) set.start++;  /* (3.3 put SHAPE in the picker after STEPS: the pages from FX on are one place further) */
+        }
+    } else if (set.ver != SET_VER) set_defaults();
 }
 
 static void app_tables(void)                    /* once, at power-on: the pitch order and the chart's scale */

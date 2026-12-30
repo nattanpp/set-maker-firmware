@@ -15,6 +15,13 @@
  * further up the set's own list; a step is a place above the base in that list. Each is struck exactly as measured (sp_ratio).
  * Only the free mode (VOICE) works in semitones.
  *
+ * SHAPE (3.3). STEPS' steps pass through set.rx before they sound: Euclid says which sound (rx_on), the chance may drop one
+ * (rx_pass, the dice), an accent on every n-th step is added (rx_acc), and a step marked to roll strikes again inside its length.
+ * The interrupt cannot tell which steps roll, so while any step of the pattern does it queues the extra strikes of every step
+ * (rh_roll_events) and the main loop keeps only those of the steps that roll and that sounded: a step's own strike decided
+ * whether it sounds (the dice are thrown once), its rolls follow. A rolling step's gate belongs to its strikes (an eighth of the
+ * time between two), so the let-go of the step as a whole is dropped for it.
+ *
  * Voice tags. A rhythm's ring has a tag of its own, so it never stops or fades a ring a key holds and a key never stops it:
  *   the set mode   0x2000 + ring + 1
  *   the free mode  0x2400 + ((semitones + 512) & 0x3FF)
@@ -29,10 +36,11 @@
 #define TOUCH_BITS() ((uint32_t)set.touch.hard | ((uint32_t)set.touch.bloom << 3) | ((uint32_t)set.touch.life << 6))
 
 static volatile uint32_t rr_on;                 /* the interrupt asks rh_events() (the mode is not off) */
-static volatile uint32_t rr_r, rr_sw, rr_g;     /* the rate in ticks, the swing in ticks, the gate in ticks: as the interrupt wants them */
+static volatile uint32_t rr_r, rr_sw, rr_gate, rr_n;   /* the rate in ticks, the swing in ticks, the gate in eighths, the strikes of a roll (1: none rolls): as the interrupt wants them */
 static volatile uint32_t rr_qw, rr_qr;
 static uint32_t rr_q[16];
 static uint32_t rr_tag[8];                      /* the tag each recent step struck (0: a rest, let go, or struck again), by step & 7 */
+static uint8_t rr_ok[8];                        /* the step sounded (Euclid, the dice): its rolls may follow, by step & 7 */
 static uint32_t rr_k;                           /* the arpeggio: how many notes it has sounded since the keys came down */
 static uint32_t rr_rng = 0x2545F491u;
 static uint32_t rr_vel = 100u;                  /* the arpeggio's velocity: the last key's */
@@ -46,16 +54,17 @@ static void rr_apply(void)                      /* the settings, for the interru
     uint32_t r = RH_TICKS[h->rate % RH_RATES];
     rr_r = r;
     rr_sw = rh_swing_ticks(r, h->swing);
-    rr_g = rh_gate_ticks(r, h->gate);
+    rr_gate = h->gate;
+    rr_n = h->mode == RH_STEPS && rx_any_roll(h, &set.rx) ? rx_rolls_n(&set.rx) : 1u;
     rr_on = h->mode != RH_OFF;
 }
 
 /* the clock's interrupt: this tick's events (a let-go before a strike) into the queue */
 static void rr_tick(uint32_t tick)
 {
-    uint32_t ev[2], n, i;
+    uint32_t ev[RX_EVMAX], n, i;
     if (!rr_on) return;
-    n = rh_events(tick, rr_r, rr_sw, rr_g, ev);
+    n = rh_roll_events(tick, rr_r, rr_sw, rr_gate, rr_n, ev);
     for (i = 0; i < n; i++)
         if (rr_qw - rr_qr < 16u) { rr_q[rr_qw & 15u] = ev[i]; rr_qw++; }
 }
@@ -73,7 +82,7 @@ static void rr_reset(void)                      /* all off: the voices were sile
 {
     uint32_t i;
     rr_flush();
-    for (i = 0; i < 8u; i++) rr_tag[i] = 0;
+    for (i = 0; i < 8u; i++) { rr_tag[i] = 0; rr_ok[i] = 0; }
     rr_k = 0; rr_write = 0;
 }
 
@@ -113,12 +122,25 @@ static int32_t rr_base_semis(const uint32_t held[4])    /* and in the free mode:
     return vc_semis(lo >= 0 ? (uint32_t)lo : PAGE_NOTE0, set.voice.oct);
 }
 
-static void rr_fire_steps(uint32_t st, const uint32_t held[4])
+/* does the step st roll (3.3): the pattern is running, a step is marked, and the interrupt is queueing the extra strikes */
+static uint32_t rr_rolls(uint32_t st)
+{
+    return set.rhythm.mode == RH_STEPS && rr_n > 1u && rx_rolls_step(&set.rx, st % set.rhythm.len);
+}
+/* strike k of the step st: 0 is the step's own, 1.. are its rolls (a quarter softer each time the ring is struck again) */
+static void rr_fire_steps(uint32_t st, uint32_t sub, const uint32_t held[4])
 {
     const rh_t *h = &set.rhythm;
-    uint32_t pos = st % h->len, s = h->step[pos], val = rh_step_val(s), vel = rh_step_acc(s) ? RH_ACC_VEL : RH_VEL;
-    rr_pos = pos; rr_moved = 1;
-    if (!rh_step_on(s)) { rr_tag[st & 7u] = 0; return; }
+    uint32_t pos = st % h->len, s = h->step[pos], val = rh_step_val(s), vel = rx_acc(h, &set.rx, pos, st) ? RH_ACC_VEL : RH_VEL;
+    if (sub) {                                  /* a roll: only when the step sounded, and rolls */
+        if (!rr_ok[st & 7u] || !rr_rolls(st)) return;
+        vel = vel * 3u / 4u;
+    } else {
+        rr_pos = pos; rr_moved = 1;
+        rr_ok[st & 7u] = 0;
+        if (!rx_on(h, &set.rx, pos) || !rx_pass(&set.rx, pos, &rr_rng)) { rr_tag[st & 7u] = 0; return; }
+        rr_ok[st & 7u] = 1;
+    }
     if (!set.voice.mode) {
         int32_t b = rr_base_set(held);
         const sp_mem *q;
@@ -161,7 +183,7 @@ static void rr_fire_arp(uint32_t st, const uint32_t held[4], const uint8_t *orde
 static void rr_fire(uint32_t st, const uint32_t held[4], const uint8_t *order, uint32_t nord)
 {
     if (set.trk_keys) return;                   /* (the keys are on the tracks: the rhythm leaves the voices to the loops) */
-    if (set.rhythm.mode == RH_STEPS) rr_fire_steps(st, held);
+    if (set.rhythm.mode == RH_STEPS) rr_fire_steps(st, 0u, held);
     else if (set.rhythm.mode == RH_ARP) rr_fire_arp(st, held, order, nord);
 }
 
@@ -171,7 +193,11 @@ static void rr_poll(const uint32_t held[4], const uint8_t *order, uint32_t nord)
     while (rr_qr != rr_qw && (uint32_t)(rs_qw - rs_qr) + 4u < RS_QN) {
         uint32_t ev = rr_q[rr_qr & 15u];
         rr_qr++;
-        if (ev & 1u) rr_off(ev >> 1);
+        if (ev & RH_SUB) {                      /* a roll's: a strike (code = which), or the let-go of one */
+            uint32_t st = (ev >> 5) & 0x3FFFFFFu, code = (ev >> 1) & 15u;
+            if (ev & 1u) { if (rr_rolls(st)) rr_off(st); }
+            else if (!set.trk_keys && set.rhythm.mode == RH_STEPS) rr_fire_steps(st, code, held);
+        } else if (ev & 1u) { if (!rr_rolls(ev >> 1)) rr_off(ev >> 1); }   /* (a rolling step lets go strike by strike) */
         else rr_fire(ev >> 1, held, order, nord);
     }
 }

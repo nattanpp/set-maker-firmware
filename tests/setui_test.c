@@ -632,7 +632,8 @@ int main(int argc, char **argv)
         page(base, "scope-pinned-target", PG_TONE);
         ui_sc_hold = 1; FEED(60); ui_tone_live(); page(base, "scope-frozen", PG_TONE);
         ui_sc_hold = 0; ui_pin = 0xFFu; ui_tone_view = 0; SILENCE(); way_pick(WAY_CONTROL); recompute();
-        for (k = 0; k < PICK_N; k++) {          /* the picker, at each of its eighteen places */
+        if (!(PICK_N == 19u && PICK_PAGE[14] == PG_STEPS && PICK_PAGE[15] == PG_SHAPE && PICK_PAGE[16] == PG_FX && PICK_PAGE[17] == PG_GLOBAL && PICK_PAGE[18] == PG_HELP && PICK_GL[15] == GL_EUCLID)) { printf("FAIL picker: SHAPE must sit after STEPS and FX, GLOBAL, HELP after it (an old blob's start page moves by one from FX on)\n"); bad++; }
+        for (k = 0; k < PICK_N; k++) {          /* the picker, at each of its nineteen places */
             char nm[24];
             lcd_fill(0, 0, 240, 240, C_BG);
             ui_page = PG_MAKE; ui_head(); ui_picker(k);   /* (as the app does it: the page it came from, then the picker alone) */
@@ -751,6 +752,15 @@ int main(int argc, char **argv)
         page(base, "steps-running", PG_STEPS);
         set.voice.mode = 1; rr_write = 1; rr_cur = 2; h->gate = 0; h->swing = 0;
         page(base, "steps-free-write", PG_STEPS);
+        h->mode = RH_STEPS; h->len = 12; h->rate = 3; h->gate = 5; h->swing = 0; set.voice.mode = 0; rr_write = 0; rr_cur = 5; rr_pos = 3;
+        rx_defaults(&set.rx);
+        page(base, "shape-default", PG_SHAPE);
+        set.rx.hits = 5; set.rx.spin = 1; set.rx.roll = 1; set.rx.every = 3;      /* (3.3) five hits over twelve places, spun by one, a three-strike roll, an accent every three */
+        set.rx.cr[5] = (uint8_t)(2u | RX_ROLLF); set.rx.cr[9] = 1u; set.rx.cr[0] = RX_ROLLF; set.rx.cr[7] = 3u;
+        page(base, "shape-running", PG_SHAPE);
+        h->mode = RH_OFF; set.rx.hits = 0; set.rx.spin = 0; set.rx.every = 0; rr_cur = 9; h->step[9] = (uint8_t)rh_step_make(0u, 0u, 24u);
+        page(base, "shape-stopped-rest", PG_SHAPE);
+        rx_defaults(&set.rx);
         set.voice.mode = (uint8_t)keep_mode; rr_write = 0; rr_cur = 0; rr_pos = 0; rh_defaults(h); ui_ar_row = 0; set.hands.hold = 0;
     }
     {                                           /* every notice the app raises (dinghy.c), on the page where it arises */
@@ -764,7 +774,7 @@ int main(int argc, char **argv)
             {"PITCH", PG_LFO}, {"NOWHERE", PG_LFO}, {"SWEEP", PG_LFO}, {"STRUCK", PG_TOUCH}, {"BOWED", PG_TOUCH},
             {"MUTED", PG_SCULPT}, {"BACK", PG_SCULPT}, {"ALONE", PG_SCULPT}, {"ALL", PG_SCULPT}, {"FREE HANDS", PG_HANDS}, {"LET GO", PG_HANDS},
             {"BRIGHTNESS 45%", PG_MAKE}, {"BRIGHTNESS 100%", PG_TONE}, {"ARP ON", PG_ARP}, {"ARP OFF", PG_ARP}, {"SWING", PG_ARP}, {"STRAIGHT", PG_ARP},
-            {"DICE", PG_STEPS}, {"WRITE ON", PG_STEPS}, {"WRITE OFF", PG_STEPS}, {"RUN", PG_STEPS}, {"STOP", PG_STEPS}};
+            {"ROLLS", PG_SHAPE}, {"NO ROLL", PG_SHAPE}, {"DICE", PG_STEPS}, {"WRITE ON", PG_STEPS}, {"WRITE OFF", PG_STEPS}, {"RUN", PG_STEPS}, {"STOP", PG_STEPS}};
         char nm[32];
         for (k = 0; k < sizeof N / sizeof N[0]; k++) {
             char *q;

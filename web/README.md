@@ -6,7 +6,7 @@ screen, 27 keys, 14 buttons and 7 knobs, their lights, and the sound. One ES mod
 ```html
 <div id="fm1"></div>
 <script type="module">
-  import { mountFM1 } from "https://cdn.jsdelivr.net/gh/nattanpp/set-maker-firmware@emulator/fm1emu-3.2.2.js";
+  import { mountFM1 } from "https://cdn.jsdelivr.net/gh/nattanpp/set-maker-firmware@emulator/fm1emu-3.3.0.js";
   const fm1 = await mountFM1(document.getElementById("fm1"), { theme: "auto" });
 </script>
 ```

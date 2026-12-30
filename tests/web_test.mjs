@@ -346,6 +346,51 @@ async function boot(store) {
   ck("deterministic: the same hands, the same screen", (await run()) === (await run()));
 }
 
+/* 3.3.0: SHAPE, the third rhythm page (ARP held three times): hits, chance, rolls, saved with the settings */
+{
+  const m = await boot();
+  m.run(2300);
+  m.hold(B.ARP, 800); m.hold(B.ARP, 800); m.hold(B.ARP, 800); m.run(300);
+  const s0 = m.hash();
+  ck("SHAPE: ARP held three times draws a page, ARP is lit, SEL is out", m.ink() > 3000 && (m.x.fm1_leds_lo() >>> B.ARP & 1) === 1 && (m.x.fm1_leds_lo() >>> B.SEL & 1) === 0, "ink " + m.ink());
+  m.knob(E.K1, 5);
+  const s1 = m.hash();
+  ck("SHAPE: K1 (the hits) changes the screen", s1 !== s0);
+  m.knob(E.K2, 2);
+  const s2 = m.hash();
+  ck("SHAPE: K2 (the spin) changes the screen", s2 !== s1);
+  m.knob(E.K3, 1);
+  ck("SHAPE: K3 (the roll's strikes) changes the screen", m.hash() !== s2);
+  m.knob(E.K4, 3);
+  const s3 = m.hash();
+  m.knob(E.ALGO, -2);
+  const s4 = m.hash();
+  ck("SHAPE: ALGORITHM (the chance of the step) changes the screen", s4 !== s3);
+  m.tap(B.SEL); m.run(100);
+  ck("SHAPE: SEL makes the step roll (its light is on)", (m.x.fm1_leds_lo() >>> B.SEL & 1) === 1);
+  const s5 = m.hash();
+  let envOn = 0, envOff = 0;
+  for (let i = 0; i < 16; i++) { m.knob(E.SELECT, 1); m.run(100); if ((m.x.fm1_leds_lo() >>> B.ENV & 1) === 1) envOn++; else envOff++; }
+  ck("SHAPE: the ENV light says which steps do not sound (some do, some do not, with the hits on)", envOn > 0 && envOff > 0, envOn + " " + envOff);
+  const w = m.x.fm1_audio_w();
+  m.tap(B.PLAY); m.run(3000);
+  ck("SHAPE: PLAY runs the pattern and it sounds", m.peak(w) > 200, "peak " + m.peak(w));
+  m.tap(B.PLAY); m.run(1500);
+  m.hold(B.ARP, 800); m.run(300);
+  ck("SHAPE: ARP held once more goes back (the page is not SHAPE any more)", m.hash() !== s5);
+  m.hold(B.ARP, 800); m.hold(B.ARP, 800); m.hold(B.ARP, 800); m.run(300);
+  const want = m.hash();
+  m.hold(B.FX, 800); m.run(300);
+  ck("SHAPE: FX held clears hits, spin, rolls, accent and chances", m.hash() !== want);
+  m.knob(E.K1, 4); m.knob(E.K4, 2); m.run(8000);          /* (saved once nothing rings: after the pattern's last strikes die away) */
+  const kept_screen = m.hash();
+  const n = m.x.fm1_persist_n(), kept = new Uint8Array(m.x.memory.buffer, m.x.fm1_store(), n).slice();
+  const m2 = await boot(kept);
+  m2.run(2300);
+  m2.hold(B.ARP, 800); m2.hold(B.ARP, 800); m2.hold(B.ARP, 800); m2.run(300);
+  ck("SHAPE: the hits and the accent were saved with the settings (the same screen at the next power-on)", m2.hash() === kept_screen);
+}
+
 /* the module is closed: nothing imported, only what the page calls exported */
 {
   const imp = WebAssembly.Module.imports(mod), exp = WebAssembly.Module.exports(mod).map((e) => e.name);
