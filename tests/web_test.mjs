@@ -215,6 +215,65 @@ async function boot(store) {
   }
 }
 
+/* cuts and a living bowl (3.2.1): SEL held takes the cuts back in Correction (a tap still cuts), and the bowl picture of EDIT moves */
+{
+  const px = (f, x, y) => f[y * 240 + x];
+  const paper = 0xFFFF;
+  /* Correction: the mark that says how, the cut on a tap, the cuts taken back on a hold */
+  {
+    const m = await boot();
+    m.run(2300); m.knob(E.PRESETS, 1); m.run(400);
+    const markInk = () => { const f = m.fb(); let n = 0; for (let y = 68; y < 90; y++) for (let x = 176; x < 240; x++) if (px(f, x, y) !== paper) n++; return n; };
+    const statusInk = () => { const f = m.fb(); let n = 0; for (let y = 222; y < 240; y++) for (let x = 0; x < 240; x++) if (px(f, x, y) !== f[239 * 240 + 120]) n++; return n; };
+    const start = markInk();
+    ck("Correction starts with its cuts and the mark that says how to take them back", start > 20, "ink " + start);
+    const h0 = m.hash();
+    m.hold(B.SEL, 900); m.run(200);
+    const taken = markInk();
+    ck("SEL held 0.9 s takes the cuts back (the mark goes with them)", taken === 0 && m.hash() !== h0, "ink " + taken);
+    ck("and says so on the status line", statusInk() > 40, "status ink " + statusInk());
+    m.run(4000);
+    ck("letting go of the hold did not cut again", markInk() === 0, "ink " + markInk());
+    m.hold(B.SEL, 900); m.run(300);
+    ck("held with no cuts left: nothing changes (still none)", markInk() === 0);
+    m.tap(B.SEL); m.run(300);
+    ck("a tap of SEL still cuts (on release)", markInk() > 20, "ink " + markInk());
+    m.hold(B.FX, 900); m.run(300);
+    ck("and FX held still takes them back", markInk() === 0, "ink " + markInk());
+    m.tap(B.SEL); m.run(300);
+    const cut = markInk();
+    m.x.fm1_button(B.SEL, 1); m.run(300);
+    ck("SEL pressed and not let go has not cut again yet", markInk() === cut);
+    m.x.fm1_button(B.SEL, 0); m.run(300);
+  }
+  /* the other ways: SEL acts as before (Gathering's SEL flips a chip at once on a tap, whatever the page) */
+  {
+    const m = await boot();
+    m.run(2300); m.knob(E.PRESETS, 1); m.knob(E.PRESETS, 1); m.run(400);
+    const h0 = m.hash();
+    m.tap(B.SEL); m.run(300);
+    ck("in Gathering a tap of SEL still acts", m.hash() !== h0);
+  }
+  /* the bowl: it is never still, and a ring struck throws up drops */
+  {
+    const m = await boot();
+    m.run(2300); m.tap(B.EDIT); m.run(200); m.tap(B.EDIT); m.run(500);
+    const bowl = () => { let h = 2166136261; const f = m.fb(); for (let y = 48; y < 120; y++) for (let x = 6; x < 134; x++) h = Math.imul(h ^ f[y * 240 + x], 16777619) >>> 0; return h; };
+    const above = () => { const f = m.fb(); let n = 0; for (let y = 48; y < 100; y++) for (let x = 6; x < 134; x++) if (f[y * 240 + x] !== paper) n++; return n; };
+    const seen = new Set(), plates = new Set();
+    const plate = () => { let h = 2166136261; const f = m.fb(); for (let y = 44; y < 140; y++) for (let x = 140; x < 236; x++) h = Math.imul(h ^ f[y * 240 + x], 16777619) >>> 0; return h; };
+    for (let i = 0; i < 8; i++) { seen.add(bowl()); plates.add(plate()); m.run(450); }
+    ck("the bowl at rest is not one picture (the water rocks)", seen.size >= 4, "pictures " + seen.size);
+    ck("and the plate beside it moves", plates.size >= 5, "pictures " + plates.size);
+    ck("nothing is in the air above a bowl at rest", above() === 0, "ink " + above());
+    m.x.fm1_button(B.SEL, 1); m.run(80); m.x.fm1_key(7, 1); m.run(150); m.x.fm1_key(7, 0); m.run(60); m.x.fm1_button(B.SEL, 0); m.run(500);   /* (SEL held and a key: the cursor goes to that key's ring, and the key sounds) */
+    const air = above();
+    ck("a ring struck throws drops up out of the bowl", air >= 3, "ink " + air);
+    m.run(20000);
+    ck("and the air above it is clear again when the ring has died away", above() === 0, "ink " + above());
+  }
+}
+
 /* the settings are saved a while after a change, and come back in a new machine */
 {
   const m = await boot();

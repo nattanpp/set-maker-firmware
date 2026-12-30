@@ -333,7 +333,7 @@ static void ui_picker(uint32_t sel)
 }
 /* ---- the start-up screen and the standby screen (3.0.1). The start-up shows the bell, the name and the version for 1.8 s, or until a
  * touch, with a bar of eight segments that fills; the standby is the screen put out (and, on the FM-1, its backlight: dinghy.c). */
-#define SM_VERSION "3.2.0"
+#define SM_VERSION "3.2.1"
 #define SPLASH_MS 1800u
 #define C_NIGHT RGB(0, 0, 0)
 static void ui_splash_bell(uint32_t ms);        /* (setmotion.h: the bell, and the rings that go out from it) */
@@ -553,6 +553,7 @@ static void ui_make(void)
         } else {
             ui_ro(4, 2, GL_RANGE, fm_u(set.cur.cor.range), "ct", C_INK);
             ui_ro(130, 2, GL_CUT, fm_u(res.ncuts), 0, C_TXT);
+            if (res.ncuts) { const char *hl = "HOLD SEL: UNDO"; ty_text(236 - ty_w(hl, 1), 8, hl, C_MID, 1); }   /* (3.2.1: how to take the cuts back) */
             st_end();
             st_begin(92, 22);
             ui_ro(4, 2, GL_LOST, fm_u(res.nlost), 0, C_TXT);
@@ -839,29 +840,16 @@ static void ui_axis(int32_t x100, int32_t x1k, int32_t x10k, uint32_t y)   /* 10
     ty_text(x10k - ty_w("10K", 1) / 2, (int32_t)y + 6, "10K", C_OFF, 1);
 }
 
+#include "setbowl.h"                          /* the bowl and the plate, moving (3.2.1) */
+
 static void ui_tone_pic(const sp_mem *m, const rs_ring *r)     /* the views after the bars */
 {
-    int32_t x, y, k;
+    int32_t x, y;
     uint16_t c;
     if (!ui_pool_ok) { ui_pool = vz_pool_of(); ui_pool_ok = 1; }
-    if (ui_tone_view == 1u) {                   /* the bowl in section, and how a plate moves in the ring's partials */
-        vz_bowl_make(&ui_bw, r, &ui_pool, 128, 72);
-        cv_begin(128, 72, C_BG);
-        for (y = 0; y < 72; y++)
-            for (x = 0; x < 128; x++) { c = vz_bowl_px(&ui_bw, x, y); if (c) cv_pset(x, y, c); }
-        cv_blit(6, 48);
-        vz_vib_make(&ui_vb, r, set.heard, 96);
-        for (k = 0; k < 2; k++) {
-            cv_begin(96, 48, C_BG);
-            for (y = 0; y < 48; y++)
-                for (x = 0; x < 96; x++) { c = vz_vib_px(&ui_vb, x, k * 48 + y); if (c) cv_pset(x, y, c); }
-            cv_blit(140, (uint32_t)(44 + k * 48));
-        }
-        st_begin(144, 22);
-        ui_ro(4, 2, GL_SIZE, fm_u((uint32_t)ui_bw.wp), "%", C_INK);
-        ui_ro(84, 2, GL_TIME, fm_s1(r->decay_cs), "s", C_INK);
-        ui_ro(164, 2, GL_PARTS, fm_u((uint32_t)ui_vb.n), 0, C_INK);
-        st_end();
+    if (ui_tone_view == 1u) {                   /* the bowl in section with water in it, and how a plate moves in the ring's partials (setbowl.h) */
+        bw_prepare(r, m->ring, fm1_ms);
+        bw_frame(r, fm1_ms, 1);
     } else if (ui_tone_view == 2u) {            /* the partials fading over the ring's decay time */
         static const char *const DECAY[5] = {"x0.25", "x0.5", "x1", "x2", "x4"};
         vz_fade_make(&ui_fd, r, set.heard, set.dscale, 224, 80);
@@ -1625,6 +1613,7 @@ static void ui_tone_live(void)                  /* what moves on its own: called
     if (ui_page == PG_SCULPT) { ui_sculpt_bars(); return; }
     if (ui_page != PG_TONE || !list.n) return;
     if (ui_tone_view == 3u) ui_spec_draw();
+    else if (ui_tone_view == 1u) { if (ui_tone_i < list.n) bw_frame(&RS_RINGS[list.m[ui_tone_i].ring], fm1_ms, 0); }
     else if (ui_tone_view == 4u) { ui_sand_draw(1); ui_sand_text(0); }
     else if (ui_tone_view == 5u) ui_scope_live();
     else if (ui_tone_view == 6u) ui_wf_draw(1);

@@ -46,7 +46,7 @@ lines of the label (Quotes, Fixed, Risked, Given, Chosen, Pays, Remainder), and 
 | PLAY | Play the set (again to stop). On GLOBAL it starts and stops the transport. On EXHIBITION it plays all four together. On TRACKS it starts and stops the loops (and the transport with them). |
 | ENV | Play the set as one (all rings at once). On EXHIBITION it edits the selected way's collected set in the workshop. On TRACKS and LANES it solos the track. On the SCOPE and the WATERFALL it freezes the picture (again, to let it run; its light is on while frozen). On GLOBAL it switches exhibition mode on or off. |
 | FX | A short press opens the FX page (again to go back to where you were). **Held for 0.7 s it resets the page you are on**, as FX did before: Control to its default target, Correction clears its cuts, Gathering and Ordering to their defaults; on TONE the tone; on EXHIBITION it clears the slot; on TRACKS the levels, mutes and solos; on FX every effect off. |
-| SEL | Per page: Correction cuts all, Gathering toggles the chip under the cursor, Ordering flips the direction, TONE, PITCH MAP and SCOPE strike the ring under the cursor, KEYBOARD strikes what the key under the cursor reaches, EXHIBITION plays that slot's set, TRACKS and LANES mute the track, FX bypasses every effect, GLOBAL cycles VIBE LINK. On TONE, PITCH MAP and KEYBOARD it acts when it is let go, because held it means something else (see Symbols, and what is hidden). |
+| SEL | Per page: Correction cuts all (a tap; held 0.7 s it takes every cut back), Gathering toggles the chip under the cursor, Ordering flips the direction, TONE, PITCH MAP and SCOPE strike the ring under the cursor, KEYBOARD strikes what the key under the cursor reaches, EXHIBITION plays that slot's set, TRACKS and LANES mute the track, FX bypasses every effect, GLOBAL cycles VIBE LINK. On TONE, PITCH MAP, KEYBOARD and Correction it acts when it is let go, because held it means something else (see Symbols, and what is hidden). |
 
 On the MAKE pages SELECT moves (the target to the next ring's pitch in Control and Correction, the cursor in Gathering
 and Ordering), ALGORITHM changes the value under it (the target in cents, an Ordering row), KNOB 1 is the tolerance
@@ -307,6 +307,23 @@ pixels, larger and darker the louder it is (the spectrum's -78 to -12 dB), and a
 whose partials are not on the notes of the scale scatters between the labels, which is how an inharmonic bell looks. Under the wheel: the rings
 sounding and the partials sounding. The two pictures read the voices' own partial data, as the spectrum and the sand do, with integers only; their
 buffers (about 10 KB) are in the pool, so RAM grows by about 20 bytes. The site does not draw these two.
+
+**The bowl, alive (3.2.1),** in `firmware/src/setbowl.h`: the second picture of EDIT is drawn from the same numbers as the site's (`vz_bowl_make`,
+`vz_vib_make`: the bowl's width from the pitch, its depth from the decay, the plate's modes from the partials heard) but it moves. A frame is one call from
+the main loop: the bowl is drawn into its 128 by 72 canvas every 50 ms from two sub-rows a row, the plate every other frame into its 96 by 96 one, and the
+SIZE readout when its number changes. **At rest** the water's surface rocks slowly (a tilt) and the plate breathes: `bw_plate_build` keeps, for every
+pixel of the plate, what each partial's mode does there (an `int8`, ten bytes a pixel with the sand and the class, 92 KB, in the pool), and every frame
+sums them with each mode's own slow phase, so the parts of the plate that move rise and fall; the height is shown as paper to light teal with a line at every
+eighth of it, and the sand (the nodal figure, the same pixels as `vz_vib_px`) is drawn over it and does not move. **Struck** (`mo_strike` records the
+time in `bw_struck[ring]`, for every ring, in the pool; the picture reads the ring it shows): the strength starts at 1 and falls as a square over
+the ring's decay time (`bw_decay_ms`: DECAY's setting, 0.6 s to 12 s), the rim moves a ninth of the half width (four pixels and a half at most) in and out at 1.0 to
+1.9 Hz by pitch, the water's ripples (four across) run at 1.7 times that, the plate's modes run up to half again faster and the tint reaches full, and up to nine drops
+leave the water at their own times in the first 30% of the decay, each with a height (6 to 32 pixels) and a flight (0.4 to 0.7 s) set by how hard it
+still rang when it left, drawn as a parabola from a hash of the strike's time. Only integers, no 64-bit arithmetic, no division in the audio's interrupt; the
+sine is `rs_sine`. When the ring shown changes, the bowl's size is not redrawn at once: it goes a third of the way to the new size a frame, so about half a second.
+The checks are in `tests/setui_test.c` (the sand against `vz_vib_px`, the bowl's pixels against the still bowl's, the envelope, rest, strike, decay, growth, the
+mark of the cuts) and `tests/web_test.mjs`. The site's bowl studio does not move: `tests/viz_parity.py` still compares the still pictures only, and
+`setviz.h` is unchanged.
 
 **Motion (3.2.0),** in `firmware/src/setmotion.h`, the main loop and the two pictures above. All of it is small and slow, and every step is one call
 that returns at once. **The ripple:** the strikes are read from the voices' event queue (`rs_q`), so a key, a track, the arp and MIDI show the same; a
@@ -636,7 +653,7 @@ On a computer (each is a script in `tests/`; the release workflow runs them):
 - **The chip's rules.** `tests/chip_rules.py` compiles the new code for a 32-bit soft-float target and finds no float
   or 64-bit division helper. Compiled as the real app (without the hardware headers' chip-only instructions), RAM
   `.data` + `.bss` comes to about 94 KB of the 96 KB budget (95,336 bytes at 3.0, 196 more than at 2.9's 95,140: the rhythm's settings, 24 bytes, and the engine's queue and state, which `dinghy.c`'s own order and flags (about 50 bytes) are not in; 95,140 bytes at 2.9, 344 more than at 2.8's 94,796 (the voices' glide, a wider event, HANDS' settings; the app's own chord tags, 384 bytes, and its hold and glide state are in `dinghy.c`, which this measure leaves out); 94,796 bytes at 2.8, 428 more than at 2.7's 94,368: the touch's settings, each voice's hold and bloom, the eight drawbar gains and the screen's levels; 94,368 bytes at 2.7, 404 more than at 2.6's 93,964: the voices' envelope, the LFO and filter state, a wider tag for each held note; 93,964 bytes at 2.6, 1,736 more than at 2.5's 92,228: the fifth track's list, a table of notes by five, the set code's reply; 84 more at 2.5 than at 2.4; about 67 KB before FX and the tracks, which add 23 KB, 22 of
-  them the effects' lines, and 1.3 KB for the tools; the symbols are constants in flash, about 2 KB); the screen strip is in the pool. 3.1.0 adds about 20 bytes (the waterfall's and the orbit's buffers, about 10 KB, are in the pool), 3.2.0 about 116 more (the ripples' and the wipe's state; 80 bytes of marks are in the pool). It is tight. If the real build runs out, `FX_EN` in `setfx.h`
+  them the effects' lines, and 1.3 KB for the tools; the symbols are constants in flash, about 2 KB); the screen strip is in the pool. 3.1.0 adds about 20 bytes (the waterfall's and the orbit's buffers, about 10 KB, are in the pool), 3.2.0 about 116 more (the ripples' and the wipe's state; 80 bytes of marks are in the pool), 3.2.1 about 90 more (the bowl's state; its plate maps, 92 KB, and the strike times, 752 bytes, are in the pool). It is tight. If the real build runs out, `FX_EN` in `setfx.h`
   is the echo's line: 6144 saves 4 KB and shortens the longest echo to 278 ms.
 
 Not checked:
@@ -662,7 +679,7 @@ Not checked:
   its build rules. The RAM figure above is from a host compile of the same rules; the real RAM and flash figures are in that build's log.
 - **The app's main loop has run on a computer, never on the chip.** Until 3.1.0 it was only compiled. The WebAssembly build runs the real
   `dinghy.c` loop with a fake clock: `tests/web_test.mjs` drives it in node (start-up, every EDIT view in every way with every knob, the ARP tap,
-  standby and wake, the sound and the lights, the saved settings, the motion of 3.2.0, 45 checks) and the panel was looked at in a headless Chrome. That is the
+  standby and wake, the sound and the lights, the saved settings, the motion of 3.2.0, the cuts and the living bowl of 3.2.1, 59 checks) and the panel was looked at in a headless Chrome. That is the
   app's logic and drawing, not the chip's timing, its flash, its backlight or its keys' feel. The template's own host harness
   (`tests/run_host.sh`) is a second way to run it; `tests/scripts/setmaker.txt` and `tracks_fx.txt` are written for it, and its other
   scripts (`basics.txt`, `midi.txt`) expect the old sine synth with pitch bend and sustain, and will fail on the changes above.

@@ -582,7 +582,7 @@ static void app_main(void)
         link_master();
 
         es0 = link_enc_take(ENC_SELECT);        /* SELECT is read here: held with HOME it walks the pages (the picker), else the page has it */
-        chord_sel = (ui_page == PG_TONE || ui_page == PG_MAP || ui_page == PG_KEYS) && !pick_on;
+        chord_sel = (ui_page == PG_TONE || ui_page == PG_MAP || ui_page == PG_KEYS || (ui_page == PG_MAKE && set.way == WAY_CORRECTION)) && !pick_on;   /* (3.2.1: on Correction SEL held takes the cuts back, so a tap acts on release) */
         ch_step(&ch, &co, fm1_in.buttons, b, rel, keys, down, es0, chord_sel, fm1_ms);
         sel_tap = chord_sel ? (co.ev & CH_SEL_TAP) != 0u : (b >> BTN_SEL & 1u);
         if (co.ev & CH_PICK_STEP) {
@@ -711,12 +711,15 @@ static void app_main(void)
                 notice(k3t);
             }
 
-            if (co.ev & CH_SEL_KEY) {           /* SEL held, a key: the cursor goes to that key's ring (the key sounds as well) */
+            if ((co.ev & CH_SEL_KEY) && ui_page != PG_MAKE) {   /* SEL held, a key: the cursor goes to that key's ring (the key sounds as well) */
                 if (ui_page == PG_KEYS) ui_key_i = (uint32_t)co.key;
                 else if (list.n) { uint32_t mi = (uint32_t)set.bank * BANK_KEYS + (uint32_t)co.key; ui_tone_i = mi < list.n ? mi : list.n - 1u; }
                 redraw = 1;
             }
-            if (co.ev & CH_SEL_LONG) {          /* SEL held: pin the ring under the cursor, or let it go */
+            if ((co.ev & CH_SEL_LONG) && ui_page == PG_MAKE) {   /* SEL held on Correction: every cut taken back */
+                if (mk_uncut()) { recompute(); chg |= 1u; redraw = 1; notice("CUTS TAKEN BACK"); }
+                else notice("NO CUTS TO TAKE BACK");
+            } else if (co.ev & CH_SEL_LONG) {   /* SEL held: pin the ring under the cursor, or let it go */
                 const sp_mem *pq = ui_page == PG_KEYS ? lt_key_mem(ui_key_i, 0) : list.n ? &list.m[ui_tone_i % list.n] : 0;
                 if (pq) { ui_pin = ui_pin == pq->ring ? 0xFFu : pq->ring; notice(ui_pin == 0xFFu ? "UNPINNED" : "PINNED"); redraw = 1; }
             }
@@ -727,7 +730,7 @@ static void app_main(void)
                 if (ea) chd |= mk_algo(ea);
                 if (k1) chd |= mk_knob(0, k1);
                 if (k2) chd |= mk_knob(1, k2);
-                if (b & (1u << BTN_SEL)) chd |= mk_sel();
+                if (sel_tap) chd |= mk_sel();   /* (a tap: at once, except on Correction, where it acts on release) */
                 if (fx_long) { mk_reset(); chd = 1; notice("RESET"); }
                 if (es || ea) redraw = 1;
                 if (chd) { recompute(); chg |= 1u; redraw = 1; }

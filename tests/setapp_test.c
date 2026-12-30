@@ -86,6 +86,14 @@ int main(void)
     CK("starts as the site does: 34 cuts", res.ncuts == 34u, "%u", res.ncuts);
     mk_sel(); recompute();
     CK("SEL cuts all: more cuts taken", res.ncuts > 34u, "%u cuts, %u lost, %u kept", res.ncuts, res.nlost, res.nset);
+    {
+        uint32_t had = res.ncuts, n = mk_uncut();
+        recompute();
+        CK("3.2.1: SEL held takes the cuts back (it says how many rings had one; none is left)", n > 0u && n <= had && res.ncuts == 0u, "%u rings, %u cuts before, %u after", n, had, res.ncuts);
+        CK("and again with none left: nothing to take back, nothing changed", mk_uncut() == 0u && res.ncuts == 0u);
+        mk_sel(); recompute();
+        CK("and a cut can be made again after it", res.ncuts > 0u);
+    }
     mk_reset(); recompute();
     CK("FX clears the cuts", res.ncuts == 0u);
     for (i = 0; i < 60; i++) mk_knob(1, +1);
@@ -95,6 +103,7 @@ int main(void)
 
     printf("Gathering\n");
     way_pick(WAY_GATHERING);
+    CK("3.2.1: taking cuts back does nothing in the other ways", mk_uncut() == 0u);
     CK("starts with the cast set's chip on", chip_get(0) == 1u && chip_get(1) == 0u && res.nset == 60u);
     for (i = 0; i < GAT_CHIPS; i++) { mk_cursor = i; mk_sel(); }
     recompute();

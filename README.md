@@ -25,6 +25,7 @@ Firmware for the M-VAVE FM-1 that carries the whole of [Set-maker](https://www.s
 - **Touch and sculpt (2.8).** The screen as an instrument. TOUCH makes a strike feel the hand: the speed of your playing sets how hard a ring is struck (the FM-1's keys have no pressure), a soft strike darkens it, a held key blooms one partial at a time, and no two strikes are quite alike. SCULPT shows a ring's eight partials as drawbars you move while it rings, with a slope across them and a light that sweeps along them (an LFO can drive it). A ring's pitch is never touched.
 - **Hands (2.9).** Keys that stay down (hold), a key that sounds the rings next to it in the set (a chord: each exactly as measured) or, in the free mode, semitones above it, and a glide in the free mode. KNOB 3 is the brightness now, never the volume; the software level is on GLOBAL.
 - **Rhythm (3.0).** The set plays itself on the clock. ARP is an arpeggio over the keys you hold (up, down, up and down, as played, random; a quarter to a thirty-second; one to four ranges; gate; swing; hold). STEPS is a sixteen-step sequencer (rests, accents, a place up the set's list for each step, a dice, and a write mode where the keys you strike write the steps). In the set mode a note is a ring of the set, exactly as measured; only the free mode moves pitch. The whole keyboard now plays: a key past the set's end plays the set again from its start (HANDS, KEYS; SET brings back the old behaviour), and every KNOB 3 turn says BRIGHTNESS on the screen.
+- **Cuts and a living bowl (3.2.1).** In the Correction way, SEL held takes every cut back (a tap still cuts; the screen says HOLD SEL: UNDO while there are cuts). The bowl on EDIT is no longer still: the water rocks and the plate breathes at rest, and a struck ring makes the rim wobble, ripples cross the water and drops of water leap out of it, all dying away over the ring's decay.
 - **Motion (3.2.0).** The screen moves a little, slowly. A struck ring ripples along the rule under the tab bar from where it sits on the pitch strip; a page change rubs the old page out from the left; the start-up bell rings out; the standby shuts like a shutter; the waterfall dims as its rows age and ticks at a strike; the orbit has a slow turning arm and a ripple round a struck ring.
 - **See it (3.1.0).** Two more pictures on EDIT (the waterfall and the orbit), and the FM-1 in a browser: the firmware's own main loop compiled to WebAssembly, with a panel that lights as the real one does and plays through the page (`web/fm1emu.js`, see [web/README.md](web/README.md)).
 - **The empty set (3.0.2).** EDIT and the keys no longer go quiet when the ARP tap would hear a left-out set that is empty; an empty EDIT page says why.
@@ -34,20 +35,20 @@ The screens speak in 107 small symbols with almost no words. [docs/FM1-BUTTONS.m
 
 ## Status
 
-Version 3.2.0. GitHub builds it with JieLi's compiler, runs the checks below and publishes the package with a build attestation. It has been tested on a computer, not yet on an FM-1: the main loop, the USB set-code path, how the filter, the LFOs, the touch, the drawbars, the chords, the glide and the rhythm sound and load the chip, and how the symbols read on the panel are unchecked. [SETMAKER.md](SETMAKER.md) lists what has and has not been checked.
+Version 3.2.1. GitHub builds it with JieLi's compiler, runs the checks below and publishes the package with a build attestation. It has been tested on a computer, not yet on an FM-1: the main loop, the USB set-code path, how the filter, the LFOs, the touch, the drawbars, the chords, the glide and the rhythm sound and load the chip, and how the symbols read on the panel are unchecked. [SETMAKER.md](SETMAKER.md) lists what has and has not been checked.
 
-Tests (all run by the release workflow): the set logic against the site's own (368 sets, none differ), the ring voice, the app's logic, tracks, effects, sand, chords, the voice (the envelope, the filter and the LFOs), touch and sculpt (the strike, the bloom, the drawbars), hands (hold, chords, glide), rhythm (the arpeggio and the steps, tick by tick against the real voices), the beat (148,270 checks), the set code (C under sanitizers, and its TypeScript twin), exhibition mode, 236 screens, the app's main loop in WebAssembly (45 checks: start-up, every EDIT view, the motion, standby, sound, saved settings), the symbols, the chip rules and the pictures against the site's.
+Tests (all run by the release workflow): the set logic against the site's own (368 sets, none differ), the ring voice, the app's logic, tracks, effects, sand, chords, the voice (the envelope, the filter and the LFOs), touch and sculpt (the strike, the bloom, the drawbars), hands (hold, chords, glide), rhythm (the arpeggio and the steps, tick by tick against the real voices), the beat (148,270 checks), the set code (C under sanitizers, and its TypeScript twin), exhibition mode, 253 screens, the app's main loop in WebAssembly (59 checks: start-up, every EDIT view, the motion, the cuts and the bowl, standby, sound, saved settings), the symbols, the chip rules and the pictures against the site's.
 
 ## Install
 
 Installing firmware replaces what is on the FM-1, so save what you want to keep first. The way back is always there: the [FM-1 Firmware Hub](https://thefirmwarehub.com) offers **Back to official V15**, or hold **OCT-** while switching on for the USB rescue (no sound, only the updater). Installing is at your own risk.
 
-1. Download `dinghy-3.2.0.fwsc` from the [latest release](https://github.com/nattanpp/set-maker-firmware/releases/latest). The package keeps the name of the platform it is built on.
+1. Download `dinghy-3.2.1.fwsc` from the [latest release](https://github.com/nattanpp/set-maker-firmware/releases/latest). The package keeps the name of the platform it is built on.
 2. Install it over USB from a clone of this repository (or the release's source archive). The installer asks before it writes anything:
 
 ```sh
 pip3 install mido python-rtmidi
-python3 tools/fm1_install.py dinghy-3.2.0.fwsc
+python3 tools/fm1_install.py dinghy-3.2.1.fwsc
 python3 tools/fm1_install.py --info          # what runs on the connected FM-1
 ```
 

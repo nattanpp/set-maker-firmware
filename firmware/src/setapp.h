@@ -418,6 +418,15 @@ static int mk_sel(void)
     if (w == WAY_ORDERING) { set.cur.ord.desc ^= 1u; return 1; }
     return 0;
 }
+/* SEL held on Correction (3.2.1): every cut taken back, so the rings are as measured again; the target, tolerance and range stay.
+ * Returns how many rings had a cut (0: there was nothing to take back). */
+static uint32_t mk_uncut(void)
+{
+    uint32_t i, n = 0;
+    if (set.way != WAY_CORRECTION) return 0;
+    for (i = 0; i < SM_N; i++) if (set.cur.cor.cut[i]) { n++; set.cur.cor.cut[i] = 0; }
+    return n;
+}
 /* FX: back to where the way started (Correction: the cuts only) */
 static void mk_reset(void)
 {

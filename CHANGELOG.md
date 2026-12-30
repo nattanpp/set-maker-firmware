@@ -4,6 +4,31 @@ Every release. Dinghy's own packages and their build attestations are on the
 [releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
 ([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
 
+## 3.2.1 (SET-MAKER, cuts and a living bowl)
+
+**Cuts can be taken back from the keys of the Correction way, and the bowl picture moves.** (1) *SEL held 0.7 s on MAKE, in Correction,
+takes every cut back* (the notice says CUTS TAKEN BACK, or NO CUTS TO TAKE BACK when there were none). FX held had always done this, but nothing on the
+screen said so and FX also leaves the page when tapped; the cut count now carries a small note, HOLD SEL: UNDO, for as long as there are cuts. A
+tap of SEL still cuts every ring that needs it, now when the button is let go (as on TONE) so that a hold is not also a cut; SEL held with a key
+does what it did on the other pages. The other ways are untouched. (2) *The bowl* (the second picture of EDIT) was a still drawing. It is now
+drawn from the same numbers, but it moves: **at rest** the water in it rocks slowly and the plate beside it breathes (the parts of the plate that
+move rise and fall, each partial's mode at its own slow rate, with lines of equal height running over it; the sand lies where it lay, as on the site);
+**struck** (a key, a track, the arp, MIDI: any strike of the ring shown) the rim wobbles in and out, ripples run over the water, drops are thrown up
+out of it in high arcs and fall back, and the plate moves faster and wider, all dying away over the ring's own decay time (the TIME under the picture, as
+DECAY sets it) as a square, so it is gone at the end; a low ring wobbles slower than a high one. Every ring remembers when it was struck, so a ring struck
+while another is shown is still ringing when you go to it. **When the ring changes** the bowl grows or shrinks to the new one in about half a second and
+the SIZE number runs with it. The bowl's size and depth and the plate's sand are the site's (the test compares every pixel of the sand with the site's
+drawing); the motion is the FM-1's own, so the site's bowl studio does not move. The new code is `firmware/src/setbowl.h` (about 270 lines, integers
+only, no 64-bit arithmetic); the plate's per-partial maps (ten bytes a pixel, 92 KB) are in the pool, so RAM grows by about 90 bytes and the code by about
+6.5 KB on the computer's compiler. `tests/setui_test.c` draws 253 screens (17 new) and checks the sand against the site, the bowl against the still bowl,
+the envelope, that the water and the plate move at rest and the sand does not, that the rim moves when struck and is still again after the decay,
+that a bowl grows and shrinks to the next ring, that a ring struck while another was shown rings when shown, and that the mark appears with cuts and goes
+without; `tests/setapp_test.c` checks taking the cuts back (134 checks); `tests/web_test.mjs` runs the real main loop through 59 checks (14 new: the mark,
+SEL held, a tap still cuts, FX held still clears, the bowl is never one picture, the plate moves, nothing is in the air at rest, a struck ring throws drops up,
+the air is clear again). **Not checked:** an FM-1 (the plate is drawn every other 50 ms frame, about 9,000 pixels each time, and the bowl every frame:
+how long that takes the chip, and whether it ever starves the audio block, is unmeasured; the drops' size and speed on the real panel; whether the
+hold of SEL is comfortable under the thumb); the flash size and the pool of the real build.
+
 ## 3.2.0 (SET-MAKER, motion)
 
 **The screen moves a little, slowly.** (1) *A struck ring ripples.* When any ring is struck (a key, a track, the arp, MIDI) a spot of teal runs out
