@@ -31,6 +31,15 @@
  * the target a quarter of the way each block, so a turned knob glides. rs_lv gives the loudness of each slot, across every voice,
  * for the screen.
  *
+ * 3.8, natural. A bell struck twice by a machine is the same bell twice, and its partials hold perfectly still: that is what makes
+ * it sound robotic. With rs_nat on (the default on the FM-1) every strike gets three things, none of which moves a ring's pitch:
+ *   chance   at least a life of RS_NAT_LIFE (see life above), and the whole strike a little louder or softer (up to 8 %);
+ *   shimmer  every partial swells and fades slowly, as the two close tones of a real bell's partial beat: its own rate (0.35 to
+ *            3.6 Hz, drawn from the ring's id so a bell keeps its character), depth (a tenth to two fifths; the pitch partial a
+ *            quarter of that) and, each strike, its own starting phase. A gain per block from the blocks since the strike: no state;
+ *   tick     the clapper: 12 ms of soft, dull noise as the strike lands, as loud as the ring's partials make it.
+ * rs_nat 0 is the ring exactly as measured, sample for sample (the tests that measure the table set it).
+ *
  * 2.9, glide. An event may start away from its pitch (fields gs, gd: a speed 1..7 and the semitones it starts from, as the
  * `touch` word's bits 9..11 and 12..19) and slide to it, closing a part of the gap each block: from a half of it (speed 1, about
  * 30 ms to close most of it) down to a 128th (speed 7, about 1.7 s). The gap is a ratio, so the slide is even in pitch. The app asks for it in the free
@@ -50,11 +59,19 @@
 #define RS_QN 32u                               /* events the main loop can queue between two blocks */
 #define RS_NYQ_INIT 1803886264u                 /* 0.42 x 2^32: a partial above this is not played */
 #define RS_A_FLOOR 131072u                      /* Q30: under this (-78 dB) a partial counts as gone */
+#ifndef RS_NAT_DEFAULT
+#define RS_NAT_DEFAULT 1u                       /* 3.8: the strikes are natural (0: exactly as measured) */
+#endif
+#define RS_NAT_LIFE 3u                          /* the life every strike gets at least */
 
 /* the envelope's attack: the rise in Q16 a block (a block is 5.8 ms), for 0 (none), 6, 25, 60, 150, 400, 1000, 2500 ms */
 static const uint32_t RS_ATT_INC[8] = {0u, 63406u, 15217u, 6341u, 2536u, 951u, 380u, 152u};
 /* the release: the loss in Q24 a block that takes a ring 60 dB down in 80, 200, 500, 1200, 2500, 5000, 10000 ms (0: as before) */
 static const uint32_t RS_REL_LOSS[8] = {0u, 6613961u, 3048021u, 1292974u, 551367u, 266956u, 134013u, 67141u};
+
+/* the shimmer: the rate in Q16 cycles a block (a block is 5.8 ms) for 0.35, 0.41 ... 3.6 Hz, and the half depth in Q15 (0.10 to 0.42) */
+static const uint32_t RS_SH_INC[16] = {133u, 156u, 182u, 212u, 248u, 290u, 338u, 395u, 462u, 539u, 630u, 736u, 859u, 1004u, 1172u, 1370u};
+static const int32_t RS_SH_DEP[8] = {3277, 4588, 5898, 7209, 8847, 10486, 12124, 13763};
 
 /* the bloom: blocks from one partial's start to the next (a block is 5.8 ms: 17 ms to 1.4 s), and the Q16 rise a block (twice that long) */
 static const uint32_t RS_BL_DELAY[8] = {0u, 3u, 7u, 15u, 30u, 60u, 120u, 240u};
@@ -76,6 +93,7 @@ typedef struct {
     uint32_t age, env, att_inc;                 /* env: the attack's rise so far, Q16 (65536 once it is up) */
     uint16_t tag, hold;                         /* hold: blocks since the strike (stops at 65535), what the bloom runs on */
     uint8_t live, released, fade, has_pend, damp, pc, sus, rel, bl, gs, ring;     /* (ring: which ring it rings, for the screens: it sits in what the struct would pad) */
+    uint8_t seed;                               /* natural: this strike's chance (the shimmer's starting phase); sits in the rest of that pad */
     int32_t gl;                                 /* glide: how far the pitch is from where it is going, as a ratio less 65536 (Q16); 0 once it has arrived */
     rs_ev pend;
 } rs_voice;
@@ -90,6 +108,9 @@ static volatile uint32_t rs_mask_tgt[RS_NP] = {65536u, 65536u, 65536u, 65536u, 6
 static uint32_t rs_mask_cur[RS_NP] = {65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u};          /* where they are now */
 static volatile uint8_t rs_lv[RS_NP];           /* how loud each partial slot sounds now, over all voices (0..255), for the screen */
 static uint32_t rs_rng = 0x9E3779B9u;           /* the life's chance */
+static uint32_t rs_nat = RS_NAT_DEFAULT;        /* natural strikes on (1) or the ring exactly as measured (0) */
+static uint32_t rs_tk_s = 0x2545F491u;          /* the tick's noise */
+static int32_t rs_tk_lp;                        /* and its low-pass (a tick's colour: dull) */
 
 /* 2^(semis / 12) in Q16 less 1.0, for the glide's start: up to four octaves either way */
 static const uint32_t RS_SEMI[12] = {65536u, 69433u, 73562u, 77936u, 82570u, 87480u, 92682u, 98193u, 104032u, 110218u, 116772u, 123715u};
@@ -145,7 +166,7 @@ static void rs_init_voice(rs_voice *v, const rs_ev *e)
 {
     const rs_ring *r = &RS_RINGS[e->ring < RS_NRINGS ? e->ring : 0u];
     uint32_t p, np = e->heard < 1u ? 1u : e->heard > RS_NP ? RS_NP : e->heard, pc = 0;
-    uint32_t vel = e->vel > 127u ? 127u : e->vel, cf = RS_CUTF[e->cut > 5u ? 5u : e->cut];
+    uint32_t vel = e->vel > 127u ? 127u : e->vel, cf = RS_CUTF[e->cut > 5u ? 5u : e->cut], lfe;
     for (p = 0; p < RS_NP; p++) {
         uint64_t st = ((uint64_t)r->p[p].inc * e->ratio) >> 16;    /* (64 bits: above the sample rate it would wrap round
                                                  * to a lower, aliased pitch if it were cut to 32 first) */
@@ -169,8 +190,10 @@ static void rs_init_voice(rs_voice *v, const rs_ev *e)
             v->a[p] = (uint32_t)(((uint64_t)v->a[p] * (32768u - red)) >> 15);
         }
     }
-    if (e->lf) {                                /* life: each strike a little different */
-        int32_t lf = e->lf > 7u ? 7 : (int32_t)e->lf;
+    lfe = e->lf > 7u ? 7u : e->lf;
+    if (rs_nat && lfe < RS_NAT_LIFE) lfe = RS_NAT_LIFE;     /* natural: no strike is left perfectly alike */
+    if (lfe) {                                  /* life: each strike a little different */
+        int32_t lf = (int32_t)lfe;
         for (p = 0; p < RS_NP; p++) {
             int32_t r1, r2, r3, j;
             uint32_t g, l;
@@ -189,6 +212,13 @@ static void rs_init_voice(rs_voice *v, const rs_ev *e)
         }
         pc = 0;
         for (p = 0; p < RS_NP; p++) if (v->a[p]) pc++;
+    }
+    v->seed = 0;
+    if (rs_nat) {                               /* natural: the whole strike a little louder or softer (up to 8 %), and its chance for the shimmer */
+        uint32_t vj = (uint32_t)(32768 + rs_rand() * 20);
+        for (p = 0; p < RS_NP; p++)
+            if (v->a[p]) v->a[p] = (uint32_t)(((uint64_t)v->a[p] * vj) >> 15);
+        v->seed = (uint8_t)(rs_rng >> 24);
     }
     v->pc = (uint8_t)pc;
     v->tag = e->tag;
@@ -305,6 +335,34 @@ static uint32_t rs_partials(void)               /* partials sounding now (for th
     return n;
 }
 
+/* natural: the shimmer's gain (Q16, about 1.0) of partial p of a voice at the start and the end of the block it is in */
+static void rs_shimmer(const rs_voice *v, uint32_t p, uint32_t *g0, uint32_t *g1)
+{
+    uint32_t h = RS_RINGS[v->ring].idhash, hh = h * 0x9E3779B1u;
+    uint32_t inc = RS_SH_INC[(h >> (p * 4u)) & 15u];
+    int32_t dep = RS_SH_DEP[(hh >> (p * 3u + 7u)) & 7u];
+    uint32_t t0 = ((uint32_t)v->hold * inc + (uint32_t)v->seed * 257u + p * 9363u) & 0xFFFFu, t1 = (t0 + inc) & 0xFFFFu;
+    if (!p) dep >>= 2;                          /* the pitch partial is the ring's note: it only breathes */
+    *g0 = (uint32_t)(65536 + ((rs_sine(t0 << 16) * dep) >> 14));
+    *g1 = (uint32_t)(65536 + ((rs_sine(t1 << 16) * dep) >> 14));
+}
+
+/* natural: the clapper's tick, added for the first two blocks of a voice (about 12 ms): noise through a one-pole low pass, fading out
+ * in a straight line, as loud as the sum of the voice's partials (the noise is dull and small: about a third of the ring's own level) */
+static void rs_tick(const rs_voice *v, int32_t *mix, uint32_t n)
+{
+    uint32_t p, i, tot = 0, amp, top = v->hold ? 256u : 512u;
+    int32_t y;
+    for (p = 0; p < RS_NP; p++) tot += v->a[p] >> 15;
+    amp = tot;
+    for (i = 0; i < n; i++) {
+        rs_tk_s ^= rs_tk_s << 13; rs_tk_s ^= rs_tk_s >> 17; rs_tk_s ^= rs_tk_s << 5;
+        rs_tk_lp += (((int32_t)rs_tk_s >> 16) - rs_tk_lp) >> 2;
+        y = (rs_tk_lp * (int32_t)amp) >> 15;
+        mix[i] += (y * (int32_t)(top - i)) >> 9;
+    }
+}
+
 /* One block, from the audio interrupt: add the voices to mix[0..n-1] (mono, Q15 at full scale; no clipping here). */
 static void rs_audio(int32_t *mix, uint32_t n)
 {
@@ -325,6 +383,7 @@ static void rs_audio(int32_t *mix, uint32_t n)
         if (!v->live) continue;
         e0 = v->env; e1 = e0;
         if (e0 < 65536u) { e1 = e0 + v->att_inc; if (e1 > 65536u) e1 = 65536u; }      /* the attack rises a block's worth */
+        if (rs_nat && v->hold < 2u && !v->fade && n) rs_tick(v, mix, n);
         for (p = 0; p < RS_NP; p++) {
             uint32_t a0 = v->a[p], a1, st = v->step[p], g0 = 65536u, g1 = 65536u, begun = 1;
             if (!a0) continue;
@@ -361,6 +420,7 @@ static void rs_audio(int32_t *mix, uint32_t n)
             if (n && st) {
                 uint32_t f0 = e0, f1 = e1, x0, x1;
                 if (g0 != 65536u || g1 != 65536u) { f0 = (uint32_t)(((uint64_t)f0 * g0) >> 16); f1 = (uint32_t)(((uint64_t)f1 * g1) >> 16); }
+                if (rs_nat) { uint32_t s0, s1; rs_shimmer(v, p, &s0, &s1); f0 = (uint32_t)(((uint64_t)f0 * s0) >> 16); f1 = (uint32_t)(((uint64_t)f1 * s1) >> 16); }
                 if (mask_on) { f0 = (uint32_t)(((uint64_t)f0 * m0[p]) >> 16); f1 = (uint32_t)(((uint64_t)f1 * m1[p]) >> 16); }
                 x0 = f0 == 65536u ? a0 : (uint32_t)(((uint64_t)a0 * f0) >> 16);   /* the amplitude the block starts at ... */
                 x1 = f1 == 65536u ? a1 : (uint32_t)(((uint64_t)a1 * f1) >> 16);   /* ... and ends at */

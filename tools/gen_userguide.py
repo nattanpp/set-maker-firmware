@@ -53,6 +53,8 @@ GLOSSARY = [
     ("Bank", "27 members of the current list, one for each key. A set of 200 rings is 8 banks. OCT- and OCT+ change the bank."),
     ("Pool", "All 200 rings. On the bowl picture it is also the still water the rings are struck into."),
     ("Partial", "One of the separate tones a ring is made of. A ring's own pitch partial is never retuned."),
+    ("Shimmer", "A partial slowly swelling and fading, as the two close tones of a real bell's partial beat. Every partial has its own rate."),
+    ("Tick", "The short, dull noise as a strike lands, the clapper meeting the bell."),
     ("Cent", "A hundredth of a semitone. Tolerances, ranges and cuts are in cents."),
     ("Cut", "In Correction, a ring outside the target's tolerance is retuned toward the target instead of being dropped. The page shows the cut in cents."),
     ("Label", "The seven lines the LABEL page writes about the set: Quotes, Fixed, Risked, Given, Chosen, Pays, Remainder."),
@@ -74,6 +76,8 @@ TROUBLE = [
     ("Nothing plays any more", "The lowest and the highest key pressed together stop everything: every ring, loop and the clock. Press a key again. "
                                "If the screen is dark, it is asleep or in standby: any touch wakes it."),
     ("It plays by itself", "Exhibition mode is on (GLOBAL, ENV). After a minute of no touch it plays the collected sets. Any touch stops it. ENV on GLOBAL switches it off."),
+    ("One key sounds like several bells", "First the status bar: x2 to x9 means HANDS (chord) or TRACKS (keys on all tracks) is striking more than one ring; "
+                                          "set the chord to none, or switch \"keys on all tracks\" off. A key struck on the edge of its neighbour on a screen can sound both: strike it nearer the middle."),
     ("The colours changed", "That is LOOK on GLOBAL's second card. Hold ARP there and everything on the card goes back as it came."),
     ("Messages go too quickly, or stay too long", "NOTICE on GLOBAL's second card: normal, or twice as long."),
     ("A change was not kept", "Settings are written to the FM-1's memory two seconds after a change, and only when nothing is sounding and the loops and the clock are stopped. "
@@ -155,6 +159,12 @@ def body():
     w("")
     w("Everything on the screen is worked out from the set you made: the counts, the spread in cents, the seven lines of the label, and what the set leaves out "
       "(the rings, the sources the pool was drawn from, the bowls a maker made). Nothing is typed in.\n")
+    w("**One key, one bell, and no two strikes alike.** A key strikes one ring (more only when you ask: HANDS chord, or the TRACKS switch \"keys on all tracks\"; the status bar then "
+      "shows x2 to x9). The rings are played so that a key sounds as the note it is: in a measured bell a partial that is not an octave of the pitch can outweigh the pitch "
+      "partial by 25 dB, and then the key rings as another note, as if two bells were struck; here none may outweigh it by more than about 3 dB. "
+      "And no strike repeats exactly: each varies a little in loudness, in the level and decay of every partial and in the tuning of every partial but the pitch; "
+      "every partial swells and fades slowly, at its own rate, as the two close tones of a real bell's partial beat; and the strike lands with a short, dull tick. "
+      "None of it moves a ring's pitch.\n")
     w("The one exception to the pitch rule is the free mode, which you switch on yourself on VOICE: the 27 keys become the semitones of one ring. "
       "The other is the Correction cut, which is that way's whole point.\n")
 

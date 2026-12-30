@@ -2,7 +2,7 @@
 /* The FM-1 in a web page: the SET-MAKER firmware itself (firmware/src/dinghy.c, compiled to WebAssembly by tools/build_web.py),
  * with its screen, its keys, buttons and knobs, their lights, and its sound. No library, no build step: one ES module.
  *
- *   import { mountFM1 } from "https://.../fm1emu-3.7.0.js";
+ *   import { mountFM1 } from "https://.../fm1emu-3.8.0.js";
  *   const fm1 = await mountFM1(document.getElementById("fm1"), { theme: "auto" });
  *
  * Options: theme "auto" | "paper" | "graphite" | "night" (auto follows the page's light or dark), sound true | false (it still
@@ -246,10 +246,23 @@ export async function mountFM1(container, options = {}) {
   const under = new Map();                      /* pointer -> the key it holds (a slide from key to key plays each) */
   const keyAt = (e) => { const t = document.elementFromPoint(e.clientX, e.clientY); const d = t && t.closest && t.closest(".fm1-k"); return d && kb.contains(d) ? +d.dataset.k : -1; };
   kb.addEventListener("pointerdown", (e) => { kb.setPointerCapture(e.pointerId); wake(); const k = keyAt(e); if (k >= 0) { keyDown(k, 1); under.set(e.pointerId, k); } e.preventDefault(); });
+  /* a finger or a mouse that wobbles on a key's edge must not strike the next one: sliding from a key onto another counts only once the
+   * pointer is well inside the new key (a quarter of its width from its sides; a black key also an fifth of its height from its foot),
+   * and, leaving a black key, clear of it */
+  const farIn = (k, e) => {
+    const r = keyEls[k].getBoundingClientRect(), black = keyEls[k].classList.contains("b"), mx = Math.max(4, r.width * 0.25), my = black ? Math.max(4, r.height * 0.2) : -1e9;
+    return e.clientX >= r.left + mx && e.clientX <= r.right - mx && e.clientY >= r.top + my && e.clientY <= r.bottom - my;
+  };
+  const clearOf = (k, e) => { const r = keyEls[k].getBoundingClientRect(); return e.clientX < r.left - 4 || e.clientX > r.right + 4 || e.clientY < r.top - 4 || e.clientY > r.bottom + 4; };
   kb.addEventListener("pointermove", (e) => {
     if (!under.has(e.pointerId) && !kb.hasPointerCapture(e.pointerId)) return;
     const k = keyAt(e), old = under.get(e.pointerId);
-    if (k !== old) { if (old >= 0 && old != null) keyDown(old, 0); if (k >= 0) keyDown(k, 1); under.set(e.pointerId, k); }
+    if (k !== old) {
+      if (k >= 0 && old != null && old >= 0 && (!farIn(k, e) || (keyEls[old].classList.contains("b") && !clearOf(old, e)))) return;   /* (still on the old key's edge: it stays the one that sounds) */
+      if (old >= 0 && old != null) keyDown(old, 0);
+      if (k >= 0) keyDown(k, 1);
+      under.set(e.pointerId, k);
+    }
   });
   const kbUp = (e) => { const old = under.get(e.pointerId); if (old >= 0 && old != null) keyDown(old, 0); under.delete(e.pointerId); };
   kb.addEventListener("pointerup", kbUp); kb.addEventListener("pointercancel", kbUp);

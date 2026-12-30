@@ -253,14 +253,20 @@ async function page() {
       for (const el of Object.values(els)) el.hidden = false;
       await load(dev.access, "ok");
       ok(shown().join() === "find", "with Web MIDI the page opens on Find my FM-1");
+      const marks = () => ["stepfind", "stepready", "steprun", "stepdone"].map((i) => els[i].className || "-").join(",");
+      ok(els.steps.hidden === false && marks() === "now,-,-,-" && els.stepfind.ariaCurrent === "step", "the four steps open on 1 Connect, marked as the current step");
       await els.findbtn.onclick();
+      ok(els.findbtn.textContent === "Find my FM-1" && els.findbtn.disabled === false, "the Find button is itself again after the search");
+      ok(marks() === "done,now,-,-", "Found: step 1 is ticked and step 2 is the current one");
       ok(shown().join() === "ready" && /FM-1_015/.test(els.device.textContent) && els.product.textContent === "FM-1_949", "Find: the FM-1 and the product are shown, and the install button is offered");
-      const seen = [];
-      const watch = setInterval(() => { seen.push(els.stage.textContent + "|" + els.bar.value); }, 5);
+      const seen = [], lists = [];
+      const watch = setInterval(() => { seen.push(els.stage.textContent + "|" + els.bar.value); lists.push(["lcheck", "lloader", "lwrite", "lreboot"].map((i) => els[i].className || "-").join(",")); }, 5);
       await els.installbtn.onclick();
       clearInterval(watch);
       ok(shown().join() === "done" && /FM-1_949/.test(els.doneline.textContent) && els.bar.value === 100, "Install: it ends on Done and says which firmware runs");
       ok(seen.some((s) => /Checking the package/.test(s)) && seen.some((s) => /Writing \d+%/.test(s)), "the stages and the percent were shown on the way");
+      ok(marks() === "done,done,done,done" && els.stepdone.ariaCurrent === null, "Done: all four steps are ticked");
+      ok(lists.some((s) => /^done,done,now,-$/.test(s)) && els.lcheck.className === "done" && els.lreboot.className === "done", "the list under the bar followed the stages and ended all done");
       ok(dev.bad === 0 && dev.upgrades >= 1, "the simulated FM-1 got every byte right");
       ok(typeof listeners.beforeunload === "function", "a tab that is closed during the write is warned");
       const ev = { prevented: false, preventDefault() { this.prevented = true; } };
@@ -273,6 +279,7 @@ async function page() {
       await els.findbtn.onclick();
       await els.installbtn.onclick();
       ok(shown().join() === "error" && els.errtext.textContent.length > 5 && els.errhelp.textContent.length > 5, "a cable pulled in the middle: the error screen says what happened and what to do");
+      ok(marks() === "done,done,bad,-" && els.steprun.ariaCurrent === null, "and the step where it failed is marked, the ones before it ticked");
       els.retrybtn.onclick();
       ok(shown().join() === "find", "Try again goes back to Find");
       // a wrong model
@@ -282,6 +289,7 @@ async function page() {
       await els.findbtn.onclick();
       ok(shown().join() === "error" && /Nothing was written/.test(els.errhelp.textContent) && dev3.upgrades === 0, "another model: refused, nothing written");
       ok(!/[\u2013\u2014]/.test(html), "no long dash is in the page");
+      ok(/docs\/USER-GUIDE\.md/.test(html) && /id="wayback"/.test(html), "the page links the user guide and always shows the way back");
     } finally {
       for (const k of ["document", "window", "navigator"]) { if (old[k]) Object.defineProperty(globalThis, k, old[k]); else delete globalThis[k]; }
     }

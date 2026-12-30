@@ -12,6 +12,7 @@ Nyquist guard is played.
 """
 import json
 import math
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -42,10 +43,10 @@ def check(name, cond, detail=""):
         print(f"  FAIL  {name}" + (f"  ({detail})" if detail else ""))
 
 
-def render(secs, heard, ds, damp, *events):
+def render(secs, heard, ds, damp, *events, nat=0):
     out = ROOT / "build" / "t.raw"
     r = subprocess.run([str(EXE), str(out), str(secs), str(heard), str(ds), str(damp), *events],
-                       capture_output=True, text=True, check=True)
+                       capture_output=True, text=True, check=True, env=dict(os.environ, RS_NAT=str(nat)))
     x = np.frombuffer(out.read_bytes(), dtype="<i2").astype(np.float64) / 32768.0
     stats = dict(zip(r.stdout.split()[0::2], map(int, r.stdout.split()[1::2])))
     return x, stats
@@ -87,6 +88,25 @@ else:
 check("the first partial of a ring sits at the ring's own pitch (the given) to 0.01 Hz",
       all(abs(r["parts"][0]["inc"] * FS / 2 ** 32 * 1000 - r["mhz"]) < 6.0 for r in DATA if r["parts"][0]["inc"]),
       "the site rounds a synthetic bell's partials to 0.01 Hz")
+
+
+def _salience(p):                                 # (the mean level over the first 1.5 s: tools/rings2c.py's measure of what a listener takes as the note)
+    return p["amp"] / 32768.0 * p["tau"] * (1.0 - math.exp(-1.5 / p["tau"])) / 1.5
+
+
+def _octave(ratio):
+    lg = math.log2(ratio)
+    return abs(lg - round(lg)) < 0.035
+
+
+_worst = 0.0
+for _r in DATA:
+    _P = [p for p in _r["parts"] if p["inc"]]
+    for _p in _P[1:]:
+        if not _octave(_p["hz"] / _P[0]["hz"]):
+            _worst = max(_worst, 20 * math.log10(max(_salience(_p), 1e-12) / _salience(_P[0])))
+check("one key, one bell by ear: no partial that is not an octave of the pitch outweighs the pitch partial by more than 3.5 dB", _worst < 3.5,
+      f"worst {_worst:.1f} dB over {len(DATA)} rings (the measured data has up to 25 dB)")
 
 ring = 0
 R = DATA[ring]
@@ -211,6 +231,71 @@ for i in range(len(DATA)):
         bad += 1
         print(f"    ring {i}: peak {st['peak']}")
 check("all 200 rings sound alone, none clips", bad == 0, f"{len(DATA)} rings")
+
+print("the natural strike (3.8): chance, shimmer and a tick, and never a moved pitch")
+
+
+def rms(v):
+    return math.sqrt(float(np.mean(v * v)) + 1e-18)
+
+
+for ring in (0, 12, 100, 150):
+    Rn = DATA[ring]
+    Pn = [p for p in Rn["parts"] if p["inc"]]
+    xn, _ = render(3, 8, 2, 0, f"on:{ring}:0", nat=1)
+    f0 = Pn[0]["hz"]
+    cand = [f0 + d for d in np.linspace(-0.4, 0.4, 17)]
+    best = max(cand, key=lambda g: amp_at(xn, g, 0.15))
+    check(f"ring {ring}: the pitch partial sits at the ring's pitch ({f0:.2f} Hz) to 0.1 Hz", abs(best - f0) < 0.1, f"{best - f0:+.3f} Hz")
+    xb, _ = render(3, 8, 2, 0, f"on:{ring}:0", nat=0)
+    ts = [t for t in np.arange(0.15, 3.0, 0.05) if Pn[0]["amp"] / 32768.0 * math.exp(-t / Pn[0]["tau"]) > 4e-4]
+    dev = [20 * math.log10(amp_at(xn, f0, t) / amp_at(xb, f0, t)) for t in ts]
+    check(f"ring {ring}: the pitch partial only breathes (within 2.2 dB of the bare decay)", max(abs(d) for d in dev) < 2.2, f"{min(dev):+.1f} .. {max(dev):+.1f} dB over {len(dev)} points")
+    swing = 0.0
+    for k, p in enumerate(Pn[1:], 1):
+        if not isolated(Pn, k):
+            continue
+        tt = [t for t in np.arange(0.15, 3.5, 0.05) if p["amp"] / 32768.0 * math.exp(-t / p["tau"]) > 4e-4]
+        if len(tt) < 12:
+            continue
+        d = [20 * math.log10(amp_at(xn, p["hz"], t) / amp_at(xb, p["hz"], t)) for t in tt]
+        swing = max(swing, max(d) - min(d))
+    check(f"ring {ring}: some other partial swells and fades (swing of 3 dB or more)", swing >= 3.0, f"{swing:.1f} dB")
+
+ev48 = [f"on:7:{k * 1000 + 100}" for k in range(48)]
+xs, st = render(49, 8, 2, 0, *ev48, nat=1)
+xr, _ = render(2, 8, 2, 0, "on:7:100", nat=0)
+ref = rms(xr[int(0.1 * FS):int(0.6 * FS)])
+lv = np.array([20 * math.log10(rms(xs[int((k + 0.1) * FS):int((k + 0.6) * FS)]) / ref) for k in range(48)])
+check("48 strikes of one ring: the level stays where the ring is (mean within 0.5 dB, none off by 3.5)", abs(lv.mean()) < 0.5 and abs(lv).max() < 3.5,
+      f"mean {lv.mean():+.2f} dB, worst {abs(lv).max():.2f} dB")
+check("and no two strikes alike (the level moves by 0.4 to 1.6 dB)", 0.4 < lv.std() < 1.6, f"sd {lv.std():.2f} dB")
+a1 = xs[int(0.1 * FS):int(0.6 * FS)]
+a2 = xs[int(1.1 * FS):int(1.6 * FS)]
+corr = float(np.dot(a1, a2) / math.sqrt(np.dot(a1, a1) * np.dot(a2, a2)))
+check("two strikes of one ring are not the same waveform", corr < 0.995, f"correlation {corr:.4f}")
+n12, n40 = int(0.012 * FS), int(0.040 * FS)
+tick = np.mean([rms(xs[int((k + 0.1) * FS):int((k + 0.1) * FS) + n12]) for k in range(48)]) / rms(xr[int(0.1 * FS):int(0.1 * FS) + n12])
+after = np.mean([rms(xs[int((k + 0.1) * FS) + n12:int((k + 0.1) * FS) + n40]) for k in range(48)]) / rms(xr[int(0.1 * FS) + n12:int(0.1 * FS) + n40])
+check("the clapper's tick: the first 12 ms carry more than the bare ring (by 4 to 60 %)", 1.04 < tick < 1.6, f"x {tick:.2f}")
+check("and it is gone after: 12 to 40 ms are the ring again (within 1.5 dB)", abs(20 * math.log10(after)) < 1.5, f"{20 * math.log10(after):+.2f} dB")
+tk = np.array([rms(xs[int((k + 0.1) * FS):int((k + 0.1) * FS) + 2 * n12]) for k in range(48)])
+check("the first 24 ms never run away from the ring (tick within 1.7 x the bare level)", float(tk.max()) / rms(xr[int(0.1 * FS):int(0.1 * FS) + 2 * n12]) < 1.7)
+
+bad = 0
+worst = 0
+for i in range(len(DATA)):
+    xr, st = render(1, 8, 2, 0, f"on:{i}:0", nat=1)
+    worst = max(worst, st["peak"])
+    if st["peak"] >= 32000 or st["peak"] < 100:
+        bad += 1
+        print(f"    ring {i}: peak {st['peak']}")
+check("natural: all 200 rings sound alone and none clips", bad == 0, f"loudest peak {worst} of 32767")
+xe, st = render(2, 8, 2, 0, *[f"on:{n}:{20 * n}" for n in range(60)], nat=1)
+check("natural: sixty rings in 1.2 s still hold the budget", st["maxpartials"] <= RS_PBUDGET, f"{st['maxpartials']} partials at most")
+xa, _ = render(2, 8, 2, 0, "on:0:0", nat=0)
+xb2, _ = render(2, 8, 2, 0, "on:0:0", nat=0)
+check("natural off: the ring is exactly as measured and the same every time (sample for sample)", bool(np.array_equal(xa, xb2)))
 
 print(f"\n{ok_n} passed, {len(fails)} failed")
 sys.exit(1 if fails else 0)

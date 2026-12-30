@@ -36,6 +36,9 @@ BAR_H = 56                  # tallest bar, pixels
 BAR_DB = 48.0               # dB range below the strongest partial that gets a bar
 NYQ_GUARD = 0.42            # a partial above this x the sample rate is not played (ringsynth.h)
 REC = pack_rings.REC
+FOCUS_T = 1.5               # the pitch focus: a partial's salience is its mean level over the first 1.5 s (what a listener takes as the note)
+FOCUS_K = 1.0               # a partial that is not an octave of the pitch may not be more salient than the pitch partial ...
+FOCUS_N = 8.0               # ... above that its excess, in dB, is cut to an eighth
 
 
 def unpack(blob):
@@ -57,7 +60,40 @@ def unpack(blob):
     return out
 
 
+def salience(p):
+    """The mean level of a partial over its first FOCUS_T seconds: its start level and how long it lasts, in one number."""
+    tau = max(p["tau"], 1e-3)
+    return p["amp"] * tau * (1.0 - math.exp(-FOCUS_T / tau)) / FOCUS_T
+
+
+def is_octave(ratio):
+    lg = math.log2(ratio)
+    return abs(lg - round(lg)) < 0.035
+
+
+def focus(r):
+    """One key, one bell, by ear. A measured bell can carry a partial that outweighs its own pitch partial (a ring whose
+    pitch partial sits 20 dB under another sounds at that other pitch, with its own pitch as a murmur under it: two bells
+    for one key). So no partial that is not an octave of the pitch may be more salient than the pitch partial; what is above
+    that is cut to an eighth of its excess in dB. Octaves of the pitch are left alone (they strengthen the note), and so is
+    everything under the limit: the bell keeps its colour, it just no longer rings as another note. Returns the ring with the
+    partials' amplitudes changed (the pitch partial, and the frequencies and decays, are never touched)."""
+    parts = [dict(p) for p in r["parts"]]
+    act = [p for p in parts if p["hz"] > 0]
+    if len(act) < 2:
+        return dict(r, parts=parts)
+    s0 = salience(act[0])
+    for p in act[1:]:
+        if is_octave(p["hz"] / act[0]["hz"]):
+            continue
+        s = salience(p)
+        if s > FOCUS_K * s0 > 0:
+            p["amp"] *= (FOCUS_K * s0 * (s / (FOCUS_K * s0)) ** (1.0 / FOCUS_N)) / s
+    return dict(r, parts=parts)
+
+
 def encode_ring(r):
+    r = focus(r)
     parts = [p for p in r["parts"] if p["hz"] > 0]
     amps = [p["amp"] for p in parts]
     rms = math.sqrt(sum(x * x for x in amps) / 2.0)

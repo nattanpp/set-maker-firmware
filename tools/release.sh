@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-only
 # One command from a finished version to the FM-1: check, push, wait for GitHub's build, download and verify the package, install it.
 #
-#   sh tools/release.sh 3.7.0                 asks once, then does everything
-#   sh tools/release.sh 3.7.0 --yes           does not ask (the installer still asks before it writes to the FM-1, unless it is given --yes too)
-#   sh tools/release.sh 3.7.0 --no-install    everything but the install (the package is left in build/release-3.7.0)
+#   sh tools/release.sh 3.8.0                 asks once, then does everything
+#   sh tools/release.sh 3.8.0 --yes           does not ask (the installer still asks before it writes to the FM-1, unless it is given --yes too)
+#   sh tools/release.sh 3.8.0 --no-install    everything but the install (the package is left in build/release-3.8.0)
 #
 # It stops, and changes nothing, when: the branch is not main, the tree has changes, CHANGELOG.md has no entry for the version, SM_VERSION in
 # firmware/src/setui.h is another one, or the tag vX.Y.Z already exists and is not this commit. If the tag is not there it is made.

@@ -75,6 +75,7 @@ static void reset_rh(void)
 
 int main(void)
 {
+    rs_nat = 0;                                 /* (this test measures the bare table: the natural strike has its own test) */
     uint32_t i;
     app_tables();
     set_defaults();

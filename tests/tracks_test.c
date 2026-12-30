@@ -31,6 +31,7 @@ static uint32_t first_amp(uint32_t tag) { uint32_t i; for (i = 0; i < RS_NV; i++
 
 int main(void)
 {
+    rs_nat = 0;                                 /* (this test measures the bare table: the natural strike has its own test) */
     uint32_t w, k;
     app_tables();
     set_defaults();

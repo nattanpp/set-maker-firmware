@@ -419,6 +419,7 @@ static void test_settings(void)
 
 int main(void)
 {
+    rs_nat = 0;                                 /* (this test measures the bare table: the natural strike has its own test) */
     test_tables();
     test_envelope();
     test_bend();

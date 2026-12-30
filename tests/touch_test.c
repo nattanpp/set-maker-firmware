@@ -404,6 +404,7 @@ static void test_sweep_lfo(void)
 
 int main(void)
 {
+    rs_nat = 0;                                 /* (this test measures the bare table: the natural strike has its own test) */
     test_settings();
     test_gains();
     test_dynamics();

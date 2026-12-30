@@ -668,10 +668,10 @@ release, use the GitHub CLI while signed in: `gh release download v2.5 --pattern
    driver, no terminal); the page has the package inside, and it checks it before it sends anything. **From a Mac or Linux terminal, one command** that makes its own
    Python environment the first time and asks before it writes:
    ```
-   sh tools/fm1_install.sh dinghy-3.7.0.fwsc
+   sh tools/fm1_install.sh dinghy-3.8.0.fwsc
    ```
-   `sh tools/fm1_install.sh --info` says what runs on the connected FM-1. (The older way, `pip3 install mido python-rtmidi` and `python3 tools/fm1_install.py dinghy-3.7.0.fwsc`,
-   is what the script does for you.) **From the source, in one command:** `sh tools/release.sh 3.7.0` checks, pushes, waits for GitHub's build, checks the package's hash and installs it.
+   `sh tools/fm1_install.sh --info` says what runs on the connected FM-1. (The older way, `pip3 install mido python-rtmidi` and `python3 tools/fm1_install.py dinghy-3.8.0.fwsc`,
+   is what the script does for you.) **From the source, in one command:** `sh tools/release.sh 3.8.0` checks, pushes, waits for GitHub's build, checks the package's hash and installs it.
 3. Look at the first screen: Control, 12 rings kept, with the spread of the set in cents. Play the first key, then press
    `ARP` and play it again: it should be a left-out ring, one of 188. Press PLAY, then HOME and PRESETS through the four ways, then SAVE for the label.
 4. At the right of the bottom row is a bar of eight segments: how much of each 5.8 ms audio block the sound takes, about 12%

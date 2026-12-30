@@ -93,6 +93,7 @@ static void strike(uint32_t ring)
 
 int main(int argc, char **argv)
 {
+    rs_nat = 0;                                 /* (this test measures the bare table: the natural strike has its own test) */
     const char *dir = argc > 1 ? argv[1] : 0;
     static sd_t a, b;
     uint32_t i, f, same;

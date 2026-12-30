@@ -7,6 +7,7 @@
 #include "setviz.h"
 int main(int argc, char **argv)
 {
+    rs_nat = 0;                                 /* (this test measures the bare table: the natural strike has its own test) */
     int32_t mix[RS_BLOCK_MAX * 2];
     uint32_t ring, heard, ds, blocks, b, p;
     if (argc < 5) return 1;
