@@ -55,6 +55,7 @@ GLOSSARY = [
     ("Partial", "One of the separate tones a ring is made of. A ring's own pitch partial is never retuned."),
     ("Shimmer", "A partial slowly swelling and fading, as the two close tones of a real bell's partial beat. Every partial has its own rate."),
     ("Tick", "The short, dull noise as a strike lands, the clapper meeting the bell."),
+    ("Hardness", "How much a soft strike darkens a ring: its partials above the ring's pitch are held back, the more the higher they sit. At 0 it is not none: every strike gets the natural amount (4)."),
     ("Cent", "A hundredth of a semitone. Tolerances, ranges and cuts are in cents."),
     ("Cut", "In Correction, a ring outside the target's tolerance is retuned toward the target instead of being dropped. The page shows the cut in cents."),
     ("Label", "The seven lines the LABEL page writes about the set: Quotes, Fixed, Risked, Given, Chosen, Pays, Remainder."),
@@ -165,6 +166,14 @@ def body():
       "And no strike repeats exactly: each varies a little in loudness, in the level and decay of every partial and in the tuning of every partial but the pitch; "
       "every partial swells and fades slowly, at its own rate, as the two close tones of a real bell's partial beat; and the strike lands with a short, dull tick. "
       "None of it moves a ring's pitch.\n")
+    w("**Harder is brighter.** A bell struck softly is darker as well as quieter: the partials above its pitch fall away faster than the low ones. Every strike now does this "
+      "(the TOUCH page's hardness does not go under 4: a row at 0 reads AUTO and does the same). The partials above the ring's own pitch are held back, the more the higher they sit and the softer the strike: "
+      "against the pitch partial, by about 1.4 dB at a velocity of 100, 4 dB at 64 and 8 dB at 30 for a partial two to three steps of half an octave up, and never by more than 12 dB. "
+      "The pitch partial and anything below it are not held back, so the key still sounds as its note. A hard strike (127) is the ring as measured. "
+      "A darker strike is not made quieter: what is held back is made up, so a ring is as loud as its velocity says, as before (at a velocity of 100 every ring is within 1.6 dB of what it was), and only its colour moves. "
+      "The FM-1's own keys feel no velocity, so the speed of your hand gives it (TOUCH, dynamics: at 0 it still counts a little, "
+      "as 3, from about 88 for a key after a pause to 111 in a roll); a keyboard with velocity, MIDI, the loops you keep and the accent of a rhythm bring their own.\n")
+
     w("The one exception to the pitch rule is the free mode, which you switch on yourself on VOICE: the 27 keys become the semitones of one ring. "
       "The other is the Correction cut, which is that way's whole point.\n")
 

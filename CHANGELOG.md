@@ -4,6 +4,28 @@ Every release. Dinghy's own packages and their build attestations are on the
 [releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
 ([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
 
+## 3.9.0 (SET-MAKER, MALLET: a harder strike is a brighter bell)
+
+**A soft strike is darker, by default.** The firmware already had the pieces, off: TOUCH's hardness (a soft strike holds back the higher partials) and dynamics (the speed of the hand gives the FM-1's keys a
+velocity, which they do not feel). Both read 0 unless you set them, and hardness measured "higher" by the partial's place in pitch among those sounding, which is the wrong ruler: the pitch partial is the lowest
+sounding partial in only 81 of the 200 rings (305 partials sit below it), so in the other 119 the old rule held back the key's own pitch. With natural strikes on (the default on the FM-1), every strike now gets a hardness
+of at least 4, and the darkening is measured from the ring's own pitch partial: bands of about half an octave above it (frequency ratios 1.13, 1.63, 2.38, 3.38, 4.8, 6.8, 9.6), a partial held back by
+(127 - velocity) x bands x hardness x 20 / 32768, at most 0.75 (12 dB). The pitch partial and every partial below it are never held back, so a key still sounds as its note, at any strength; a hard strike (127)
+is the ring as measured. **A darker strike is not a quieter one.** Held back plainly, a soft strike would also lose loudness by a different amount in every ring (in a ring whose energy sits above its pitch, up
+to 20 dB), and the rings are matched in loudness. So what is held back is made up: one gain on every partial keeps the strike's energy (at most x4, so the relative colour is the tilt and only the tilt), and a ring
+is as loud as its velocity says. **Measured on the bells** (40 rings, 58 partials above the pitch, 8 strikes of each strength): against the pitch partial, the partials above it fall by 1.4 dB at velocity 100, 4.2 dB at 64 and
+7.6 dB at 30 (the rule says 1.5, 4.2 and 7.5); the partials below the pitch move by 0.2 dB or less; a strike of 127 with the hardest setting (7) changes by 0.05 dB; a key's own hardness above the floor darkens more (7 gives
+8.8 dB at velocity 64, the floor 4.2 dB); the clapper's tick stays (x1.06 on a strike of 64). **Loudness, all 200 rings** against the velocity's own law (20 log of the velocity over 127): at velocity 100 the mean is +0.3 dB and every
+ring within -1.6 to +1.3; at 64 the mean is +1.5 dB (-2.0 to +3.6); at 30 +0.8 dB (-2.6 to +3.0); without the make-up the worst ring was 10 dB under at 64. No soft strike clips (loudest peak 6,515 of 32,767 at 64), and every ring still sounds at 90.
+**Dynamics** has a floor of 3 as well: the FM-1's keys, which feel no velocity, are no longer all 100 but run from 88 (a key after a pause) to 111 (a roll), by how soon each follows the one before; a key's own dynamics
+above the floor still reaches 70 to 127 at 7. A keyboard with velocity, MIDI, a kept loop and a rhythm's accent (127 against 90) bring their own velocity and so their own brightness; a track's level is a velocity
+too, so a quieter track is a little darker as well as quieter. On the TOUCH page a row at 0 (dynamics, hardness, life) now reads AUTO, not OFF, since 0 is the floor and not none. `rs_nat` 0 is the old behavior exactly (the old ruler,
+hardness 0 is none, dynamics 0 is 100, no make-up): the tests that measure the bare table set it. **RAM:** none (data 99,320 and bss 89,668 bytes, as in 3.8.0); the code grows by about 1.4 KB in the i386 build that checks the rules (GitHub's build report gives the chip's own figures; at 3.8.0 it reported 1,416 bytes of RAM and 368,984 bytes of flash free). A strike does, once as it
+starts, a few hundred integer operations more (up to 49 comparisons, a square root bit by bit, one 32-bit division, 16 multiplications); not timed on the chip. **Tests:** `tests/ringsynth_check.py` has 19 new checks (67 in all) that
+measure the formula and the loudness on the real data; `tests/touch_test.c` checks the natural dynamics (88 to 111, the full range above the floor); `tests/ringsynth_test.c` takes a hardness
+(`on:RING:MS:VEL:RATIO:CUT:HARDNESS`). The user guide has a new paragraph and glossary row, and TOUCH's cards say what 0 now is. **Not checked:** the sound itself by ear (the constants, hardness 4, 20 and dynamics 3, are chosen
+by measurement and are meant to be tuned), a real FM-1, the chip's time, a touch screen.
+
 ## 3.8.0 (SET-MAKER, CLAPPER: one key one bell by ear, strikes that are never alike, keys that do not strike their neighbour)
 
 **One key, one bell, by ear.** A key was already one voice (the tests count one voice and one bowl for each of the 27 keys, in every way), but in the measured bells a partial that is not an

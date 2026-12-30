@@ -1,6 +1,6 @@
 # SET-MAKER for the FM-1: the user guide
 
-Firmware version 3.8.0. Made by `tools/gen_userguide.py`; the page sections are built from the same tables as `docs/FM1-BUTTONS.md`.
+Firmware version 3.9.0. Made by `tools/gen_userguide.py`; the page sections are built from the same tables as `docs/FM1-BUTTONS.md`.
 
 Set-maker is firmware for the M-VAVE FM-1 synthesizer. Its keys play bell rings: 200 of them, 60 measured on the Lurie Carillon and 140 synthetic. You make a set by keeping some of those rings and leaving the rest out, one of four ways. The FM-1 plays what you kept, shows what you left out, and lets you hear both. The site, [set-maker.eu](https://www.set-maker.eu/), is the demo. This firmware is the instrument.
 
@@ -35,7 +35,7 @@ Installing replaces the firmware that is on the FM-1, so save what you want to k
 
 ### Install in a browser (nothing to set up)
 
-1. Download `fm1-install-3.8.0.html` from the release and open it in Chrome or Edge on your computer.
+1. Download `fm1-install-3.9.0.html` from the release and open it in Chrome or Edge on your computer.
 2. Switch the FM-1 on and connect it with the USB data cable.
 3. Press **Find my FM-1**. The browser asks once for permission to use MIDI. Allow it.
 4. Press **Install**. Keep the tab open and in front until the page says it is done. The page holds the package, and checks it before it sends anything.
@@ -44,13 +44,13 @@ If the page says the FM-1 did not come back, switch it off and on again.
 
 ### Install from a terminal (Mac or Linux)
 
-Download `dinghy-3.8.0.fwsc` from the same release, get the project's source (clone the repository or take the release's source archive), and run:
+Download `dinghy-3.9.0.fwsc` from the same release, get the project's source (clone the repository or take the release's source archive), and run:
 
 ```sh
-sh tools/fm1_install.sh dinghy-3.8.0.fwsc
+sh tools/fm1_install.sh dinghy-3.9.0.fwsc
 ```
 
-The first time, it makes its own small Python environment and asks before it writes anything. `sh tools/fm1_install.sh --info` tells you what runs on the connected FM-1. On Windows, or to do it by hand: `pip3 install mido python-rtmidi`, then `python3 tools/fm1_install.py dinghy-3.8.0.fwsc`.
+The first time, it makes its own small Python environment and asks before it writes anything. `sh tools/fm1_install.sh --info` tells you what runs on the connected FM-1. On Windows, or to do it by hand: `pip3 install mido python-rtmidi`, then `python3 tools/fm1_install.py dinghy-3.9.0.fwsc`.
 
 ### The first minute
 
@@ -64,7 +64,7 @@ At power-on the screen shows the start-up page for 1.8 seconds (a bell, SET-MAKE
 
 ### Updating
 
-Install the new version the same way, over the old one. Settings are kept in the FM-1's memory. A version that changes what is saved starts from the defaults once, and says so in its changelog; version 3.8.0 keeps the saved format of 3.6.
+Install the new version the same way, over the old one. Settings are kept in the FM-1's memory. A version that changes what is saved starts from the defaults once, and says so in its changelog; version 3.9.0 keeps the saved format of 3.6.
 
 ## The idea
 
@@ -80,6 +80,8 @@ Install the new version the same way, over the old one. Settings are kept in the
 Everything on the screen is worked out from the set you made: the counts, the spread in cents, the seven lines of the label, and what the set leaves out (the rings, the sources the pool was drawn from, the bowls a maker made). Nothing is typed in.
 
 **One key, one bell, and no two strikes alike.** A key strikes one ring (more only when you ask: HANDS chord, or the TRACKS switch "keys on all tracks"; the status bar then shows x2 to x9). The rings are played so that a key sounds as the note it is: in a measured bell a partial that is not an octave of the pitch can outweigh the pitch partial by 25 dB, and then the key rings as another note, as if two bells were struck; here none may outweigh it by more than about 3 dB. And no strike repeats exactly: each varies a little in loudness, in the level and decay of every partial and in the tuning of every partial but the pitch; every partial swells and fades slowly, at its own rate, as the two close tones of a real bell's partial beat; and the strike lands with a short, dull tick. None of it moves a ring's pitch.
+
+**Harder is brighter.** A bell struck softly is darker as well as quieter: the partials above its pitch fall away faster than the low ones. Every strike now does this (the TOUCH page's hardness does not go under 4: a row at 0 reads AUTO and does the same). The partials above the ring's own pitch are held back, the more the higher they sit and the softer the strike: against the pitch partial, by about 1.4 dB at a velocity of 100, 4 dB at 64 and 8 dB at 30 for a partial two to three steps of half an octave up, and never by more than 12 dB. The pitch partial and anything below it are not held back, so the key still sounds as its note. A hard strike (127) is the ring as measured. A darker strike is not made quieter: what is held back is made up, so a ring is as loud as its velocity says, as before (at a velocity of 100 every ring is within 1.6 dB of what it was), and only its colour moves. The FM-1's own keys feel no velocity, so the speed of your hand gives it (TOUCH, dynamics: at 0 it still counts a little, as 3, from about 88 for a key after a pause to 111 in a roll); a keyboard with velocity, MIDI, the loops you keep and the accent of a rhythm bring their own.
 
 The one exception to the pitch rule is the free mode, which you switch on yourself on VOICE: the 27 keys become the semitones of one ring. The other is the Correction cut, which is that way's whole point.
 
@@ -440,14 +442,14 @@ Lights: SEL lit while the LFO under the cursor goes somewhere.
 | --- | --- |
 | SELECT | The row (four): dynamics, hardness, bloom, life. |
 | ALGORITHM | The value of the row under the cursor (0 to 7). The strip below shows the last key's strike and the eight partials as they sound now. |
-| K1 | Dynamics: how much the speed of your playing matters. The FM-1's keys are switches, with no pressure, so a roll of keys is struck hard and slow single keys softly. At 0 every key is struck as before. A keyboard with velocity or MIDI brings its own. |
-| K2 | Hardness: how much a soft strike darkens the ring, by holding back its higher partials. A hard strike is the ring as measured. |
+| K1 | Dynamics: how much the speed of your playing matters. The FM-1's keys are switches, with no pressure, so a roll of keys is struck hard and slow single keys softly. At 0 it is not none: the speed of your hand still counts a little (as 3: a key after a pause about 88, a roll about 111, against 70 to 127 at 7). A keyboard with velocity or MIDI brings its own. |
+| K2 | Hardness: how much a soft strike darkens the ring, by holding back the partials above the ring's own pitch, the more the higher they sit; the pitch and anything below it are never held back. A hard strike (127) is the ring as measured. 0 is not none: every strike already gets the natural amount (4), and a row at 0 shows AUTO on the screen. |
 | K3 | Bloom: how slowly a held key opens. The partials come in one after another from the ring's own pitch upward, a step taking 17 ms to 1.4 s. |
 | K4 | Life: how much each strike differs from the last, in loudness and decay of each partial and in the tuning of every partial but the ring's own pitch, which is never moved. 0 is not none: every strike already varies a little (about the size of 3), 7 is a lot. |
 | SEL | STRUCK: a mallet that feels the speed of the hand (dynamics 4, hardness 4, bloom off, life 3). |
 | ENV | BOWED: a held key that opens slowly and stays (dynamics 0, hardness 0, bloom 5, life 2, and on VOICE an attack of 3 and the sustain at its top). |
 | PLAY | Play the set, to hear it. |
-| FX | Held: dynamics, hardness, bloom and life back to 0. |
+| FX | Held: dynamics, hardness, bloom and life back to 0 (the natural floor of each). |
 
 Lights: SEL lit while a hard strike is on (dynamics and hardness both above 0); ENV lit while the bloom is above 0.
 
@@ -748,6 +750,7 @@ To report something, open an issue on the project's page on GitHub, and say the 
 | Partial | One of the separate tones a ring is made of. A ring's own pitch partial is never retuned. |
 | Shimmer | A partial slowly swelling and fading, as the two close tones of a real bell's partial beat. Every partial has its own rate. |
 | Tick | The short, dull noise as a strike lands, the clapper meeting the bell. |
+| Hardness | How much a soft strike darkens a ring: its partials above the ring's pitch are held back, the more the higher they sit. At 0 it is not none: every strike gets the natural amount (4). |
 | Cent | A hundredth of a semitone. Tolerances, ranges and cuts are in cents. |
 | Cut | In Correction, a ring outside the target's tolerance is retuned toward the target instead of being dropped. The page shows the cut in cents. |
 | Label | The seven lines the LABEL page writes about the set: Quotes, Fixed, Risked, Given, Chosen, Pays, Remainder. |

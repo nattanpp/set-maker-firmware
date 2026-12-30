@@ -121,9 +121,11 @@ static void ts_block(const ts_t *t, int32_t lfo)
  * 127 at a roll, 100 at a quarter of a second, 70 after a second; less dynamics narrows it toward 100. */
 static const uint16_t TS_GAP[8] = {30, 60, 100, 160, 250, 400, 650, 1000};
 static const uint8_t TS_VEL[8] = {127, 122, 115, 108, 100, 90, 80, 70};
+#define TS_NAT_DYN 3u                           /* 3.9: with natural strikes on, the dynamics every key gets at least */
 static uint32_t ts_speed_vel(uint32_t gap_ms, uint32_t dyn)
 {
     int32_t v7, i;
+    if (rs_nat && dyn < TS_NAT_DYN) dyn = TS_NAT_DYN;   /* natural: the speed of the hand always counts a little */
     if (!dyn) return 100u;
     if (gap_ms <= TS_GAP[0]) v7 = TS_VEL[0];
     else if (gap_ms >= TS_GAP[7]) v7 = TS_VEL[7];

@@ -40,6 +40,14 @@
  *   tick     the clapper: 12 ms of soft, dull noise as the strike lands, as loud as the ring's partials make it.
  * rs_nat 0 is the ring exactly as measured, sample for sample (the tests that measure the table set it).
  *
+ * 3.9, harder is brighter. A bell struck softly is darker as well as quieter: its higher partials fall faster than its low ones.
+ * With rs_nat on, every strike gets at least a hardness of RS_NAT_HARD (see hardness above), and the darkening is measured from
+ * the ring's own pitch partial, not from the lowest partial that sounds: a partial at or below the pitch is never held back, one
+ * above it is held back the more the farther above it sits (steps of about half an octave) and the softer the strike. So the pitch
+ * partial, which leads the ring (3.8), keeps its place at every strength. A hard strike (127) is the ring as measured. A darker
+ * strike is not made quieter by it: what is held back is made up (every partial by the one gain that keeps the strike's energy,
+ * at most x4, and no partial held back by more than 12 dB), so a ring is as loud as its velocity says, as before, and only its colour moves.
+ *
  * 2.9, glide. An event may start away from its pitch (fields gs, gd: a speed 1..7 and the semitones it starts from, as the
  * `touch` word's bits 9..11 and 12..19) and slide to it, closing a part of the gap each block: from a half of it (speed 1, about
  * 30 ms to close most of it) down to a 128th (speed 7, about 1.7 s). The gap is a ratio, so the slide is even in pitch. The app asks for it in the free
@@ -63,6 +71,13 @@
 #define RS_NAT_DEFAULT 1u                       /* 3.8: the strikes are natural (0: exactly as measured) */
 #endif
 #define RS_NAT_LIFE 3u                          /* the life every strike gets at least */
+#define RS_NAT_HARD 4u                          /* 3.9: the hardness every strike gets at least */
+#define RS_NAT_GMAX 1024u                       /* 3.9: the most (Q8, x4) the strike's loudness is made up by what a soft strike held back */
+#define RS_NAT_RMAX 24576u                      /* 3.9: the most (Q15, 0.75: 12 dB) a partial is held back */
+#define RS_NAT_HK 20u                           /* 3.9: how hard a partial is held back (Q15) for each step of height, each step of velocity under 127, each step of hardness */
+/* 3.9: a partial's height above the ring's pitch partial, as the number of these its frequency ratio (x16) is over: 1.13, 1.63, 2.38,
+ * 3.38, 4.8, 6.8, 9.6 (0 for a partial at or below the pitch partial, up to 7) */
+static const uint32_t RS_HT[7] = {18u, 26u, 38u, 54u, 77u, 109u, 154u};
 
 /* the envelope's attack: the rise in Q16 a block (a block is 5.8 ms), for 0 (none), 6, 25, 60, 150, 400, 1000, 2500 ms */
 static const uint32_t RS_ATT_INC[8] = {0u, 63406u, 15217u, 6341u, 2536u, 951u, 380u, 152u};
@@ -162,11 +177,23 @@ static uint32_t rs_need(const rs_ev *e)         /* how many partials this event 
     return n;
 }
 
+static uint32_t rs_isqrt(uint32_t x)             /* the whole square root, bit by bit (no division) */
+{
+    uint32_t r = 0, b = 1u << 30;
+    while (b > x) b >>= 2;
+    while (b) {
+        if (x >= r + b) { x -= r + b; r = (r >> 1) + b; }
+        else r >>= 1;
+        b >>= 2;
+    }
+    return r;
+}
+
 static void rs_init_voice(rs_voice *v, const rs_ev *e)
 {
     const rs_ring *r = &RS_RINGS[e->ring < RS_NRINGS ? e->ring : 0u];
     uint32_t p, np = e->heard < 1u ? 1u : e->heard > RS_NP ? RS_NP : e->heard, pc = 0;
-    uint32_t vel = e->vel > 127u ? 127u : e->vel, cf = RS_CUTF[e->cut > 5u ? 5u : e->cut], lfe;
+    uint32_t vel = e->vel > 127u ? 127u : e->vel, cf = RS_CUTF[e->cut > 5u ? 5u : e->cut], lfe, hn;
     for (p = 0; p < RS_NP; p++) {
         uint64_t st = ((uint64_t)r->p[p].inc * e->ratio) >> 16;    /* (64 bits: above the sample rate it would wrap round
                                                  * to a lower, aliased pitch if it were cut to 32 first) */
@@ -178,7 +205,32 @@ static void rs_init_voice(rs_voice *v, const rs_ev *e)
         l = (uint32_t)(((uint64_t)l * cf) >> 16);
         v->loss[p] = l < 1u ? 1u : l > 16777216u ? 16777216u : l;
     }
-    if (e->hd && vel < 127u && pc > 1u) {       /* hardness: the softer the strike, the more the higher partials are held back */
+    hn = e->hd > 7u ? 7u : e->hd;
+    if (rs_nat && hn < RS_NAT_HARD) hn = RS_NAT_HARD;      /* natural: a soft strike is always a darker one */
+    if (hn && vel < 127u && pc > 1u && rs_nat && v->step[0]) {   /* natural: held back by height above the pitch partial (never the pitch partial itself) */
+        uint64_t s0 = v->step[0], e0 = 0, e1 = 0;
+        uint32_t q, g;
+        for (p = 0; p < RS_NP; p++) e0 += (uint64_t)(v->a[p] >> 7) * (v->a[p] >> 7);
+        for (p = 1; p < RS_NP; p++) {
+            uint32_t rk = 0, red;
+            if (!v->a[p]) continue;
+            for (q = 0; q < 7u; q++)
+                if ((uint64_t)v->step[p] * 16u > s0 * RS_HT[q]) rk++;
+            red = (127u - vel) * rk * hn * RS_NAT_HK;   /* at vel 64, hardness 4: 2 steps up 0.31 (-3.2 dB), 4 steps up 0.62 (-8.3 dB) */
+            if (red > RS_NAT_RMAX) red = RS_NAT_RMAX;
+            v->a[p] = (uint32_t)(((uint64_t)v->a[p] * (32768u - red)) >> 15);
+        }
+        for (p = 0; p < RS_NP; p++) e1 += (uint64_t)(v->a[p] >> 7) * (v->a[p] >> 7);
+        while (e0 >> 16) { e0 >>= 1; e1 >>= 1; }       /* (the strike's energy is kept: a darker strike is not a quieter one, so a ring's loudness follows the velocity as before) */
+        if (e1) {
+            g = rs_isqrt(((uint32_t)e0 << 16) / (uint32_t)e1);     /* Q8: 256 is none; the one that makes up what was held back */
+            if (g > RS_NAT_GMAX) g = RS_NAT_GMAX;
+            for (p = 0; p < RS_NP; p++) {
+                uint64_t m = ((uint64_t)v->a[p] * g) >> 8;
+                v->a[p] = m > 1073741824u ? 1073741824u : (uint32_t)m;      /* (never above what a full partial at 127 is) */
+            }
+        }
+    } else if (e->hd && vel < 127u && pc > 1u) {   /* hardness: the softer the strike, the more the higher partials are held back */
         uint32_t hd = e->hd > 7u ? 7u : e->hd;
         for (p = 0; p < RS_NP; p++) {
             uint32_t q, rk = 0, red;

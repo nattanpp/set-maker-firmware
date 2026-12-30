@@ -41,7 +41,7 @@ The screens speak in 112 small symbols with almost no words. [docs/FM1-BUTTONS.m
 
 ## Status
 
-Version 3.8.0. GitHub builds it with JieLi's compiler, runs the checks below and publishes the package with a build attestation. It has been tested on a computer, not yet on an FM-1: the main loop, the USB set-code path, how the filter, the LFOs, the touch, the drawbars, the chords, the glide and the rhythm sound and load the chip, and how the symbols read on the panel are unchecked. [SETMAKER.md](SETMAKER.md) lists what has and has not been checked.
+Version 3.9.0. GitHub builds it with JieLi's compiler, runs the checks below and publishes the package with a build attestation. It has been tested on a computer, not yet on an FM-1: the main loop, the USB set-code path, how the filter, the LFOs, the touch, the drawbars, the chords, the glide and the rhythm sound and load the chip, and how the symbols read on the panel are unchecked. [SETMAKER.md](SETMAKER.md) lists what has and has not been checked.
 
 Tests (all run by the release workflow): the set logic against the site's own (368 sets, none differ), the ring voice, the app's logic, tracks, effects, sand, chords, the voice (the envelope, the filter and the LFOs), touch and sculpt (the strike, the bloom, the drawbars), hands (hold, chords, glide), rhythm (the arpeggio and the steps, tick by tick against the real voices), the beat (148,270 checks), the set code (C under sanitizers, and its TypeScript twin), exhibition mode, 337 screens (and again in two more looks), the installers (the protocol against a simulated FM-1 and the page itself, the shell installer, the release script), the app's main loop in WebAssembly (130 checks: start-up, every EDIT view, the motion, the cuts and the bowl, the start page, the sleep and the exhibition's bowls, standby, sound, saved settings), the symbols, the chip rules and the pictures against the site's.
 
@@ -49,27 +49,27 @@ Tests (all run by the release workflow): the set logic against the site's own (3
 
 Installing firmware replaces what is on the FM-1, so save what you want to keep first. The way back is always there: the [FM-1 Firmware Hub](https://thefirmwarehub.com) offers **Back to official V15**, or hold **OCT-** while switching on for the USB rescue (no sound, only the updater). Installing is at your own risk.
 
-1. **In a browser, nothing to set up.** Download `fm1-install-3.8.0.html` from the [latest release](https://github.com/nattanpp/set-maker-firmware/releases/latest) and open it in Chrome or Edge on a computer (Safari and phones cannot). Switch the FM-1 on, connect it with a USB data cable, press **Find my FM-1**, then **Install**, and keep the tab open and in front until it says it is done. The page holds the package, checks it before it sends anything, and asks MIDI permission for the FM-1 once.
-2. **Or from a Mac or Linux terminal, one command.** Download `dinghy-3.8.0.fwsc` from the same release, clone this repository (or take the release's source archive), and run (the first time it makes its own small Python environment; it asks before it writes anything):
+1. **In a browser, nothing to set up.** Download `fm1-install-3.9.0.html` from the [latest release](https://github.com/nattanpp/set-maker-firmware/releases/latest) and open it in Chrome or Edge on a computer (Safari and phones cannot). Switch the FM-1 on, connect it with a USB data cable, press **Find my FM-1**, then **Install**, and keep the tab open and in front until it says it is done. The page holds the package, checks it before it sends anything, and asks MIDI permission for the FM-1 once.
+2. **Or from a Mac or Linux terminal, one command.** Download `dinghy-3.9.0.fwsc` from the same release, clone this repository (or take the release's source archive), and run (the first time it makes its own small Python environment; it asks before it writes anything):
 
 ```sh
-sh tools/fm1_install.sh dinghy-3.8.0.fwsc
+sh tools/fm1_install.sh dinghy-3.9.0.fwsc
 sh tools/fm1_install.sh --info               # what runs on the connected FM-1
 ```
 
-   (On Windows, or if you like to do it by hand: `pip3 install mido python-rtmidi`, then `python3 tools/fm1_install.py dinghy-3.8.0.fwsc`.)
+   (On Windows, or if you like to do it by hand: `pip3 install mido python-rtmidi`, then `python3 tools/fm1_install.py dinghy-3.9.0.fwsc`.)
 
 3. The first screen is the Control way with 12 rings kept. Play a key, press ARP and play it again: it is now a ring the set left out.
 
 ## One command from a finished version to the FM-1
 
 ```sh
-sh tools/release.sh 3.8.0
+sh tools/release.sh 3.9.0
 ```
 
 It checks that you are on main with nothing uncommitted, that CHANGELOG.md has the entry and `SM_VERSION` is the version, asks once, pushes main and the tag, waits for the release workflow's package (about three minutes), checks its SHA-256 against `SHA256SUMS`, prints the RAM that is free from `BUILD-REPORT.txt`, looks for the emulator and installer files on the CDN, and installs the package on the FM-1. `--no-install` stops after the download; `--yes` does not ask.
 
-For a web page of your own, the release publishes `fm1install-3.8.0.js` (an ES module with no dependency) to the branch `emulator`; `web/README.md` shows how to use it.
+For a web page of your own, the release publishes `fm1install-3.9.0.js` (an ES module with no dependency) to the branch `emulator`; `web/README.md` shows how to use it.
 
 ## Build and test
 

@@ -351,7 +351,7 @@ static void ui_picker(uint32_t sel)
 }
 /* ---- the start-up screen and the standby screen (3.0.1). The start-up shows the bell, the name and the version for 1.8 s, or until a
  * touch, with a bar of eight segments that fills; the standby is the screen put out (and, on the FM-1, its backlight: dinghy.c). */
-#define SM_VERSION "3.8.0"
+#define SM_VERSION "3.9.0"
 #define SPLASH_MS 1800u
 #define C_NIGHT RGB(0, 0, 0)
 static void ui_splash_bell(uint32_t ms);        /* (setmotion.h: the bell, and the rings that go out from it) */
@@ -1420,7 +1420,7 @@ static void ui_touch(void)
         st_begin(42u + 20u * r, 20);
         ui_rowbg(0, 20, r == sel);
         gl_draw(TS_ROW_GL[r], 8, 2, cg);
-        if (!v) ty_text(32, 7, "OFF", C_OFF, 1);
+        if (!v) ty_text(32, 7, rs_nat && r != TSR_BLOOM ? "AUTO" : "OFF", C_OFF, 1);   /* (natural: 0 is the floor every strike gets, not none) */
         else cv_text(32, 2, &FONT_S, r == TSR_BLOOM ? TS_BL_TXT[v & 7u] : fm_u(v), cv);
         gl_segs(164, 6, v, 8, 7, 8, 9, cb, C_BAR);
         st_end();

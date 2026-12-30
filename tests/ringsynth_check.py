@@ -297,5 +297,119 @@ xa, _ = render(2, 8, 2, 0, "on:0:0", nat=0)
 xb2, _ = render(2, 8, 2, 0, "on:0:0", nat=0)
 check("natural off: the ring is exactly as measured and the same every time (sample for sample)", bool(np.array_equal(xa, xb2)))
 
+print("harder is brighter (3.9): a soft strike holds back the partials above the pitch partial, never the pitch partial")
+import re
+_H = (ROOT / "firmware" / "src" / "ringsynth.h").read_text()
+HT = [int(v) for v in re.search(r"RS_HT\[7\] = \{([^}]*)\}", _H).group(1).replace("u", "").split(",")]
+HK = int(re.search(r"#define RS_NAT_HK (\d+)u", _H).group(1))
+HARD0 = int(re.search(r"#define RS_NAT_HARD (\d+)u", _H).group(1))
+RMAX = int(re.search(r"#define RS_NAT_RMAX (\d+)u", _H).group(1))
+
+
+def pred_db(rk, vel, hn=HARD0):
+    red = min((127 - vel) * rk * hn * HK, RMAX) / 32768.0
+    return 20 * math.log10(1 - red)
+
+
+VARS = [(127, 0), (127, 7), (100, 0), (64, 0), (64, 7), (30, 0)]      # (velocity, the key's own hardness; 0 gets the natural floor)
+NSTR = 8
+got = {"up": [], "low": [], "pitch": [], "tick": []}                  # one row per partial: its change (dB) from the hard strike, for each variant
+used = 0
+for ring in range(len(DATA)):
+    Pn = [p for p in DATA[ring]["parts"] if p["inc"]]
+    if len(Pn) < 3 or not isolated(Pn, 0):
+        continue
+    f0 = Pn[0]["inc"]
+
+    def good(k):
+        p = Pn[k]
+        return isolated(Pn, k) and p["hz"] < 12000 and p["amp"] / 32768 * math.exp(-0.2 / p["tau"]) > 3e-3
+    ups = [k for k in range(1, len(Pn)) if Pn[k]["inc"] * 16 > f0 * HT[1] and good(k)][:2]
+    lows = [k for k in range(1, len(Pn)) if Pn[k]["inc"] < f0 * 0.95 and good(k)][:1]
+    if not ups and not lows:
+        continue
+    evs = [f"on:{ring}:{50 + 20 * i}:127" for i in range(ring % 9)]      # (the chance moves on a little for each ring: no two rings share their strikes' draws)
+    slot = {}
+    for s_ in range(NSTR):
+        for vi, (v, hd) in enumerate(VARS):
+            slot[(vi, s_)] = len(slot)
+            evs.append(f"on:{ring}:{(len(slot) + 1) * 1000 + 100}:{v}:65536:0:{hd}")
+    x, _ = render(len(slot) + 3, 8, 2, 0, *evs, nat=1)
+
+    def level(hz, vi):
+        return np.mean([20 * math.log10(amp_at(x, hz, slot[(vi, s_)] + 2.2)) for s_ in range(NSTR)])
+    base = [level(Pn[0]["hz"], vi) for vi in range(len(VARS))]
+    got["pitch"].append([base[vi] - base[0] for vi in range(len(VARS))])
+    for k in ups + lows:
+        rel = [level(Pn[k]["hz"], vi) - base[vi] for vi in range(len(VARS))]
+        rk = sum(1 for t in HT if Pn[k]["inc"] * 16 > f0 * t)
+        got["up" if k in ups else "low"].append((rk, [rel[vi] - rel[0] for vi in range(len(VARS))]))
+    used += 1
+    if used >= 40:
+        break
+nu, nl, npp = len(got["up"]), len(got["low"]), len(got["pitch"])
+print(f"    ({nu} partials above the pitch, {nl} below, {npp} rings)")
+check("enough of the data was measured", nu >= 40 and nl >= 8 and npp >= 30, f"{nu} / {nl} / {npp}")
+for vi, (v, hd) in enumerate(VARS):
+    if v == 127:
+        continue
+    meas = np.mean([r[1][vi] for r in got["up"]])
+    pr = np.mean([pred_db(r[0], v, max(hd, HARD0)) for r in got["up"]])
+    check(f"velocity {v}, hardness {hd or 'natural'}: the partials above the pitch fall as the rule says (mean within 0.5 dB)", abs(meas - pr) < 0.5, f"measured {meas:+.2f} dB, rule {pr:+.2f} dB")
+m = [np.mean([r[1][vi] for r in got["up"]]) for vi in (2, 3, 5)]
+check("harder is brighter: the partials above the pitch sit lower, against the pitch, the softer the strike (100, 64, 30)", m[0] < -0.8 and m[1] < m[0] - 1.0 and m[2] < m[1] - 1.0, f"{m[0]:+.1f}, {m[1]:+.1f}, {m[2]:+.1f} dB")
+check("a hard strike is the ring as it was: hardness 7 at velocity 127 changes nothing (mean within 0.5 dB)", abs(np.mean([r[1][1] for r in got["up"]])) < 0.5,
+      f"{np.mean([r[1][1] for r in got['up']]):+.2f} dB")
+check("the key's own hardness, above the floor, darkens more (7 against the floor at velocity 64, by 2 dB or more)",
+      np.mean([r[1][4] for r in got["up"]]) < np.mean([r[1][3] for r in got["up"]]) - 2.0,
+      f"{np.mean([r[1][4] for r in got['up']]):+.1f} against {np.mean([r[1][3] for r in got['up']]):+.1f} dB")
+lowm = [np.mean([r[1][vi] for r in got["low"]]) for vi in (2, 3, 5)]
+check("a partial below the pitch partial is never held back (mean within 0.7 dB of the pitch partial at 100, 64, 30)", max(abs(v) for v in lowm) < 0.7,
+      f"{lowm[0]:+.2f}, {lowm[1]:+.2f}, {lowm[2]:+.2f} dB")
+want = [20 * math.log10(v / 127.0) for v in (100, 64, 30)]
+lift = [[r[vi] - w for r in got["pitch"]] for vi, w in zip((2, 3, 5), want)]
+check("a darker strike is not a quieter one: the pitch partial is made up for what was held back (never lowered, and by at most x4, 12 dB)",
+      all(min(v) > -1.5 and max(v) < 12.5 for v in lift),
+      f"at 100, 64, 30 the pitch partial moves by {np.mean(lift[0]):+.1f}, {np.mean(lift[1]):+.1f}, {np.mean(lift[2]):+.1f} dB on average, {max(lift[2]):+.1f} at most")
+lv_all = {100: [], 64: [], 30: []}
+for ring in range(len(DATA)):
+    evs = [f"on:{ring}:{(j * 3 + k) * 1000 + 100}:{v}" for j, v in enumerate((127, 100, 64, 30)) for k in range(3)]
+    x, _ = render(14, 8, 2, 0, *evs, nat=1)
+    lv = [np.mean([rms(x[int((j * 3 + k + 0.1) * FS):int((j * 3 + k + 0.6) * FS)]) for k in range(3)]) for j in range(4)]
+    for j, v in ((1, 100), (2, 64), (3, 30)):
+        lv_all[v].append(20 * math.log10(lv[j] / lv[0]) - 20 * math.log10(v / 127.0))
+for v in (100, 64, 30):
+    a_ = np.array(lv_all[v])
+    check(f"all {len(DATA)} rings at velocity {v}: the loudness is what the velocity says, as before (mean within 2 dB, none more than 4 dB under or 5 dB over)",
+          abs(a_.mean()) < 2.0 and a_.min() > -4.0 and a_.max() < 5.0, f"mean {a_.mean():+.2f} dB, sd {a_.std():.2f}, from {a_.min():+.1f} to {a_.max():+.1f}")
+    if v == 100:
+        check("and at the keys' own velocities (about 100) no ring is more than 3 dB off its old loudness", a_.min() > -3.0 and a_.max() < 3.0)
+
+n12_, n40_ = int(0.012 * FS), int(0.040 * FS)
+rr = []
+for nat_ in (0, 1):
+    xx, _ = render(1 + 24, 8, 2, 0, *[f"on:7:{k * 1000 + 100}:64" for k in range(24)], nat=nat_)
+    rr.append(np.mean([rms(xx[int((k + 0.1) * FS):int((k + 0.1) * FS) + n12_]) / rms(xx[int((k + 0.1) * FS) + n12_:int((k + 0.1) * FS) + n40_]) for k in range(24)]))
+check("the clapper's tick still sits on a softer strike (the first 12 ms against the next 28, 3 to 60 % up on the bare ring)", 1.03 < rr[1] / rr[0] < 1.6, f"x {rr[1] / rr[0]:.2f}")
+xq, _ = render(18, 8, 2, 0, *[f"on:7:{j * 1000 + 100}:{127 if j % 2 == 0 else 64}" for j in range(16)], nat=1)
+l127 = np.mean([rms(xq[int((2 * k + 0.1) * FS):int((2 * k + 0.6) * FS)]) for k in range(8)])
+l64 = np.mean([rms(xq[int((2 * k + 1.1) * FS):int((2 * k + 1.6) * FS)]) for k in range(8)])
+check("a softer strike is also quieter (velocity 64 is 5.5 to 9 dB under 127)", -9 < 20 * math.log10(l64 / l127) < -5.5, f"{20 * math.log10(l64 / l127):+.1f} dB")
+bad = 0
+for i in range(len(DATA)):
+    xr, st = render(1, 8, 2, 0, f"on:{i}:0:90", nat=1)
+    if st["peak"] < 60:
+        bad += 1
+check("every ring still sounds at a velocity of 90 (none lost by the darkening)", bad == 0)
+worst = 0
+for i in range(len(DATA)):
+    xr, st = render(1, 8, 2, 0, f"on:{i}:0:64", nat=1)
+    worst = max(worst, st["peak"])
+check("a soft strike does not clip either, with its loudness made up (velocity 64, all rings)", worst < 32000, f"loudest peak {worst} of 32767")
+xa, _ = render(2, 8, 2, 0, "on:0:0:64:65536:0:4", nat=0)
+xb2, _ = render(2, 8, 2, 0, "on:0:0:64:65536:0:4", nat=0)
+check("natural off: a key's own hardness works as it did (the same every time, and darker than none)", bool(np.array_equal(xa, xb2)) and
+      not np.array_equal(xa, render(2, 8, 2, 0, "on:0:0:64", nat=0)[0]))
+
 print(f"\n{ok_n} passed, {len(fails)} failed")
 sys.exit(1 if fails else 0)
