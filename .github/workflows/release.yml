@@ -86,9 +86,14 @@ jobs:
           python3 tools/gen_glyphs.py --check
           python3 tests/setui_check.py
           python3 tools/gen_buttons.py --check
+          python3 tools/gen_userguide.py --check
           python3 tests/chip_rules.py
           python3 tests/hal_rule_check.py
           python3 tests/viz_parity.py
+          node tests/web_install_test.mjs
+          sh tests/install_sh_test.sh
+          sh tests/publish_branch_test.sh
+          sh tests/release_sh_test.sh
 
       - name: Release packages (tags only)
         if: github.ref_type == 'tag'
@@ -97,6 +102,16 @@ jobs:
           sh build.sh --release "$V"
           ls -l build/dinghy-"$V"*.fwsc
           (cd build && sha256sum dinghy-"$V"*.fwsc > SHA256SUMS)
+
+      # The installer for a browser: one page that holds this release's package (fm1-install-<version>.html, attached to the release) and the
+      # module a site imports (fm1install-<version>.js, which fetches the package from the branch `emulator` through the CDN).
+      - name: Installer page and module (tags only)
+        if: github.ref_type == 'tag'
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          python3 tools/make_web_installer.py --package build/dinghy-"$V".fwsc --version "$V" --out build/installer \
+              --base "https://cdn.jsdelivr.net/gh/${GITHUB_REPOSITORY}@emulator" --source "https://github.com/${GITHUB_REPOSITORY}"
+          ls -l build/installer
 
       - uses: actions/upload-artifact@v4
         with:
@@ -127,13 +142,22 @@ jobs:
           body_path: build/NOTES.md
           files: |
             build/dinghy-[0-9]*.fwsc
+            build/installer/fm1-install-*.html
             build/SHA256SUMS
             build/BUILD-REPORT.txt
           generate_release_notes: true
 
+      # (after the release, so a failure here never holds the firmware back; it is tried again when another job pushed the branch first)
+      - name: Publish the installer module and the package to the branch emulator (tags only)
+        if: github.ref_type == 'tag'
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          sh tools/publish_branch.sh emulator "Installer $V" build/installer/fm1install-"$V".js build/dinghy-"$V".fwsc
+
   # The emulator: the same firmware compiled to WebAssembly, with the page module that runs it (web/fm1emu.js). It does not need
   # the JieLi toolchain, so it is its own job. On a tag the two files go to the branch `emulator`, where a site loads them from a CDN
   # (cdn.jsdelivr.net/gh/<owner>/<repo>@emulator/fm1emu-<version>.js); each release adds its own two files and never changes the older ones.
+  # (The firmware job adds the installer's two files to the same branch; tools/publish_branch.sh tries again when the other job was first.)
   emulator:
     runs-on: ubuntu-latest
     permissions:
@@ -161,18 +185,4 @@ jobs:
           V="${GITHUB_REF_NAME#v}"
           python3 tools/build_web.py --release "$V"
           node tests/web_test.mjs fm1-"$V".wasm
-          rm -rf /tmp/emu && mkdir /tmp/emu
-          cp build/web/fm1-"$V".wasm build/web/fm1emu-"$V".js /tmp/emu/
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git ls-remote --exit-code --heads origin emulator >/dev/null; then
-            git fetch origin emulator
-            git checkout -q -B emulator FETCH_HEAD
-          else
-            git checkout -q --orphan emulator
-            git rm -rq -f .
-          fi
-          cp /tmp/emu/fm1-"$V".wasm /tmp/emu/fm1emu-"$V".js .
-          git add fm1-"$V".wasm fm1emu-"$V".js
-          git commit -q -m "Emulator $V"
-          git push origin emulator
+          sh tools/publish_branch.sh emulator "Emulator $V" build/web/fm1-"$V".wasm build/web/fm1emu-"$V".js

@@ -6,7 +6,7 @@ screen, 27 keys, 14 buttons and 7 knobs, their lights, and the sound. One ES mod
 ```html
 <div id="fm1"></div>
 <script type="module">
-  import { mountFM1 } from "https://cdn.jsdelivr.net/gh/nattanpp/set-maker-firmware@emulator/fm1emu-3.6.0.js";
+  import { mountFM1 } from "https://cdn.jsdelivr.net/gh/nattanpp/set-maker-firmware@emulator/fm1emu-3.7.0.js";
   const fm1 = await mountFM1(document.getElementById("fm1"), { theme: "auto" });
 </script>
 ```
@@ -34,3 +34,37 @@ turn the focused knob, and so does the wheel while the pointer is over it.
 **What it is and is not.** It runs the firmware's own main loop, so the pages, the pictures, the keys and the settings are the FM-1's. The panel
 is a drawing of what the FM-1 has, with schematic places for its controls; it is not a photograph of the unit. Timing is the app's, not the
 chip's. Tried in Chrome on a computer only.
+
+## Installing from a web page (`fm1install.js`)
+
+`fm1install.js` installs a release on an FM-1 from a page, over Web MIDI: **Chrome or Edge on a computer**, nothing to install first (no Python, no driver, no
+terminal). One ES module, no dependency. It is the update `tools/fm1_install.py` does, step for step, and it checks the package (header, file list, every
+file's CRC, the model) before it sends a byte. The browser asks for MIDI with SysEx once.
+
+```html
+<button id="go">Install Set-maker</button>
+<script type="module">
+  import { supported, connect, prepare } from "https://cdn.jsdelivr.net/gh/nattanpp/set-maker-firmware@emulator/fm1install-3.7.0.js";
+  if (!supported()) { /* say: open this page in Chrome or Edge on a computer */ }
+  document.getElementById("go").onclick = async () => {
+    try {
+      const access = await connect();                       // the browser's MIDI permission prompt
+      const job = await prepare({ access });                // fetches this release's package and checks it; finds the FM-1
+      // job.device is { identity, port, loader } (what is connected), job.product what will be installed: show both, and ask
+      const id = await job.install((step, value) => { /* "start" "check" (reads) "loader" "write" (percent) "reboot" "done" */ });
+      /* id is what the FM-1 now runs */
+    } catch (e) { /* e.code, e.message: what happened; nothing was written for "unsupported", "denied", "notfound", "badpkg", "model", "foreign" and "download" */ }
+  };
+</script>
+```
+
+`fm1install-<version>.js` is the file the release workflow publishes to the branch `emulator` (with `dinghy-<version>.fwsc` beside it); it knows its own
+package's address, size and SHA-256 and checks the download against them. `prepare` also takes `{ bytes }` (a `Uint8Array`), `{ file }` (a `File` the visitor chose) or
+`{ url, expect: { bytes, sha256 } }`. `job.close()` gives up before `install()`. Errors are `InstallError` with a `.code` (`unsupported`, `denied`, `notfound`, `badpkg`,
+`model`, `foreign`, `lost`, `stopped`, `badreq`, `noloader`, `noreturn`, `mismatch`, `download`) and an `.exit` (the numbers of the Python installer's exit codes).
+The tab has to stay open and in front while it writes (a hidden tab is slowed down by the browser), and the FM-1 plugged in; if the cable is pulled, the FM-1 stays in update
+mode and installing again finishes the write.
+
+The release also attaches `fm1-install-<version>.html`: the same module and the package inside one page (`web/fm1install.html`, made by `tools/make_web_installer.py`), which
+installs with no network once it is open. **Not run yet on a real FM-1 in a real browser:** the tests (`tests/web_install_test.mjs`) run the module against a simulated FM-1
+and the page against a stub page.

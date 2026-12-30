@@ -277,6 +277,98 @@ async function boot(store) {
   }
 }
 
+/* 3.7: ENV on the bowl picture clears every bell; the personal settings (for the whole instrument) are on GLOBAL's second card (ARP), saved, and they act */
+{
+  const m = await boot();
+  m.run(2300); m.tap(B.EDIT); m.run(200); m.tap(B.EDIT); m.run(500);
+  for (const k of [3, 7, 11]) { m.x.fm1_key(k, 1); m.run(120); m.x.fm1_key(k, 0); m.run(60); }
+  m.run(300);
+  ck("three keys put three bowls in the pool", m.x.fm1_bowls() === 3, String(m.x.fm1_bowls()));
+  m.tap(B.ENV); m.run(300);
+  ck("ENV on the bowl picture clears every bell (bowls)", m.x.fm1_bowls() === 0, String(m.x.fm1_bowls()));
+  ck("and silences them (voices)", m.x.fm1_voices() === 0, String(m.x.fm1_voices()));
+  m.x.fm1_key(7, 1); m.run(120); m.x.fm1_key(7, 0); m.run(300);
+  ck("a key struck after the clear brings its bowl again", m.x.fm1_bowls() === 1, String(m.x.fm1_bowls()));
+}
+{
+  const m = await boot();
+  m.run(2300); m.tap(B.GLO); m.run(200);
+  const card1 = m.hash();
+  m.tap(B.ARP); m.run(200);
+  const card2 = m.hash();
+  ck("GLOBAL: ARP shows the second card (the personal settings)", card2 !== card1);
+  ck("and its light is on", (m.x.fm1_leds_lo() >>> B.ARP & 1) === 1);
+  m.knob(E.K1, 2);                                  /* STAY: auto, long, hold */
+  const afterStay = m.hash();
+  ck("K1 changes STAY", afterStay !== card2);
+  const at = (x, y) => m.fb()[y * 240 + x];
+  const white = at(0, 100);
+  ck("in the teal look the header, the page and the status line share one paper", at(0, 1) === white && at(0, 236) === white);
+  m.knob(E.K2, 2); m.knob(E.K3, 2); m.knob(E.K4, 1);
+  const custom = m.hash();
+  ck("K2, K3 and K4 change the picture again (WAVES, LOOK, NOTICE)", custom !== afterStay);
+  { const f = m.fb(); let n = 0; for (let y = 222; y < 240; y++) for (let x = 0; x < 130; x++) if (f[y * 240 + x] !== f[100 * 240]) n++;
+    ck("and the status line is drawn again in the new look (bank, channel)", n > 100, String(n)); }
+  ck("LOOK sand recolours the whole screen: header, page and status line", at(0, 100) !== white && at(0, 1) === at(0, 100) && at(0, 236) === at(0, 100), at(0, 1) + " " + at(0, 100) + " " + at(0, 236));
+  m.tap(B.ARP); m.run(200);
+  const first = m.hash();
+  ck("ARP again: the first card is back (and in the new look)", first !== custom && first !== card1);
+  m.tap(B.ARP); m.run(200);
+  ck("and the second one still holds what was set", m.hash() === custom);
+  m.tap(B.GLO); m.run(3500);                         /* (saved after 2 s of quiet) */
+  const n = m.x.fm1_persist_n(), kept = new Uint8Array(m.x.memory.buffer, m.x.fm1_store(), n).slice();
+  const m2 = await boot(kept);
+  m2.run(2300); m2.tap(B.GLO); m2.run(200);
+  ck("a new machine opens GLOBAL on its first card, in the saved look", m2.hash() === first);
+  m2.tap(B.ARP); m2.run(200);
+  ck("and the personal settings came back from the saved ones", m2.hash() === custom);
+  m2.tap(B.GLO); m2.run(300); m2.tap(B.HOME); m2.run(400);
+  ck("on another page too the new machine is in the sand look", m2.fb()[100 * 240 + 0] !== white && m2.fb()[100 * 240 + 0] === m2.fb()[1 * 240 + 0], String(m2.fb()[100 * 240]));
+  m2.tap(B.GLO); m2.run(300);
+  /* HOLD (K1 turned twice: auto, long, hold): the bowl stays after its ring has died away, until it is cleared */
+  m2.tap(B.GLO); m2.run(300); m2.tap(B.EDIT); m2.run(200); m2.tap(B.EDIT); m2.run(500);
+  m2.x.fm1_key(7, 1); m2.run(150); m2.x.fm1_key(7, 0); m2.run(30000);
+  ck("with STAY on HOLD a bowl is still there 30 s after its ring has died away", m2.x.fm1_bowls() === 1 && m2.x.fm1_voices() === 0, m2.x.fm1_bowls() + " bowls, " + m2.x.fm1_voices() + " voices");
+  m2.tap(B.ENV); m2.run(300);
+  ck("and ENV takes it away", m2.x.fm1_bowls() === 0, String(m2.x.fm1_bowls()));
+  /* NOTICE long (K4 up, saved above): the note "BELLS CLEARED" is still on the hint line 2.4 s on, and gone by 3.9 s */
+  m2.x.fm1_key(7, 1); m2.run(150); m2.x.fm1_key(7, 0); m2.run(300);
+  m2.tap(B.ENV); m2.run(2400);
+  const n1 = m2.hash(); m2.run(1500); const n2 = m2.hash();
+  ck("with NOTICE long a note is still up at 2.4 s and gone by 3.9 s", n1 !== n2);
+}
+{
+  const m3 = await boot();                           /* (NOTICE normal: the same note is gone by 2.4 s) */
+  m3.run(2300); m3.tap(B.EDIT); m3.run(200); m3.tap(B.EDIT); m3.run(500);
+  m3.x.fm1_key(7, 1); m3.run(150); m3.x.fm1_key(7, 0); m3.run(300);
+  m3.tap(B.ENV); m3.run(2400);
+  const n1 = m3.hash(); m3.run(1500); const n2 = m3.hash();
+  ck("with NOTICE normal the note is already gone at 2.4 s", n1 === n2);
+}
+
+/* 3.7: ARP held on the personal settings card puts all four back as they came; on the first card it still opens the ARP page */
+{
+  const m = await boot();
+  m.run(2300); m.tap(B.GLO); m.run(200);
+  const first = m.hash();
+  m.tap(B.ARP); m.run(200);
+  const def2 = m.hash();
+  m.knob(E.K1, 2); m.knob(E.K2, 2); m.knob(E.K3, 2); m.knob(E.K4, 1);
+  const custom = m.hash();
+  ck("the four settings were changed", custom !== def2);
+  m.hold(B.ARP, 800); m.run(3200);
+  ck("ARP held on the card puts all four back as they came (the same card, the teal look, no note left)", m.hash() === def2);
+  m.tap(B.GLO); m.run(3500);                         /* (saved after 2 s of quiet) */
+  const n = m.x.fm1_persist_n(), kept = new Uint8Array(m.x.memory.buffer, m.x.fm1_store(), n).slice();
+  const m2 = await boot(kept);
+  m2.run(2300); m2.tap(B.GLO); m2.run(200); m2.tap(B.ARP); m2.run(200);
+  ck("and the reset was saved: a new machine has the defaults", m2.hash() === def2);
+  const m3 = await boot();
+  m3.run(2300); m3.tap(B.GLO); m3.run(200);
+  m3.hold(B.ARP, 800); m3.run(300);
+  ck("ARP held on the first card still opens the ARP page (the card did not reset)", m3.hash() !== first);
+}
+
 /* the settings are saved a while after a change, and come back in a new machine */
 {
   const m = await boot();

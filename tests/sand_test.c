@@ -23,7 +23,7 @@ static void frame(sd_t *s)                      /* 50 ms of sound (8 or 9 blocks
 {
     uint32_t b, blocks = (fno++ % 7u) ? 9u : 8u;
     for (b = 0; b < blocks; b++) rs_audio(mix, RS_BLOCK_MAX);
-    sd_collect(s); sd_step(s);
+    sd_collect(s); sd_step(s, 4u);
 }
 static void silence_all(void) { uint32_t i; for (i = 0; i < RS_NV; i++) rs_v[i].live = 0; }
 
@@ -168,7 +168,7 @@ int main(int argc, char **argv)
         {
             static uint8_t hx[SD_N], hy[SD_N];
             memcpy(hx, b.x, sizeof hx); memcpy(hy, b.y, sizeof hy);
-            for (f = 0; f < 40u; f++) { sd_collect(&b); sd_step(&b); }
+            for (f = 0; f < 40u; f++) { sd_collect(&b); sd_step(&b, 4u); }
             moved = memcmp(hx, b.x, sizeof hx) || memcmp(hy, b.y, sizeof hy);
         }
         CHECK(!moved, "the sand moved in silence");
@@ -203,11 +203,35 @@ int main(int argc, char **argv)
         for (k = 0; k < RS_NV; k++) { rs_post(1u, 101u + k, 100u, 100u + k, 65536u, 8u, 2u, 0u, 0u); rs_audio(mix, RS_BLOCK_MAX); }
         sd_collect(&w);
         t0 = clock();
-        for (k = 0; k < 200u; k++) { sd_collect(&w); sd_step(&w); }
+        for (k = 0; k < 200u; k++) { sd_collect(&w); sd_step(&w, 4u); }
         ms = 1000.0 * (double)(clock() - t0) / CLOCKS_PER_SEC / 200.0;
         printf("cost: %u voices, %u partials, one frame (collect and %u grains) takes %.3f ms on this computer; RAM %u bytes\n",
                w.rings, w.parts, SD_N, ms, (unsigned)sizeof(sd_t));
         CHECK(w.rings == rs_budget / 8u, "the budget of %u partials allows %u voices of 8, got %u", (unsigned)rs_budget, (unsigned)rs_budget / 8u, w.rings);
+    }
+
+    /* 7. the personal settings' WAVES reach the sand: the same ring shakes more grains at gain 8 (wild) than at 2 (calm), and none leave the plate */
+    {
+        sd_t lo, hi;
+        uint32_t f2, n_lo = 0, n_hi = 0, g;
+        silence_all(); strike(140u);
+        sd_init(&lo); sd_init(&hi); fno = 0;
+        for (g = 0; g < 2u; g++) {
+            sd_t *p = g ? &hi : &lo;
+            uint32_t *cnt = g ? &n_hi : &n_lo;
+            silence_all(); strike(140u); sd_init(p); fno = 0;
+            for (f2 = 0; f2 < 40u; f2++) {
+                static uint8_t ox[SD_N], oy[SD_N];
+                uint32_t b2, blocks = (fno++ % 7u) ? 9u : 8u, i2;
+                memcpy(ox, p->x, sizeof ox); memcpy(oy, p->y, sizeof oy);
+                for (b2 = 0; b2 < blocks; b2++) rs_audio(mix, RS_BLOCK_MAX);
+                sd_collect(p); sd_step(p, g ? 8u : 2u);
+                for (i2 = 0; i2 < SD_N; i2++) *cnt += ox[i2] != p->x[i2] || oy[i2] != p->y[i2];
+            }
+            for (i = 0; i < SD_N; i++) if (!sd_inside(p->x[i], p->y[i], 2)) { CHECK(0, "gain %u: grain %u left the plate", g ? 8u : 2u, i); break; }
+        }
+        CHECK(n_hi > n_lo, "wild (gain 8) moved %u grains, calm (gain 2) %u", n_hi, n_lo);
+        printf("waves: calm shook %u grain moves, wild %u, in 2 s of the same ring\n", n_lo, n_hi);
     }
 
     printf(fails ? "sand_test: %d FAILED\n" : "sand_test: all passed\n", fails);

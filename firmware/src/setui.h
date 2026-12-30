@@ -22,18 +22,28 @@
 /* The look is the site's (set-maker.eu): ink on white paper, one teal for what is kept or selected, greys for what is left out, a pale
  * rule and a tint of teal. Same colours as the site's own style sheet. The font is the FM-1's (8 x 16, one weight): the site's
  * semibold is drawn as the same text twice, one pixel apart; its sentence case is made at draw time (ui_fold). */
-#define C_BG RGB(255, 255, 255)                 /* paper     #ffffff */
-#define C_INK RGB(21, 21, 21)                   /* ink       #151515: values, the selected, titles */
-#define C_TXT RGB(50, 49, 46)                   /*           #32312e: running text */
-#define C_MID RGB(82, 81, 78)                   /*           #52514e: labels */
-#define C_OFF RGB(118, 116, 110)                /*           #76746e: what is left out, inactive */
-#define C_ACC RGB(76, 139, 140)                 /* teal      #4c8b8c: what is kept, what sounds (bars, dots, lines) */
-#define C_ACT RGB(58, 112, 113)                 /* deep teal #3a7071: teal text and chips, 5.6 to 1 on white (C_ACC is 3.9 to 1) */
-#define C_BAR RGB(230, 230, 228)                /*           #e6e6e4: an empty step, a rule */
-#define C_TINT RGB(228, 238, 238)               /*           #e4eeee: the tolerance band */
-#define C_RIM RGB(154, 152, 145)                /*           #9a9891: the plate's rim */
-#define C_PLATE RGB(244, 244, 242)              /*           #f4f4f2: the plate itself */
-#define C_TLINE RGB(166, 201, 202)              /*           #a6c9ca: the line through its target (the kept dots show on it) */
+/* LOOK (the personal settings, GLOBAL's second card) recolours every screen: the colours below are the current look's, three tables of the same twelve.
+ * Teal is the site's. Ink is the same paper with a black ink for the accent. Sand is a warm paper with a brown for the accent. Each pair keeps the contrast
+ * the teal pair has (tests/setui_test.c measures it). */
+static const uint16_t UI_LOOK[4][16] = {       /* (sixteen wide so a row is found by a shift; the fourth row is teal again, as set_check keeps LOOK to 0..2; entry 11 is the line through its target) */
+    {RGB(255, 255, 255), RGB(21, 21, 21), RGB(50, 49, 46), RGB(82, 81, 78), RGB(118, 116, 110), RGB(76, 139, 140), RGB(58, 112, 113), RGB(230, 230, 228), RGB(228, 238, 238), RGB(154, 152, 145), RGB(244, 244, 242), RGB(166, 201, 202)},
+    {RGB(255, 255, 255), RGB(17, 17, 17), RGB(40, 40, 40), RGB(78, 78, 78), RGB(116, 116, 116), RGB(70, 70, 70), RGB(34, 34, 34), RGB(228, 228, 228), RGB(232, 232, 232), RGB(150, 150, 150), RGB(244, 244, 244), RGB(176, 176, 176)},
+    {RGB(250, 244, 232), RGB(38, 28, 18), RGB(60, 46, 34), RGB(96, 78, 62), RGB(124, 104, 84), RGB(170, 110, 52), RGB(130, 78, 30), RGB(232, 222, 202), RGB(240, 228, 204), RGB(160, 140, 112), RGB(244, 236, 220), RGB(212, 176, 130)},
+    {RGB(255, 255, 255), RGB(21, 21, 21), RGB(50, 49, 46), RGB(82, 81, 78), RGB(118, 116, 110), RGB(76, 139, 140), RGB(58, 112, 113), RGB(230, 230, 228), RGB(228, 238, 238), RGB(154, 152, 145), RGB(244, 244, 242), RGB(166, 201, 202)},
+};
+#define UI_C(n) (UI_LOOK[PL_LOOK(set.pool)][n])
+#define C_BG UI_C(0)                            /* paper     #ffffff (teal and ink), #faf4e8 (sand) */
+#define C_INK UI_C(1)                           /* ink       #151515: values, the selected, titles */
+#define C_TXT UI_C(2)                           /*           #32312e: running text */
+#define C_MID UI_C(3)                           /*           #52514e: labels */
+#define C_OFF UI_C(4)                           /*           #76746e: what is left out, inactive */
+#define C_ACC UI_C(5)                           /* teal      #4c8b8c: what is kept, what sounds (bars, dots, lines) */
+#define C_ACT UI_C(6)                           /* deep teal #3a7071: teal text and chips, 5.6 to 1 on white (C_ACC is 3.9 to 1) */
+#define C_BAR UI_C(7)                           /*           #e6e6e4: an empty step, a rule */
+#define C_TINT UI_C(8)                          /*           #e4eeee: the tolerance band */
+#define C_RIM UI_C(9)                           /*           #9a9891: the plate's rim */
+#define C_PLATE UI_C(10)                        /*           #f4f4f2: the plate itself */
+#define C_TLINE UI_C(11)   /*     #a6c9ca: the line through its target (the kept dots show on it) */
 
 enum { PG_MAKE, PG_LABEL, PG_TONE, PG_EXHIB, PG_GLOBAL, PG_HELP, PG_MIX, PG_FX, PG_MAP, PG_KEYS, PG_LANES, PG_VOICE, PG_LFO, PG_TOUCH, PG_SCULPT, PG_HANDS, PG_ARP, PG_STEPS, PG_SHAPE, PG_KEEP, PGS };
 #define Y_TITLE 24
@@ -60,6 +70,8 @@ static uint32_t ui_sc_hold;                     /* the scope is frozen (ENV on t
 static uint32_t ui_tone_view;                     /* the TONE page's views: 0 partial bars, 1 bowl, 2 fade, 3 spectrum, 4 sand, 5 scope, 6 waterfall, 7 orbit (EDIT turns through them) */
 static const char *ui_msg;                      /* a short note on the hint line, until ui_msg_until */
 static uint32_t ui_msg_until;
+/* how long a note stays on the hint line (ms): the personal settings' NOTICE makes it twice as long on every page */
+static uint32_t msg_ms(void) { return PL_NOTICE(set.pool) ? 3600u : 1800u; }
 static uint8_t trk_wait;                        /* the loops are on but the clock is stopped */
 static uint32_t trk_step_now;                   /* the loops' last step (what the MIX page shows each track at) */
 static uint8_t pb_on, pb_mv, pb_kind;           /* playing: 0 nothing, kind 1 a set, 2 as one, 3 listening; the movement 1..5 */
@@ -295,6 +307,10 @@ static void ui_status(uint32_t cpu)
         b = u_start(); lb_u(b, (uint32_t)set.bank + 1u); lb_c(b, '/'); lb_u(b, banks());
         cv_text(22, 0, &FONT_S, ub_buf, C_MID);
     }
+    if (kb_bells() > 1u) {                      /* a key strikes more than one bell: x2, x3 ... (chord, or the keys on the tracks) */
+        b = u_start(); lb_c(b, 'x'); lb_u(b, kb_bells() > 9u ? 9u : kb_bells());
+        cv_text(52, 0, &FONT_S, ub_buf, C_ACC);
+    }
     gl_draw(GL_MIDI, 74, 0, C_MID);
     if (set.ch) cv_text(92, 0, &FONT_S, fm_u(set.ch), C_MID); else cv_text(92, 0, &FONT_S, "OMNI", C_MID);
     x = 136;
@@ -335,7 +351,7 @@ static void ui_picker(uint32_t sel)
 }
 /* ---- the start-up screen and the standby screen (3.0.1). The start-up shows the bell, the name and the version for 1.8 s, or until a
  * touch, with a bar of eight segments that fills; the standby is the screen put out (and, on the FM-1, its backlight: dinghy.c). */
-#define SM_VERSION "3.6.0"
+#define SM_VERSION "3.7.0"
 #define SPLASH_MS 1800u
 #define C_NIGHT RGB(0, 0, 0)
 static void ui_splash_bell(uint32_t ms);        /* (setmotion.h: the bell, and the rings that go out from it) */
@@ -726,7 +742,7 @@ static void ui_sand_draw(uint32_t step)
     int32_t S = SD_S, R2 = SD_S - 2, y;
     uint32_t i;
     if (!ui_sd.ready) sd_init(&ui_sd);
-    if (step) { sd_collect(&ui_sd); sd_step(&ui_sd); }
+    if (step) { sd_collect(&ui_sd); sd_step(&ui_sd, PL_WV[PL_WAVES(set.pool)]); }
     cv_begin((uint32_t)S, (uint32_t)S, C_BG);
     for (y = 0; y < S; y++) {                   /* the plate: a rim, then the plate inside it, row by row */
         int32_t dy = 2 * y + 1 - S, d2 = R2 * R2 - dy * dy, hw, x0, x1;
@@ -846,16 +862,15 @@ static void ui_axis(int32_t x100, int32_t x1k, int32_t x10k, uint32_t y)   /* 10
 /* the decay picture, alive (3.5): a ring struck, a cursor runs along the time axis at real time. What it has passed is dimmed, and on each
  * partial's row a bright head sits where the cursor is, as bright as that partial still rings there. When the time is up it is the plain picture again. */
 static uint8_t ui_fd_on, ui_fd_xo;              /* 1 while the cursor is on the picture, and the column it was last drawn at */
-static void ui_fade_cols(int32_t x0, int32_t x1, int32_t xn)   /* the columns x0..x1 of the picture; xn < 0: as the plain picture */
+static void ui_fade_cols_g(const vz_fade *g, int32_t y0, int32_t x0, int32_t x1, int32_t xn)   /* the columns x0..x1 of the picture g, its top at row y0 of the picture's place */
 {
-    const vz_fade *g = &ui_fd;
     int32_t rh, x, y, fb, row, l;
     uint32_t cr, cg, cb;
     if (x1 > g->w) x1 = g->w;
     if (x1 <= x0 || !g->n) return;
     rh = g->h / g->n;
-    cv_begin(x1 - x0, 80, C_BG);
-    for (y = 0; y < 80; y++) {
+    cv_begin(x1 - x0, g->h, C_BG);
+    for (y = 0; y < g->h; y++) {
         fb = g->h - 1 - y; row = fb / rh;
         if (row >= g->n || (rh >= 3 && fb % rh == rh - 1)) continue;
         if (g->kind[row] == 0u) { cr = VZ_INK; cg = VZ_INK; cb = VZ_INK; }
@@ -867,12 +882,87 @@ static void ui_fade_cols(int32_t x0, int32_t x1, int32_t xn)   /* the columns x0
             cv_pset(x - x0, y, VZ_PACK(VZ_MIX(cr, l), VZ_MIX(cg, l), VZ_MIX(cb, l)));
         }
     }
-    cv_blit(8 + x0, 44);
+    cv_blit(8 + x0, 44 + y0);
+}
+static void ui_fade_cols(int32_t x0, int32_t x1, int32_t xn) { ui_fade_cols_g(&ui_fd, 0, x0, x1, xn); }
+
+/* when more than one ring sounds the picture is cut into bands, one for each: the ring under the cursor on top, then the others in the order they were struck (the
+ * three struck last), each band the plain picture of its ring with a cursor of its own running at the ring's time. Back to one ring it is the single picture. */
+#define FD_MAXB 4u
+static vz_fade ui_fb[FD_MAXB] BW_POOL;
+static uint8_t ui_fb_ring[FD_MAXB] BW_POOL, ui_fb_xo[FD_MAXB] BW_POOL, ui_fb_n BW_POOL;   /* the bands: their rings, the column each cursor was drawn at (255: none), how many */
+static int32_t ui_fb_xn(uint32_t ring)                          /* the cursor's column for a ring: -1 when it is not ringing */
+{
+    uint32_t t0 = bw_struck[ring], T = (uint32_t)RS_RINGS[ring].decay_cs * 10u;
+    if (T < 200u) T = 200u;
+    if (!t0 || fm1_ms - t0 >= T) return -1;
+    return (int32_t)((fm1_ms - t0) * 224u / T);
+}
+static uint32_t ui_fb_pick(uint32_t ring, uint8_t *out)         /* the rings to show: the cursor's, then up to three that ring now, oldest strike first */
+{
+    uint32_t i, k, n = 1u, tt[FD_MAXB];
+    out[0] = (uint8_t)ring; tt[0] = 0xFFFFFFFFu;
+    for (i = 0; i < RS_NRINGS; i++) {
+        uint32_t t0 = bw_struck[i], T = (uint32_t)RS_RINGS[i].decay_cs * 10u;
+        if (i == ring || !t0) continue;
+        if (T < 200u) T = 200u;
+        if (fm1_ms - t0 >= T) continue;
+        if (n == FD_MAXB) {
+            if (t0 <= tt[1]) continue;
+            for (k = 1; k + 1u < n; k++) { out[k] = out[k + 1u]; tt[k] = tt[k + 1u]; }
+            n--;
+        }
+        k = n++; out[k] = (uint8_t)i; tt[k] = t0;
+        while (k > 1u && tt[k] < tt[k - 1u]) { uint8_t o = out[k]; uint32_t t = tt[k]; out[k] = out[k - 1u]; tt[k] = tt[k - 1u]; out[k - 1u] = o; tt[k - 1u] = t; k--; }
+    }
+    return n;
+}
+static void ui_fade_plain(const rs_ring *r)                     /* the single picture, plain */
+{
+    int32_t x, y;
+    uint16_t c;
+    vz_fade_make(&ui_fd, r, set.heard, set.dscale, 224, 80);
+    cv_begin(224, 80, C_BG);
+    for (y = 0; y < 80; y++)
+        for (x = 0; x < 224; x++) { c = vz_fade_px(&ui_fd, x, y); if (c) cv_pset(x, y, c); }
+    cv_blit(8, 44);
+    ui_fd_on = 0;
+}
+static void ui_fade_bands(const uint8_t *want, uint32_t nb)
+{
+    uint32_t i, same = nb == ui_fb_n;
+    int32_t bh = nb > 1u ? (80 - 2 * (int32_t)(nb - 1u)) / (int32_t)nb : 80, xn, xo;
+    for (i = 0; same && i < nb; i++) if (want[i] != ui_fb_ring[i]) same = 0;
+    if (nb < 2u) { ui_fade_plain(&RS_RINGS[want[0]]); ui_fb_n = 1u; return; }      /* (back to one ring) */
+    if (!same) {                                                /* a ring came or went: all the bands drawn again */
+        cv_begin(224, 80, C_BG); cv_blit(8, 44);
+        for (i = 0; i < nb; i++) {
+            xn = ui_fb_xn(want[i]);
+            vz_fade_make(&ui_fb[i], &RS_RINGS[want[i]], set.heard, set.dscale, 224, bh);
+            ui_fb_ring[i] = want[i]; ui_fb_xo[i] = xn < 0 ? 255u : (uint8_t)xn;
+            ui_fade_cols_g(&ui_fb[i], (int32_t)i * (bh + 2), 0, 224, xn);
+        }
+        ui_fb_n = (uint8_t)nb; ui_fd_on = 0;
+        return;
+    }
+    for (i = 0; i < nb; i++) {                                  /* the cursors move on: only the columns that changed are drawn */
+        int32_t y0 = (int32_t)i * (bh + 2);
+        xn = ui_fb_xn(ui_fb_ring[i]); xo = ui_fb_xo[i];
+        if (xn < 0) { if (xo != 255) { ui_fade_cols_g(&ui_fb[i], y0, 0, 224, -1); ui_fb_xo[i] = 255u; } continue; }
+        if (xo != 255 && xn == xo) continue;
+        if (xo == 255) ui_fade_cols_g(&ui_fb[i], y0, 0, xn + 3, xn);
+        else if (xn < xo) ui_fade_cols_g(&ui_fb[i], y0, 0, xo + 3, xn);
+        else ui_fade_cols_g(&ui_fb[i], y0, xo, xn + 3, xn);
+        ui_fb_xo[i] = (uint8_t)xn;
+    }
 }
 static void ui_fade_live(const rs_ring *r, uint32_t ring)
 {
-    uint32_t t0 = ring < RS_NRINGS ? bw_struck[ring] : 0u, T = (uint32_t)r->decay_cs * 10u, age = fm1_ms - t0;
+    uint32_t t0 = ring < RS_NRINGS ? bw_struck[ring] : 0u, T = (uint32_t)r->decay_cs * 10u, age = fm1_ms - t0, nb;
+    uint8_t want[FD_MAXB];
     int32_t xn, xo;
+    nb = ring < RS_NRINGS ? ui_fb_pick(ring, want) : 1u;
+    if (nb > 1u || ui_fb_n > 1u) { ui_fade_bands(want, nb); return; }       /* (more than one ring rings, or they just stopped: the bands) */
     if (T < 200u) T = 200u;
     if (!t0 || age >= T) { if (ui_fd_on) { ui_fade_cols(0, 224, -1); ui_fd_on = 0; } return; }      /* (not ringing: the plain picture, once) */
     xn = (int32_t)(age * 224u / T);
@@ -885,20 +975,13 @@ static void ui_fade_live(const rs_ring *r, uint32_t ring)
 
 static void ui_tone_pic(const sp_mem *m, const rs_ring *r)     /* the views after the bars */
 {
-    int32_t x, y;
-    uint16_t c;
     if (!ui_pool_ok) { ui_pool = vz_pool_of(); ui_pool_ok = 1; }
     if (ui_tone_view == 1u) {                   /* the pool of water, and a bowl on the shelf for each ring that sounds (setbowl.h) */
         bw_prepare(r, m->ring, fm1_ms);
         bw_frame(r, fm1_ms, 1);
     } else if (ui_tone_view == 2u) {            /* the partials fading over the ring's decay time */
         static const char *const DECAY[5] = {"x0.25", "x0.5", "x1", "x2", "x4"};
-        vz_fade_make(&ui_fd, r, set.heard, set.dscale, 224, 80);
-        cv_begin(224, 80, C_BG);
-        for (y = 0; y < 80; y++)
-            for (x = 0; x < 224; x++) { c = vz_fade_px(&ui_fd, x, y); if (c) cv_pset(x, y, c); }
-        cv_blit(8, 44);
-        ui_fd_on = 0;
+        ui_fade_plain(r); ui_fb_n = 0;
         st_begin(126, 40);                      /* the time axis, and what the colours are */
         ty_text(8, 0, "0", C_OFF, 1);
         { const char *e = fm_s1(r->decay_cs); ty_text(232 - ty_w(e, 1) - 8, 0, e, C_OFF, 1); ty_text(232 - 6, 0, "S", C_OFF, 1); }
@@ -959,13 +1042,51 @@ static void ui_tone_exh(void)
 }
 
 /* ---- TONE: one ring's partials */
+/* the bars: the partials of the ring under the cursor on a frequency axis, 60 Hz .. 20 kHz, and (3.7) over them a thin teal bar for each partial of every ring that
+ * sounds, as high as that ring still rings */
+static uint8_t ui_bars_on;                      /* 1 while the bars were drawn with a ring sounding */
+static uint32_t ui_bars_strip(const rs_ring *r)
+{
+    uint32_t k, i, any = 0;
+    st_begin(70, 56);
+    for (k = 0; k < RS_NP; k++) {
+        const rs_part *q = &r->p[k];
+        int32_t h;
+        if (!q->inc) continue;
+        h = (int32_t)q->bh * 40 / 58;
+        cv_rect((int32_t)q->bx - 1, 41 - h, 3, h, k == 0u ? C_INK : k < set.heard ? C_ACC : C_OFF);
+    }
+    for (i = 0; i < RS_NRINGS; i++) {
+        uint32_t e;
+        if (!bw_struck[i]) continue;
+        e = bw_env_of(i, fm1_ms, bw_stay_ms(bw_decay_ms(&RS_RINGS[i])));
+        if (!e) continue;
+        any = 1;
+        for (k = 0; k < RS_NP; k++) {
+            const rs_part *q = &RS_RINGS[i].p[k];
+            int32_t h = (int32_t)q->bh * 40 / 58 * (int32_t)e >> 8;
+            if (!q->inc || (k && k >= set.heard) || h < 1) continue;
+            cv_rect((int32_t)q->bx, 41 - h, 1, h, C_ACT);
+        }
+    }
+    cv_rect(4, 41, 232, 1, C_OFF);
+    ui_axis(24, 116, 208, 42);
+    st_end();
+    return any;
+}
+static void ui_bars_live(const rs_ring *r)
+{
+    uint32_t i, any = 0;
+    for (i = 0; i < RS_NRINGS && !any; i++) any = bw_struck[i] && bw_env_of(i, fm1_ms, bw_stay_ms(bw_decay_ms(&RS_RINGS[i])));
+    if (any || ui_bars_on) ui_bars_on = (uint8_t)ui_bars_strip(r);       /* (drawn while something rings, and once more when it has stopped) */
+}
 static void ui_tone(void)
 {
     if (ui_exh && ui_tone_view == 1u && bw_xn) { ui_tone_exh(); return; }
     lb_t *b;
     const rs_ring *r;
     const sp_mem *m;
-    uint32_t k, tot, heard;
+    uint32_t tot, heard;
     if (!list.n) {
         ui_title(GL_TONE, "Tone");
         ui_title_end();
@@ -990,24 +1111,14 @@ static void ui_tone(void)
     ui_title_end();
     if (ui_tone_view) {
         ui_tone_pic(m, r);
-        ui_hint(GL_PARTS, GL_FADE, GL_CUTOFF, GL_DAMP, GL_STRIKE, (ui_tone_view == 5u || ui_tone_view == 6u) ? GL_FREEZE : GL_ASONE);
+        ui_hint(GL_PARTS, GL_FADE, GL_CUTOFF, GL_DAMP, GL_STRIKE, (ui_tone_view == 5u || ui_tone_view == 6u) ? GL_FREEZE : ui_tone_view == 1u ? GL_STOP : GL_ASONE);
         return;
     }
     st_begin(44, 22);
     ui_ro(4, 2, GL_PITCH, fm_hz(m->mhz), "Hz", C_INK);
     if (m->cut) ui_ro(130, 2, GL_CUT, fm_pair(m->cut, 5), 0, C_TXT);
     st_end();
-    st_begin(70, 56);                           /* the partials as bars on a frequency axis, 60 Hz .. 20 kHz */
-    for (k = 0; k < RS_NP; k++) {
-        const rs_part *q = &r->p[k];
-        int32_t h;
-        if (!q->inc) continue;
-        h = (int32_t)q->bh * 40 / 58;
-        cv_rect((int32_t)q->bx - 1, 41 - h, 3, h, k == 0u ? C_INK : k < set.heard ? C_ACC : C_OFF);
-    }
-    cv_rect(4, 41, 232, 1, C_OFF);
-    ui_axis(24, 116, 208, 42);
-    st_end();
+    ui_bars_on = (uint8_t)ui_bars_strip(r);     /* the partials as bars on a frequency axis, and the rings that sound over them */
     tot = r->total < RS_NP ? r->total : RS_NP;
     heard = set.heard < tot ? set.heard : tot;
     st_begin(132, 22);
@@ -1667,10 +1778,36 @@ static const char *ui_sleep_name(uint32_t c)
     return N[c % SET_SLEEPS];
 }
 
+static uint8_t ui_gl2;                          /* 1: GLOBAL shows its second card, the personal settings (ARP flips it) */
+/* the second card: four choices for the whole instrument, each turned by a knob (K1 STAY, K2 WAVES, K3 LOOK, K4 NOTICE), saved with the settings */
+static void ui_gpool(void)
+{
+    static const char *const STAY[4] = {"SHORT", "AUTO", "LONG", "HOLD"}, *const WAVES[4] = {"CALM", "NORMAL", "STRONG", "WILD"};
+    static const char *const LOOK[3] = {"TEAL", "INK", "SAND"}, *const NOTICE[2] = {"NORMAL", "LONG"};
+    static const char *const ROW[4] = {"STAY", "WAVES", "LOOK", "NOTICE"}, *const SAYS[4] = {"how long a ring stays shown", "how lively water and sand are", "the colours of every screen", "how long messages stay"};
+    uint32_t cur[4], n[4] = {4, 4, 3, 2}, i, j;
+    cur[0] = PL_ORD[PL_STAY(set.pool)]; cur[1] = PL_ORD[PL_WAVES(set.pool)]; cur[2] = PL_LOOK(set.pool); cur[3] = PL_NOTICE(set.pool);
+    ui_title(GL_GLOBAL, "Global");
+    tr_dots(2, 1);
+    ty_text(tr_x - ty_w("ARP HELD: RESET", 1), 4, "ARP HELD: RESET", C_OFF, 1);     /* (the reset: it puts the four back as they came) */
+    ui_title_end();
+    for (i = 0; i < 4u; i++) {
+        const char *const *w = i == 0u ? STAY : i == 1u ? WAVES : i == 2u ? LOOK : NOTICE;
+        st_begin(44 + (int32_t)i * 38, 38);
+        ty_text(4, 6, ROW[i], C_MID, 1);
+        for (j = 0; j < n[i]; j++) ui_gchoice(54 + (int32_t)j * 46, 42, cur[i] == j, GL_N, w[j]);
+        cv_text(4, 21, &FONT_S, SAYS[i], C_OFF);
+        st_end();
+    }
+    ui_hint(GL_HOLD, GL_SWEEP, GL_BLOOM, GL_TIME, GL_N, GL_N);
+}
+
 static void ui_global(void)
 {
     uint32_t i;
+    if (ui_gl2) { ui_gpool(); return; }
     ui_title(GL_GLOBAL, "Global");
+    tr_dots(2, 0);
     ui_title_end();
     st_begin(44, 20);                           /* MIDI: the channel, or all sixteen */
     gl_draw(GL_MIDI, 4, 2, C_ACT);
@@ -1812,7 +1949,8 @@ static void ui_tone_live(void)                  /* what moves on its own: called
         return;
     }
     if (ui_page != PG_TONE || !list.n) return;
-    if (ui_tone_view == 3u) ui_spec_draw();
+    if (ui_tone_view == 0u) { if (ui_tone_i < list.n) ui_bars_live(&RS_RINGS[list.m[ui_tone_i].ring]); }
+    else if (ui_tone_view == 3u) ui_spec_draw();
     else if (ui_tone_view == 1u) { if (ui_tone_i < list.n) bw_frame(&RS_RINGS[list.m[ui_tone_i].ring], fm1_ms, 0); }
     else if (ui_tone_view == 2u) { if (ui_tone_i < list.n) ui_fade_live(&RS_RINGS[list.m[ui_tone_i].ring], list.m[ui_tone_i].ring); }
     else if (ui_tone_view == 4u) { ui_sand_draw(1); ui_sand_text(0); }

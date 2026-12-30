@@ -4,6 +4,29 @@ Every release. Dinghy's own packages and their build attestations are on the
 [releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
 ([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
 
+## 3.7.0 (SET-MAKER, TIDE: one key one bell, bowls that leave when they are silent, water that follows the pitch, an installer in the browser)
+
+**One key, one bell.** A key strikes one ring unless you chose more: the HANDS chord or the TRACKS switch "keys on all tracks" can make a key strike several. When it does, the
+status bar says so with a chip (x2 to x9), and the TRACKS switch is no longer saved, so a FM-1 started again begins with one bell per key. **The bowls leave when their sound has
+faded.** A bowl's presence is now the real level of its ring (`rs_ring_level`, the voice's own loudness), 256 at the strike and 0 when the ring is 40 dB down (STAY on GLOBAL
+changes that), not a timer. The bowls are bigger (half width 26 to 52 pixels, depth 20 to 46). **The water follows the pitch:** a low ring pushes it slowly with broad splashes,
+a high one quickly with small, a free-mode octave moves it up; across the 200 rings the push runs from 2.3 Hz (the lowest ring) to 4.9 Hz (the highest), and the test counts 4 crests along the pool for the lowest ring and 12 for the highest.
+**The other pictures answer every ring:** the decay picture lights a band for each ring that sounds, and the bars draw a thin bar for each partial of every ring, not only the
+one under the cursor. **A frame-time guard** (`bw_guard`) times each pool frame: when frames take more than 22, 35 or 60 ms it takes steps away from the water, then draws every
+other frame, and gives them back when frames are quick again (the water's steps never catch up on a late frame). **A button to clear every bell:** ENV on the bowl picture (its chip
+says STOP) silences every ring and empties the pool; the water stays and stills. **Personal settings for the whole instrument,** a second card on GLOBAL (ARP flips between the two): STAY
+(how long a struck ring stays shown: short 30 dB, auto 40, long 60, or hold until cleared; it rules the bowls in the pool, and the bars on the bars picture take it as 3/4 or 3/2 of their time), WAVES (calm, normal, strong, wild: how high the water rises, and how lively the sand grains are shaken), LOOK (teal, ink, sand: the colours of every screen of every page, by one table of twelve colours per look, the header and the status line included) and NOTICE (how long a note stays on the hint line, on every page: 1.8 s, or 3.6 s). Holding ARP for 0.7 s on that card puts all four back as they came (the notice says SETTINGS RESET); on the first card a held ARP still opens the ARP page. They are one saved
+byte (the old pad of the settings: a 3.6 blob reads as the defaults, and noise comes out legal) and need no RAM. The decay picture keeps the ring's real time on purpose. **An installer that needs nothing set up:** `web/fm1install.js` installs from
+a web page over Web MIDI (Chrome or Edge on a computer, no Python, no driver, no terminal); the release attaches `fm1-install-3.7.0.html`, one page with the package inside; the
+same module is on the branch `emulator` for a site (`fm1install-3.7.0.js`, which fetches `dinghy-3.7.0.fwsc` from there and checks its size and SHA-256); `tools/fm1_install.sh` is
+the one command for a Mac or Linux terminal (it makes its own Python environment on the first run). **A one-command release:** `sh tools/release.sh 3.7.0` checks (main, a clean
+tree, the changelog entry, SM_VERSION, the tag), asks once, pushes, waits for the package, checks its hash, prints the RAM that is free, looks for the emulator and installer files
+on the CDN and installs. The release workflow's two jobs both write the branch `emulator`; `tools/publish_branch.sh` tries again when the other was first. **Tests:** `setui_test.c`
+draws 337 screens, and the same pages again in the ink and sand looks (STAY lifetimes, the splash height by WAVES, the contrast of each look, the notice time, CLEAR, the second GLOBAL card, the guard), `sand_test.c` the sand under WAVES, `setapp_test.c` 180 checks, `web_test.mjs`
+130 (ENV clears the bells, the settings card, the reset, LOOK recolours the header, the page and the status line, saved and loaded again, HOLD keeps a bowl 30 s, the notice lasts twice as long), `web_install_test.mjs` (the protocol on a simulated FM-1, the page itself, parity
+with `tools/fm1_install.py` and with the real 3.5.0 package), and shell tests for the installer, the release and the publish script. **The guides:** `docs/USER-GUIDE.md` is one user guide for the whole firmware (install, the first minute, every page, what people do most, the settings, standby and saving, trouble, words), made by `tools/gen_userguide.py` from the same tables as `docs/FM1-BUTTONS.md`, which now has the personal settings card and a page that shows the three looks side by side (30 pages). **Not checked:** an FM-1 (the install of 3.5.0, 3.6.0
+or 3.7.0 on a real unit; Web MIDI in a real Chrome or Edge, which has the SysEx permission prompt; how long a frame takes on the chip with the guard); the CDN's own caching of a new branch file.
+
 ## 3.6.0 (SET-MAKER, POOL: one pool of water, a bowl in it for every ring that sounds)
 
 **The bowl page is now one pool, and it reacts to every sound.** The second picture of EDIT no longer shows one bowl in section beside a round bowl and a row of small ones.

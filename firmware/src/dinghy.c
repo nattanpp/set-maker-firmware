@@ -159,6 +159,7 @@ static void set_load(void)
 {
     set_read(settings_load);                    /* what was saved (3.0 to 3.2.2's too), or the defaults */
     set_check();
+    set.trk_keys = 0;                           /* (nor do the keys start on the tracks: one key, one bell, until the TRACKS page says otherwise) */
     set.rhythm.mode = RH_OFF;                   /* (a rhythm never starts at power on) */
     rr_apply();
     level_apply();
@@ -335,7 +336,7 @@ static void trk_stop(uint32_t stop_clock)
 }
 static void trk_start(void)
 {
-    if (!trk_count()) { ui_msg = "NO SOUND"; ui_msg_until = fm1_ms + 1800u; pb_changed = 1; return; }
+    if (!trk_count()) { ui_msg = "NO SOUND"; ui_msg_until = fm1_ms + msg_ms(); pb_changed = 1; return; }
     if (pb_on) pb_stop(1);
     trk_apply();
     trk_qr = trk_qw = 0; trk_step_now = 0;
@@ -373,7 +374,7 @@ static void pb_stop(uint32_t silence)
 }
 static void pb_start(uint32_t kind)
 {
-    if (!pb.plan.n) { ui_msg = "EMPTY"; ui_msg_until = fm1_ms + 1800u; pb_changed = 1; return; }
+    if (!pb.plan.n) { ui_msg = "EMPTY"; ui_msg_until = fm1_ms + msg_ms(); pb_changed = 1; return; }
     trk_stop(1u);                               /* (a plan and the loops do not play together) */
     pb.t0 = fm1_ms; pb.next = 0;
     pb_on = 1; pb_kind = (uint8_t)kind; pb_mv = 0; pb_changed = 1;
@@ -419,7 +420,7 @@ static dm_t demo;
 #endif
 static uint32_t touch_ext;                      /* a touch the loop does not see in the panel: a set code, the SMK's extra keys and pads */
 static uint8_t demo_shown, demo_page, demo_view;   /* it took the screen over from this page (and TONE view) */
-static void notice(const char *m) { ui_msg = m; ui_msg_until = fm1_ms + 1800u; pb_changed = 1; }
+static void notice(const char *m) { ui_msg = m; ui_msg_until = fm1_ms + msg_ms(); pb_changed = 1; }
 #ifdef DINGHY_HOST
 static void screen_backlight(uint32_t on) { (void)on; }
 #else
@@ -675,7 +676,11 @@ static void app_main(void)
             else { ui_vc_back = ui_page; ui_page = PG_VOICE; }
             clear = redraw = 1;
         }
-        if (ar_long) {                          /* held: the arpeggio page; again the steps, the shape, the keep; again back to where it was left */
+        if (ar_long && ui_page == PG_GLOBAL && ui_gl2) {   /* held on the personal settings: all four back as they came (STAY auto, WAVES normal, LOOK teal, NOTICE normal) */
+            set.pool = 0;
+            ui_head(); status_drawn = ~0u; dirty = 1; t_change = fm1_ms; clear = redraw = 1;
+            notice("SETTINGS RESET");
+        } else if (ar_long) {                   /* held: the arpeggio page; again the steps, the shape, the keep; again back to where it was left */
             if (ui_page == PG_ARP) ui_page = PG_STEPS;
             else if (ui_page == PG_STEPS) ui_page = PG_SHAPE;
             else if (ui_page == PG_SHAPE) ui_page = PG_KEEP;
@@ -705,7 +710,16 @@ static void app_main(void)
         if (ui_page == PG_GLOBAL) {             /* GLOBAL: the template's page */
             int32_t c;
             uint32_t g = 0;
+            if (ar_short) { ui_gl2 ^= 1u; clear = redraw = 1; }                               /* ARP: the second card, the personal settings (3.7), and back */
             if (b & (1u << BTN_PLAY)) clock_toggle();
+            if (ui_gl2) {                                                                     /* K1 STAY, K2 WAVES, K3 LOOK, K4 NOTICE; nothing else acts while it shows */
+                if ((e = link_enc_take(ENC_KNOB1)) != 0) g |= pl_turn(0u, e);
+                if ((e = link_enc_take(ENC_KNOB2)) != 0) g |= pl_turn(2u, e);
+                if ((e = link_enc_take(ENC_KNOB3)) != 0) { c = (int32_t)PL_LOOK(set.pool) + e; c = c < 0 ? 0 : c > 2 ? 2 : c; if ((uint32_t)c != PL_LOOK(set.pool)) { set.pool = (uint8_t)((set.pool & ~0x30u) | (uint32_t)c << 4); g = 1; ui_head(); status_drawn = ~0u; clear = 1; } }          /* (a new look: the header and the page are drawn again in its colours) */
+                if ((e = link_enc_take(ENC_KNOB4)) != 0) { uint32_t nl = e > 0; if (nl != PL_NOTICE(set.pool)) { set.pool = (uint8_t)((set.pool & ~0x40u) | nl << 6); g = 1; } }
+                (void)link_enc_take(ENC_ALGORITHM); (void)link_enc_take(ENC_SELECT);
+                if (g) { dirty = 1; t_change = fm1_ms; redraw = 1; }
+            } else {
             if ((e = link_enc_take(ENC_KNOB1)) != 0) { c = (int32_t)set.ch + e; set.ch = (uint8_t)(c < 0 ? 0 : c > 16 ? 16 : c); g = 1; }
             if ((e = link_enc_take(ENC_KNOB2)) != 0) { set.sync_int = e > 0; clock_set_sync(set.sync_int); g = 1; }
             if ((e = link_enc_take(ENC_KNOB3)) != 0) { c = (int32_t)set.tempo + e; set.tempo = (uint8_t)(c < 40 ? 40 : c > 240 ? 240 : c); clk_tempo = set.tempo; g = 1; }
@@ -720,8 +734,10 @@ static void app_main(void)
             if (b & (1u << BTN_OCT_UP) && set_pick(&set.sleep, 1, SET_SLEEPS)) g = 1;
             if (g) { dirty = 1; t_change = fm1_ms; redraw = 1; status_drawn = ~0u; }
             if (link_mode == 2u) { all_off(); continue; }
+            }
         } else {
             int32_t es = es0, ea = link_enc_take(ENC_ALGORITHM);
+            ui_gl2 = 0;                         /* (GLOBAL always opens on its first card) */
             int32_t k1 = link_enc_take(ENC_KNOB1), k2 = link_enc_take(ENC_KNOB2), k3 = link_enc_take(ENC_KNOB3), k4 = link_enc_take(ENC_KNOB4);
 
             /* K3 is the brightness (the filter's cutoff) on every page where it has no job of its own; the level lives on GLOBAL, and the
@@ -788,7 +804,8 @@ static void app_main(void)
                 if (fx_long) { set.heard = RS_NP; set.dscale = 2; set.damp = 0; chg |= 4u; redraw = 1; notice("RESET"); }
                 if (b & (1u << BTN_PLAY)) { if (pb_on || trk_on) (void)play_stop(); else { sp_plan_set(&pb.plan, &list, set.way, set.heard); pb_start(1u); } }
                 if (b & (1u << BTN_ENV)) {
-                    if (ui_tone_view == 5u || ui_tone_view == 6u) { ui_sc_hold ^= 1u; redraw = 1; }       /* on the scope or the waterfall: freeze, or let it run */
+                    if (ui_tone_view == 1u) { all_off(); bw_clear(); redraw = 1; notice("BELLS CLEARED"); }  /* on the bowl picture: every bell played is forgotten (3.7): the sound stops and the pool is empty */
+                    else if (ui_tone_view == 5u || ui_tone_view == 6u) { ui_sc_hold ^= 1u; redraw = 1; }       /* on the scope or the waterfall: freeze, or let it run */
                     else if (pb_on || trk_on) (void)play_stop(); else { sp_plan_one(&pb.plan, &list, set.way, set.heard); pb_start(2u); }
                 }
             } else if (ui_page == PG_EXHIB) {
@@ -1122,7 +1139,7 @@ static void app_main(void)
         fm1_led_key(BTN_ENV, lt_env());
         fm1_led_key(BTN_FX, ui_page == PG_FX || fx_active(&set.fx));
         fm1_led_key(BTN_LFO, ui_page == PG_VOICE || ui_page == PG_LFO || ui_page == PG_TOUCH || ui_page == PG_SCULPT || ui_page == PG_HANDS || ui_page == PG_ARP || ui_page == PG_STEPS || ui_page == PG_SHAPE || ui_page == PG_KEEP || (set.voice.depth[0] && set.voice.dest[0]) || (set.voice.depth[1] && set.voice.dest[1]));
-        fm1_led_key(BTN_ARP, set.left_out || set.rhythm.mode == RH_ARP || ui_page == PG_ARP || ui_page == PG_STEPS || ui_page == PG_SHAPE || ui_page == PG_KEEP);
+        fm1_led_key(BTN_ARP, set.left_out || (ui_page == PG_GLOBAL && ui_gl2) || set.rhythm.mode == RH_ARP || ui_page == PG_ARP || ui_page == PG_STEPS || ui_page == PG_SHAPE || ui_page == PG_KEEP);
         fm1_led_key(BTN_REC, ui_page == PG_KEEP ? (kp.st == KP_REC || kp.st == KP_DUB || (kp.st == KP_ARM && (fm1_ms / 350u & 1u))) : ui_page != PG_GLOBAL && (set.made >> set.way & 1u));
         {
             static uint32_t beat_seen, beat_t;   /* PLAY: lit while it runs, out for a moment on each beat */
@@ -1167,7 +1184,7 @@ static void app_main(void)
             (void)mo_ripple_tick(fm1_ms);       /* a struck ring: a spot of teal runs along the rule under the tabs */
         }
         if (!splash_on && (st = (uint32_t)set.bank | (uint32_t)set.ch << 4 | (cpu / 5u) << 9 | (rs_budget < RS_PBUDGET ? 1u << 20 : 0u)
-                  | (uint32_t)(pb_on | trk_on << 1 | trk_wait << 2 | pb_mv << 3) << 21 | (uint32_t)(set.voice.mode ? 1u + set.voice.oct : 0u) << 25) != status_drawn) {
+                  | (uint32_t)(pb_on | trk_on << 1 | trk_wait << 2 | pb_mv << 3) << 21 | (uint32_t)(set.voice.mode ? 1u + set.voice.oct : 0u) << 25 | (kb_bells() > 7u ? 7u : kb_bells()) << 29) != status_drawn) {
             status_drawn = st;
             ui_status(cpu);
         }
@@ -1185,3 +1202,17 @@ static void app_main(void)
     }
 #endif
 }
+#ifdef DINGHY_WEB
+EXPORT("fm1_voices") uint32_t fm1_voices(void)    /* the rings that sound now (a test counts them: one key, one ring) */
+{
+    uint32_t i, n = 0;
+    for (i = 0; i < RS_NV; i++) n += rs_v[i].live ? 1u : 0u;
+    return n;
+}
+EXPORT("fm1_bowls") uint32_t fm1_bowls(void)      /* the bowls in the pool of the bowl page (setbowl.h) */
+{
+    uint32_t i, n = 0;
+    for (i = 0; i < BW_NS; i++) n += bw_sl[i].st == 1u ? 1u : 0u;
+    return n;
+}
+#endif

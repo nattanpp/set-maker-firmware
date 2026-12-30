@@ -1,0 +1,180 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only -->
+<!-- The page of one release: tools/make_web_installer.py puts web/fm1install.js and the release's package into it, so this one file
+     installs without a network, a driver, Python or a terminal. Open it in Chrome or Edge on a computer. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Install Set-maker {{VERSION}} on the FM-1</title>
+<style>
+  :root { --ink: #151515; --ink2: #52514e; --line: #d8d6d0; --paper: #fbfaf7; --hot: #0b6e5f; --bad: #a3321f; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #ecebe6; --ink2: #a9a7a0; --line: #3a3936; --paper: #141413; --hot: #5fd1bd; --bad: #ff8d79; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/24px system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 560px; margin: 0 auto; padding: 48px 20px 64px; }
+  h1 { font-size: 24px; line-height: 30px; margin: 0 0 4px; font-weight: 600; }
+  h2 { font-size: 16px; margin: 32px 0 8px; font-weight: 600; }
+  p { margin: 0 0 12px; }
+  .sub, .small { color: var(--ink2); }
+  .small { font-size: 13px; line-height: 20px; }
+  .mono { font: 13px/20px ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  .hash { word-break: break-all; overflow-wrap: anywhere; user-select: all; }
+  button { font: inherit; padding: 10px 18px; border: 1px solid var(--ink); background: var(--ink); color: var(--paper); border-radius: 6px; cursor: pointer; }
+  button.quiet { background: transparent; color: var(--ink); border-color: var(--line); }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--hot); outline-offset: 2px; }
+  a { color: inherit; }
+  section[hidden] { display: none; }
+  progress { width: 100%; height: 8px; accent-color: var(--hot); }
+  .box { border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin: 16px 0; }
+  .err { border-color: var(--bad); }
+  .err strong { color: var(--bad); }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-top: 16px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Install Set-maker {{VERSION}}</h1>
+  <p class="sub">Firmware for the M-VAVE FM-1. It replaces the firmware that is on the FM-1.</p>
+
+  <section id="nosupport" hidden>
+    <div class="box err"><p><strong>This browser cannot talk to the FM-1.</strong></p>
+    <p>Open this page in Chrome or Edge on a computer. Safari and phones cannot install firmware.</p></div>
+  </section>
+
+  <section id="find" hidden>
+    <p>Switch the FM-1 on and connect it to this computer with a USB data cable (a charge only cable does not work). Close other tabs or apps that use the FM-1.</p>
+    <div class="row"><button id="findbtn" type="button">Find my FM-1</button></div>
+  </section>
+
+  <section id="ready" hidden>
+    <div class="box">
+      <p class="mono">Found: <span id="device"></span></p>
+      <p class="mono">Will install: <span id="product"></span></p>
+    </div>
+    <p>Installing replaces the firmware on the FM-1, so save what you want to keep first. It is at your own risk. Do not unplug the FM-1 while it writes, and keep this tab open and in front until it says it is done.</p>
+    <div class="row"><button id="installbtn" type="button">Install</button><button id="cancelbtn" class="quiet" type="button">Cancel</button></div>
+  </section>
+
+  <section id="run" hidden>
+    <p id="stage" role="status" aria-live="polite">Starting</p>
+    <progress id="bar" max="100" value="0"></progress>
+    <p class="small">Do not unplug the FM-1. Keep this tab open and in front.</p>
+  </section>
+
+  <section id="done" hidden>
+    <div class="box"><p><strong>Done.</strong></p><p id="doneline"></p></div>
+    <p>The FM-1 restarted by itself. It starts on the MAKE screen, the Control way, with 12 rings kept.</p>
+    <div class="row"><button id="againbtn" class="quiet" type="button">Install on another FM-1</button></div>
+  </section>
+
+  <section id="error" hidden>
+    <div class="box err"><p><strong id="errtitle">That did not work.</strong></p><p id="errtext"></p></div>
+    <p id="errhelp" class="small"></p>
+    <div class="row"><button id="retrybtn" type="button">Try again</button></div>
+  </section>
+
+  <h2>The way back</h2>
+  <p class="small">To return to the official firmware, press Back to official V15 on the FM-1 Firmware Hub (thefirmwarehub.com), in Chrome or Edge. Or hold OCT- while you switch the FM-1 on: that starts the USB rescue, which has no sound and only the updater, and a working firmware can be installed from there.</p>
+
+  <h2>This file</h2>
+  <p class="small">Version {{VERSION}}, {{NAME}}, {{BYTES}} bytes. Open source, GPL-3.0. <a href="{{SOURCE}}">Source code</a></p>
+  <p class="small">SHA-256</p>
+  <p class="mono hash">{{SHA256}}</p>
+  <p class="small"><label>Install another package file instead: <input id="file" type="file" accept=".fwsc"></label></p>
+</main>
+
+<script type="application/octet-stream" id="pkgdata">{{DATA}}</script>
+<script type="module">
+{{MODULE}}
+
+const $ = (id) => document.getElementById(id);
+const SECTIONS = ["nosupport", "find", "ready", "run", "done", "error"];
+const show = (name) => SECTIONS.forEach((s) => { $(s).hidden = s !== name; });
+let access = null, job = null, bytes = null, busy = false;
+
+const own = () => {
+  const b64 = $("pkgdata").textContent.trim();
+  const s = atob(b64), out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+  return out;
+};
+bytes = own();
+
+const HELP = {
+  unsupported: "Open this page in Chrome or Edge on a computer.",
+  denied: "Allow MIDI for this page (the lock icon in the address bar), then try again.",
+  notfound: "Check the USB cable, switch the FM-1 on, close other tabs or apps that use it, then try again. If the FM-1 will not start at all, hold OCT- while you switch it on and try again.",
+  badpkg: "Nothing was written to the FM-1.",
+  model: "Nothing was written to the FM-1. This package is for another model.",
+  foreign: "Nothing was written to the FM-1.",
+  lost: "Unplug the USB cable, plug it in again and press Try again. If the FM-1 is in update mode, installing again finishes the write.",
+  stopped: "Unplug the USB cable, plug it in again and press Try again.",
+  badreq: "Unplug the USB cable, plug it in again and press Try again.",
+  noloader: "Unplug the USB cable, plug it in again and press Try again: the FM-1 stays in update mode until it is done.",
+  noreturn: "Switch the FM-1 off and on again.",
+  mismatch: "Switch the FM-1 off and on again and check which firmware it shows.",
+};
+
+function fail(e) {
+  busy = false;
+  if (job) { job.close(); job = null; }
+  $("errtitle").textContent = e instanceof InstallError ? "That did not work." : "Something unexpected happened.";
+  $("errtext").textContent = e && e.message ? e.message : String(e);
+  $("errhelp").textContent = (e && HELP[e.code]) || "Unplug the USB cable, plug it in again and press Try again.";
+  show("error");
+}
+
+const STAGES = { start: () => "Starting the update", check: (v) => `Checking the package with the FM-1 (${v} reads)`, loader: () => "Switching to update mode",
+                 write: (v) => `Writing ${v}%`, reboot: () => "Restarting the FM-1", done: () => "Done" };
+
+window.addEventListener("beforeunload", (e) => { if (busy) { e.preventDefault(); e.returnValue = ""; } });
+
+$("findbtn").onclick = async () => {
+  $("findbtn").disabled = true;
+  try {
+    access = access || (await connect());
+    job = await prepare({ access, bytes });
+    $("device").textContent = job.device.identity + (job.device.loader ? " (update mode: the write will be finished)" : "") + ", port " + job.device.port;
+    $("product").textContent = job.product;
+    show("ready");
+  } catch (e) { fail(e); }
+  $("findbtn").disabled = false;
+};
+$("cancelbtn").onclick = () => { if (job) { job.close(); job = null; } show("find"); };
+$("installbtn").onclick = async () => {
+  busy = true;
+  show("run");
+  $("bar").value = 0;
+  try {
+    const id = await job.install((step, value) => {
+      $("stage").textContent = STAGES[step](value);
+      if (step === "write") $("bar").value = value;
+      if (step === "done") $("bar").value = 100;
+    });
+    busy = false;
+    job = null;
+    $("doneline").textContent = "The FM-1 now runs " + id + ".";
+    show("done");
+  } catch (e) { fail(e); }
+};
+$("retrybtn").onclick = () => show("find");
+$("againbtn").onclick = () => show("find");
+$("file").onchange = async (ev) => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  try {
+    const raw = new Uint8Array(await f.arrayBuffer());
+    loadPackage(raw);
+    bytes = raw;
+    if (job) { job.close(); job = null; }
+    show("find");
+  } catch (e) { fail(e); }
+};
+
+show(supported() ? "find" : "nosupport");
+</script>
+</body>
+</html>

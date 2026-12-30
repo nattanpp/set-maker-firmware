@@ -398,6 +398,29 @@ when the time is up (or the ring was never struck) the plain picture is drawn on
 again after the time: 0 pixels differ). The site's bowl studio does not move: `tests/viz_parity.py` still compares the still pictures only, and `setviz.h` is
 unchanged.
 
+**The bowl page in 3.7 (the tide),** in `firmware/src/setbowl.h`, `setui.h` and `dinghy.c`:
+- *Presence is loudness.* A bowl's strength `bw_level` is the real level of its ring (`rs_ring_level`, the voice's own loudness, summed over the voices that sound it), 256 at
+  the strike and 0 when the ring is `BW_FADE_DB` (40 dB) down; it leaves when it reaches 0 and not before (a timer never decides). Several voices of one ring are one bowl.
+  `bw_rebuild` makes the bowls again from what really sounds, in the order the rings were struck, after a page has been away.
+- *Bigger bowls:* half width 26 to 52 pixels, depth 20 to 46, scaled down together when they would be wider than the pool (`BW_FIT`).
+- *The water follows the pitch.* `bw_retune` gives each slot a pitch number `pq` (the ring's pitch on a 0 to 255 scale, 55 Hz to 7 kHz, moved by a free-mode ratio) and the rates of its pushes `fq[]`
+  from it (0.7 Hz at 55 Hz to 5.7 Hz at 7 kHz): about 2.3 Hz for the lowest ring to 4.9 Hz for the highest (the test counts 4 crests along the pool for the lowest ring and 12 for the highest), so a low note gives few broad crests and a high one many small; the splash's width follows the pitch too.
+- *The other pictures answer every ring:* the decay picture draws a band for each ring that sounds (`ui_fade_bands`), the bars draw a thin bar for each partial of every ring over
+  the ring under the cursor's (`ui_bars_strip`), and the status bar shows a chip x2 to x9 when a key strikes more than one bell (`kb_bells()`: a HANDS chord or the TRACKS
+  "keys on all tracks" switch, which is no longer saved: `set_load` clears it).
+- *A frame-time guard* (`bw_guard`, `bw_due`): the cost of the last frames (smoothed, in ms) decides how many wave steps a frame may take (3, then 1) and whether every other
+  frame is drawn; over 22 ms it takes a step away, over 35 ms two, over 60 ms it also draws every other frame, and under 14 ms it gives them back; a late frame never catches up.
+- *CLEAR:* ENV on the bowl picture (chip STOP) calls `all_off()` and `bw_clear()`: every ring is silenced, the bowls and their strike times are gone, the water stills; the
+  next key brings its bowl again. On the scope and the waterfall ENV is still the freeze, on the other pictures it is "play the set as one".
+- *The personal settings,* a second card of GLOBAL (ARP flips between the cards; `ui_gl2`, `ui_gpool`, `pl_turn`), for the whole instrument: STAY (K1: short 30 dB, auto 40, long 60, hold until cleared; the bowls follow the ring's real level through it, and `bw_stay_ms` scales the time of the bars picture by 3/4, 1, 3/2, 3/2; the decay picture keeps the ring's real time),
+  WAVES (K2: calm, normal, strong, wild, `PL_WV` 2, 4, 6, 8 quarters: the water's splash and pushes, and the gain of the sand's shaking in `sd_step`), LOOK (K3: teal, ink, sand: `UI_LOOK[4][16]` in setui.h holds twelve colours per look and the eleven `C_*` names read the current row, so every page, the header, the status line, the tabs and the bowls are in the look; the standby screen stays black; the contrast of each is tested), NOTICE (K4: how long `ui_msg` stays, `msg_ms()`, 1.8 s or 3.6 s).
+  They are one byte, `set.pool` (the old pad: 0 is the defaults, so a 3.6 blob reads fine; bit 7 and LOOK 3 are cleared by
+  `set_check`), saved as the others are. A new look redraws the header and the status line as well as the page (`ui_head()` and `status_drawn`); the web test checks the status line.
+  ARP held for 0.7 s on this card (`ar_long` with `ui_gl2` on GLOBAL) puts the byte back to 0, redraws the whole screen and says SETTINGS RESET; on the first card the same hold still opens the ARP page. The card's title row says "ARP HELD: RESET".
+Checks: `tests/setui_test.c` (337 screens, and again in the ink and sand looks: the lifetimes of STAY, the splash height by WAVES, the contrast of every look, the notice time, CLEAR, the second card, the guard, the water by pitch, every
+ring answers), `tests/setapp_test.c` (the byte's ranges and `pl_turn`), `tests/sand_test.c` (WAVES shakes the sand more), `tests/web_test.mjs` (ENV clears, the card, a new look on the whole screen, saved and read again, HOLD keeps a bowl for 30 s, the notice).
+RAM: no change in `.bss` (89,664 bytes in the chip-rules build); the code grew by about 2 KB; the web build is about 340 KB (limit 448 KiB). **Not checked:** the time a frame takes on the chip.
+
 **The exhibition's bowls (3.2.2; the pool in 3.6),** in `firmware/src/setbowl.h`: in the exhibition (`ui_exh`, set while the piece's page is shown) the bowl picture is
 the same pool, and each ring the piece strikes puts its bowl in it while it sounds; the title and the numbers under the pool follow the ring struck last (`bw_lring`, set
 in `mo_strike`; `bw_exh_set` is each ring of the plan once, in pitch order, in the pool of memory), moving at most every 1.2 s; the page is drawn again when it
@@ -526,7 +549,7 @@ collected in each of the five modes (75 plans, the longest 29.9 s).
 ## Every button, page by page
 
 `docs/FM1-BUTTONS.md` says what every button, knob and key does on every page, with the page's screen and, beside each control,
-the symbol its chip carries there (24 cards, as pictures in `docs/fm1-buttons/`). It is made by `tools/gen_buttons.py` and not
+the symbol its chip carries there (30 cards, as pictures in `docs/fm1-buttons/`). `docs/USER-GUIDE.md` is the same pages inside a user guide for the whole firmware (install, the first minute, the tasks people do most, the settings, standby and saving, trouble, words); `tools/gen_userguide.py` makes it from the same tables. It is made by `tools/gen_buttons.py` and not
 edited by hand. Its chips are checked against the screens' code: `--check` finds the six chips of each card (K1 to K4, SEL, ENV)
 in a `ui_hint(...)` call in `setui.h` or `settools.h`, and finds every symbol it names in `tools/gen_glyphs.py`. The sentences
 are not checked by a machine: they come from reading `dinghy.c`, and none of it has been run on an FM-1. A tap of HOME, EDIT,
@@ -641,12 +664,14 @@ release, use the GitHub CLI while signed in: `gh release download v2.5 --pattern
 
 1. First save what you want to keep on the FM-1. The way back to the official firmware is always there: the
    Firmware Hub's **Back to official V15**, or hold **OCT-** while switching on (USB rescue: no sound, only the updater).
-2. Install over USB with Dinghy's installer, which asks before it writes:
+2. Install it. **In a browser (3.7),** open `fm1-install-X.Y.Z.html` from the release in Chrome or Edge on a computer: Find my FM-1, Install. Nothing to set up (no Python, no
+   driver, no terminal); the page has the package inside, and it checks it before it sends anything. **From a Mac or Linux terminal, one command** that makes its own
+   Python environment the first time and asks before it writes:
    ```
-   pip3 install mido python-rtmidi
-   python3 tools/fm1_install.py dinghy-2.0.fwsc
+   sh tools/fm1_install.sh dinghy-3.7.0.fwsc
    ```
-   `python3 tools/fm1_install.py --info` says what runs on the connected FM-1.
+   `sh tools/fm1_install.sh --info` says what runs on the connected FM-1. (The older way, `pip3 install mido python-rtmidi` and `python3 tools/fm1_install.py dinghy-3.7.0.fwsc`,
+   is what the script does for you.) **From the source, in one command:** `sh tools/release.sh 3.7.0` checks, pushes, waits for GitHub's build, checks the package's hash and installs it.
 3. Look at the first screen: Control, 12 rings kept, with the spread of the set in cents. Play the first key, then press
    `ARP` and play it again: it should be a left-out ring, one of 188. Press PLAY, then HOME and PRESETS through the four ways, then SAVE for the label.
 4. At the right of the bottom row is a bar of eight segments: how much of each 5.8 ms audio block the sound takes, about 12%
@@ -723,7 +748,7 @@ On a computer (each is a script in `tests/`; the release workflow runs them):
   width, touches the screen's edge, or goes over the title and status lines.
 - **The button reference.** `python3 tools/gen_buttons.py --check`: every card's K1 to K4, SEL and ENV chips are the
   ones a `ui_hint(...)` call in the source draws (a wrong chip is caught: tried by changing one), every symbol named exists, and
-  `docs/FM1-BUTTONS.md` is what the generator makes. The 24 pictures are 480 by 480 and every symbol has a word. What no machine checks: that the sentences say
+  `docs/FM1-BUTTONS.md` is what the generator makes. `python3 tools/gen_userguide.py --check`: `docs/USER-GUIDE.md` is what the generator makes, every card is in a group once, every picture it names exists, and no dash stands in it. The 30 pictures are 480 by 480 and every symbol has a word. What no machine checks: that the sentences say
   what `dinghy.c` does (they were written from reading it).
 - **The pictures on the site are the pictures on the FM-1.** `tests/viz_parity.py` draws 23 cases (bowl, plate, fade, spectrum,
   many rings and settings) in C and in JavaScript and compares every pixel: 356,622 pixels, 0 pictures differ. It also

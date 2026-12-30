@@ -258,6 +258,17 @@ int main(void)
         CK("and none past a short track's end", trk_member(0, 12) == 0 && trk_member(1, 40) == 0 && trk_member(2, 60) == 0 && trk_member(3, 199) == &xl[3].m[199] && trk_member(3, -1) == 0);
         CK("the key under note 53 in bank 0 is member 0, in bank 7 member 189", member_of(53) == 0 && (set.bank = 7, member_of(53) == 189));
         set.bank = 0;
+        {
+            uint32_t was_chord = set.hands.chord, was_mode = set.voice.mode, c_set = 0, c_free = 0, bells_tr, bells_mute, bells_one, bells_free;
+            set.trk_keys = 1; bells_tr = kb_bells(); set.trk_mute = 1u << 3; bells_mute = kb_bells(); set.trk_mute = 0;
+            set.trk_keys = 0; set.hands.chord = 0; set.voice.mode = 0; bells_one = kb_bells();
+            set.voice.mode = 1; bells_free = kb_bells(); set.voice.mode = 0;
+            for (w = 1; w < 8u; w++) { uint32_t b; set.hands.chord = (uint8_t)w; b = kb_bells(); if (b > 1u && b <= 4u) c_set++; set.voice.mode = 1; b = kb_bells(); if (b > 1u && b <= 4u) c_free++; set.voice.mode = 0; }
+            set.hands.chord = (uint8_t)was_chord; set.voice.mode = (uint8_t)was_mode; set.trk_keys = 1;
+            CK("one key, one bell: with no chord and the keys on the set (or free), one", bells_one == 1u && bells_free == 1u, "%u %u", bells_one, bells_free);
+            CK("the keys on the tracks: one bell for every track that sounds, a muted track's none", bells_tr == 4u && bells_mute == 3u, "%u %u", bells_tr, bells_mute);
+            CK("every chord strikes two to four bells at most, and the status line counts them", c_set == 7u && c_free == 7u, "%u %u", c_set, c_free);
+        }
 
         set.trk_mute = 1u << 3;
         CK("muting the longest: the keys reach the next longest (60: 3 banks)", trk_count() == 3u && key_total() == 60u && banks() == 3u, "%u members", key_total());
@@ -418,6 +429,30 @@ int main(void)
         set = keep;
     }
 
+
+    {   /* 3.7: the pool's personal settings are one byte (the old pad): defaults from an old blob, in range from noise, kept when saved, and pl_turn moves each of them */
+        set_t keep = set;
+        uint32_t ok = 1, i2;
+        set_defaults();
+        CK("a fresh start: STAY auto, WAVES normal, LOOK teal, NOTICE normal", set.pool == 0u && PL_STAY(set.pool) == 0u && PL_WAVES(set.pool) == 0u && PL_LOOK(set.pool) == 0u && !PL_NOTICE(set.pool));
+        for (i2 = 0; i2 < 256u; i2++) { set.pool = (uint8_t)i2; set_check(); if ((set.pool & 0x80u) || PL_LOOK(set.pool) > 2u) ok = 0; }
+        CK("every byte the flash can hold comes out as a legal setting (no bit 7, LOOK 0 to 2)", ok);
+        set.pool = 0x55u; set_check();
+        CK("a legal byte is left as it is", set.pool == 0x55u);
+        set_defaults(); set.pool = (uint8_t)(2u | 3u << 2 | 2u << 4 | 1u << 6);
+        fake_save(&set, sizeof set); set_defaults(); set_read(fake_load);
+        CK("a saved byte comes back", set.pool == (uint8_t)(2u | 3u << 2 | 2u << 4 | 1u << 6), "%02x", set.pool);
+        set_defaults(); set.pool = 0;
+        pl_turn(0, 1);  CK("K1 up: STAY auto goes to long (short, auto, long, hold on the knob)", PL_STAY(set.pool) == 2u);
+        pl_turn(0, 1);  CK("K1 up again: hold", PL_STAY(set.pool) == 3u);
+        pl_turn(0, 1);  CK("and it stops there", PL_STAY(set.pool) == 3u);
+        pl_turn(0, -3); CK("K1 down: short", PL_STAY(set.pool) == 1u);
+        pl_turn(2, 3);  CK("K2 up: WAVES wild", PL_WAVES(set.pool) == 3u && PL_STAY(set.pool) == 1u);
+        pl_turn(2, -9); CK("K2 down: calm, and STAY is untouched", PL_WAVES(set.pool) == 1u && PL_STAY(set.pool) == 1u);
+        CK("WAVES as stored (normal, calm, strong, wild) gives the water and the sand 4, 2, 6, 8 quarters", PL_WV[0] == 4u && PL_WV[1] == 2u && PL_WV[2] == 6u && PL_WV[3] == 8u);
+        set.pool = 0x40u; CK("bit 6 is NOTICE and nothing else", PL_NOTICE(set.pool) == 1u && PL_STAY(set.pool) == 0u && PL_WAVES(set.pool) == 0u && PL_LOOK(set.pool) == 0u);
+        set = keep;
+    }
 
     {   /* 3.3: the SHAPE bytes, and the settings 3.0 to 3.2.2 saved */
         set_t keep = set;

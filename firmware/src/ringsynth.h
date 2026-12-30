@@ -75,7 +75,7 @@ typedef struct {
     uint32_t step[RS_NP], ph[RS_NP], a[RS_NP], loss[RS_NP];
     uint32_t age, env, att_inc;                 /* env: the attack's rise so far, Q16 (65536 once it is up) */
     uint16_t tag, hold;                         /* hold: blocks since the strike (stops at 65535), what the bloom runs on */
-    uint8_t live, released, fade, has_pend, damp, pc, sus, rel, bl, gs;
+    uint8_t live, released, fade, has_pend, damp, pc, sus, rel, bl, gs, ring;     /* (ring: which ring it rings, for the screens: it sits in what the struct would pad) */
     int32_t gl;                                 /* glide: how far the pitch is from where it is going, as a ratio less 65536 (Q16); 0 once it has arrived */
     rs_ev pend;
 } rs_voice;
@@ -204,6 +204,7 @@ static void rs_init_voice(rs_voice *v, const rs_ev *e)
     v->released = 0;
     v->fade = 0;
     v->has_pend = 0;
+    v->ring = (uint8_t)(e->ring < RS_NRINGS ? e->ring : 0u);
     v->age = ++rs_age;
     v->live = 1;
 }
@@ -281,6 +282,19 @@ static uint32_t rs_alive(void)                  /* bit v: voice v still rings (f
     for (i = 0; i < RS_NV; i++)
         if (rs_v[i].live) m |= 1u << i;
     return m;
+}
+
+/* how loud a ring sounds now: its loudest partial over the voices that ring it, 0 when none does (a partial counts as gone at 4, the
+ * strongest strike is near 65535). The bowl page follows it, so a bowl stays while its ring can be heard and goes when it cannot. */
+static uint32_t rs_ring_level(uint32_t ring)
+{
+    uint32_t i, p, m = 0;
+    for (i = 0; i < RS_NV; i++) {
+        if (!rs_v[i].live || rs_v[i].fade || rs_v[i].ring != ring) continue;
+        for (p = 0; p < RS_NP; p++) if (rs_v[i].a[p] > m) m = rs_v[i].a[p];
+    }
+    m >>= 15;
+    return m > 65535u ? 65535u : m;
 }
 
 static uint32_t rs_partials(void)               /* partials sounding now (for the screen) */

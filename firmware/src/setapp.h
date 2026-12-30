@@ -23,12 +23,24 @@
 #define SET_STARTS 20u                          /* the pages it can open on: the page picker's list (setui.h checks they agree) */
 #define SET_SLEEPS 6u
 static const uint16_t SET_SLEEP_S[SET_SLEEPS] = {0, 60, 120, 300, 600, 1800};   /* quiet seconds before the screen sleeps: never, 1, 2, 5, 10, 30 minutes */
+/* the personal settings (3.7), one saved byte (what was spare before: a saved 3.6 blob has 0 there, which is every default below). They are the
+ * whole instrument's, not one page's: LOOK colours every screen, STAY is how long a ring stays shown (its bowl in the pool, its bars on the bars
+ * picture), NOTICES is how long a message stays on every page, WAVES is how high the water rises.
+ * bits 0..1 STAY: 0 until the ring is 40 dB down, 1 30 dB (short), 2 60 dB (long), 3 until it is cleared (the bars take it as long)
+ * bits 2..3 WAVES: 0 normal, 1 calm, 2 strong, 3 wild; bits 4..5 LOOK: 0 teal, 1 ink, 2 sand; bit 6 NOTICES: 1 the messages stay twice as long
+ * (bit 7 is always 0). The knobs turn STAY and WAVES through PL_ORD (short, auto, long, hold and calm, normal, strong, wild: 1, 0, 2, 3 stored; its own inverse). */
+#define PL_STAY(p) ((uint32_t)(p) & 3u)
+#define PL_WAVES(p) ((uint32_t)(p) >> 2 & 3u)
+#define PL_LOOK(p) ((uint32_t)(p) >> 4 & 3u)
+#define PL_NOTICE(p) ((uint32_t)(p) >> 6 & 1u)
+static const uint8_t PL_ORD[4] = {1, 0, 2, 3};
+static const uint8_t PL_WV[4] = {4, 2, 6, 8};                    /* how lively the water and the sand are by WAVES as stored (normal, calm, strong, wild), in quarters */
 #define PAGE_NOTE0 53u                          /* key 0 = F3: the first key of a bank */
 #define BANK_KEYS 27u
 
 typedef struct {
     uint8_t ver, bank, ch, sync_int, tempo, click, link, way;
-    uint8_t heard, dscale, level, damp, listen, left_out, made, pad;   /* made: bit w = way w is collected */
+    uint8_t heard, dscale, level, damp, listen, left_out, made, pool;   /* made: bit w = way w is collected; pool: the personal settings (3.7), see PL_ below */
     uint8_t trk_lvl[TRACKS];                    /* the tracks (the four collected sets, and the left-out): each one's level, 0..8 */
     uint8_t trk_mute, trk_solo;                 /* bit w: track w is muted / soloed */
     uint8_t trk_keys;                           /* 0 the keys play the working set, 1 they play every track that sounds */
@@ -47,6 +59,16 @@ typedef struct {
 #define SET_V10_SIZE 1284u                      /* what 3.0 to 3.2.2 saved: every byte of set_t before rx */
 typedef char set_tail_agrees[sizeof(set_t) - sizeof(rx_t) == SET_V10_SIZE ? 1 : -1];
 static set_t set;
+static uint32_t pl_turn(uint32_t shift, int32_t e)      /* the choice at this shift (0 STAY, 2 WAVES), turned by e: it stops at its ends; says whether it moved */
+{
+    int32_t c = (int32_t)PL_ORD[set.pool >> shift & 3u] + e;
+    uint32_t v;
+    c = c < 0 ? 0 : c > 3 ? 3 : c;
+    v = PL_ORD[c];
+    if (v == (set.pool >> shift & 3u)) return 0;
+    set.pool = (uint8_t)((set.pool & ~(3u << shift)) | v << shift);
+    return 1;
+}
 
 static uint8_t by_pitch[SM_N];                  /* ring numbers, lowest pitch first */
 static uint16_t chart_x[SM_N];                  /* where each ring sits on the strip chart (0..231), by log pitch */
@@ -136,6 +158,8 @@ static void set_check(void)
     if (set.level > 11u) set.level = 8;
     if (set.listen >= MODES) set.listen = 0;
     set.made &= 15u; set.demo &= 1u;
+    set.pool &= 0x7Fu;
+    if (PL_LOOK(set.pool) > 2u) set.pool &= (uint8_t)~0x30u;
     if (set.start >= SET_STARTS) set.start = 0;
     if (set.sleep >= SET_SLEEPS) set.sleep = 0;
     for (i = 0; i < TRACKS; i++) if (set.trk_lvl[i] > 8u) set.trk_lvl[i] = 6;
@@ -238,6 +262,19 @@ static const sp_mem *trk_member(uint32_t w, int32_t idx)   /* the member a key's
 static const sp_mem *trk_loop_member(uint32_t w, uint32_t step)   /* what track w sounds on a loop's step: its set, lowest to highest, round */
 {
     return trk_audible(w) ? &xl[w].m[step % xl[w].n] : 0;
+}
+/* how many bells one key strikes now: 1 unless the chord is on, or the keys are on the tracks (then one for every track that
+ * sounds). The status line shows it when it is more than one, so a key that strikes several is never a surprise. */
+static uint32_t kb_bells(void)
+{
+    uint32_t w, n = 0, idx[3];
+    int32_t ex[3];
+    if (set.voice.mode) return 1u + hd_extras_free(&set.hands, ex);
+    if (set.trk_keys) {
+        for (w = 0; w < TRACKS; w++) if (trk_member(w, 0)) n++;
+        return n ? n : 1u;
+    }
+    return 1u + hd_extras_set(&set.hands, 0u, list.n, idx);
 }
 static uint32_t trk_level_step(uint32_t w, int32_t d)
 {

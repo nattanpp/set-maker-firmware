@@ -148,7 +148,7 @@ static int32_t sd_field(const sd_t *s, int32_t sx, int32_t sy, int32_t R2)
  * the hop and the longer it is. It lands only if the plate moves less there, or not much more than here (the more it moves, the
  * more more it allows), so grains leave the parts that move, slide along into the parts that rest, and stay: a grain on a rest
  * line hardly ever hops, and where it does it comes back. */
-static void sd_step(sd_t *s)
+static void sd_step(sd_t *s, uint32_t gain)
 {
     uint32_t i;
     int32_t R2 = SD_S - 2;
@@ -160,6 +160,7 @@ static void sd_step(sd_t *s)
         if (a < 0) a = -a;
         if (a > 8191) a = 8191;
         mag = (a * s->level) >> 8;                              /* 0 to 8160 */
+        mag = mag * (int32_t)gain >> 2;                         /* (gain, in quarters: 4 is as it was; the personal settings' WAVES: 2 calm, 6 strong, 8 wild) */
         r = sd_rand(s);
         if ((int32_t)(r & 4095u) >= (mag * mag) >> 8) continue; /* it stays where it is */
         st = 1 + (mag >> 7);

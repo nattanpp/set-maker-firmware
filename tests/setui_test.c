@@ -9,6 +9,7 @@
  * Writes build/ui-NN-name.ppm and prints, for each screen, the widest line of text it drew in pixels (240 is the edge). */
 #include <stdint.h>
 #include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -65,11 +66,13 @@ static void shot(const char *base, const char *name)
     fclose(f);
 }
 static unsigned bad;
+static uint32_t test_look;                       /* argv[2]: draw every page in this look (0 teal, 1 ink, 2 sand); 0 leaves the settings as each block has them */
 static uint32_t shot_cpu = 37;                  /* (the CPU figure on the status line; 0 leaves it out: the site's screens carry no figure that was not measured) */
 static void page(const char *base, const char *name, uint32_t pg)
 {
     uint16_t head[240 * 24];
     uint32_t i;
+    if (test_look) set.pool = (uint8_t)((set.pool & ~0x30u) | test_look << 4);
     ui_page = pg;
     palette_set(0);
     ui_head();
@@ -103,6 +106,30 @@ int main(int argc, char **argv)
     set_defaults();
     recompute();
     ex_refresh();
+    test_look = argc > 2 ? (uint32_t)atoi(argv[2]) % 3u : 0u;
+    if (test_look == 0u) {                      /* THE LOOKS (3.7): every look is readable, and the looks are three different ones */
+        static const char *const LNAME[3] = {"teal", "ink", "sand"};
+        static const char *const CNAME[11] = {"BG", "INK", "TXT", "MID", "OFF", "ACC", "ACT", "BAR", "TINT", "RIM", "PLATE"};
+        static const double MIN[11] = {0, 7.0, 7.0, 6.0, 4.0, 3.0, 4.5, 1.0, 1.0, 2.0, 1.0};      /* the least contrast each colour has on that look's paper */
+        uint32_t l, c, n0 = bad;
+        for (l = 0; l < 3u; l++) {
+            double Lbg;
+            for (c = 0; c < 11u; c++) {
+                uint16_t q = UI_LOOK[l][c];
+                double ch[3] = {(double)(q >> 11) * 255.0 / 31.0, (double)(q >> 5 & 63u) * 255.0 / 63.0, (double)(q & 31u) * 255.0 / 31.0}, Lc = 0, ratio;
+                uint32_t k2;
+                static const double W[3] = {0.2126, 0.7152, 0.0722};
+                for (k2 = 0; k2 < 3u; k2++) { double s = ch[k2] / 255.0; s = s <= 0.03928 ? s / 12.92 : pow((s + 0.055) / 1.055, 2.4); Lc += W[k2] * s; }
+                if (c == 0u) { Lbg = Lc; continue; }
+                ratio = Lbg > Lc ? (Lbg + 0.05) / (Lc + 0.05) : (Lc + 0.05) / (Lbg + 0.05);
+                if (ratio < MIN[c]) { printf("FAIL look %s: %s has contrast %.2f on the paper, %.1f wanted\n", LNAME[l], CNAME[c], ratio, MIN[c]); bad++; }
+                if (c == 1u || c == 4u || c == 6u) printf("look %s %s %.1f  ", LNAME[l], CNAME[c], ratio);
+            }
+            printf("\n");
+        }
+        if (UI_LOOK[0][0] == UI_LOOK[2][0] || UI_LOOK[0][5] == UI_LOOK[1][5] || UI_LOOK[1][5] == UI_LOOK[2][5] || UI_LOOK[0][11] == UI_LOOK[2][11]) { printf("FAIL looks: two looks share a colour that tells them apart\n"); bad++; }
+        if (bad == n0) printf("looks: teal, ink and sand are readable on their own paper\n");
+    }
 
     for (w = 0; w < WAYS; w++) {                /* MAKE, each way */
         char n[24];
@@ -439,15 +466,20 @@ int main(int argc, char **argv)
         {
             static const uint32_t pickb[3] = {0, 3, 7};
             static uint16_t ab[240 * 240], rest[240 * 240];
-            uint32_t q, x2, y2, f, i2, pk[3], npk = 0, ishort = 0, tshort = 99999u;
+            uint32_t q, x2, y2, f, i2, pk[3], npk = 0, ishort = 0, tshort = 99999u, ilong = 0, tlong = 0;
             mo_qr = rs_qw; bw_ring = 0xFFFFFFFFu; memset(bw_struck, 0, sizeof bw_struck); memset(bw_sl, 0, sizeof bw_sl); bw_wclear(); bw_scan = 0;
             way_pick(WAY_CONTROL); recompute(); ui_tone_view = 1; SILENCE();
-            for (i2 = 0; i2 < list.n; i2++) {                                 /* (three rings that ring long, and the one that rings the shortest) */
-                uint32_t Ti = bw_decay_ms(&RS_RINGS[list.m[i2].ring]);
-                if (Ti >= 3000u && npk < 3u && (npk == 0u || list.m[i2].ring != list.m[pk[npk - 1u]].ring)) pk[npk++] = i2;
-                if (Ti < tshort) { tshort = Ti; ishort = i2; }
+            for (i2 = 0; i2 < list.n && i2 < 40u; i2++) {                     /* (three rings that ring long, and the one that rings the shortest: as they sound, 40 dB down) */
+                uint32_t pk0, tk;
+                SILENCE(); STRIKE(&list.m[i2]); FEED(1);
+                pk0 = rs_ring_level(list.m[i2].ring);
+                for (tk = 1; tk < 400u; tk++) { FEED(9); if (rs_ring_level(list.m[i2].ring) * 100u < pk0) break; }
+                if (tk >= 40u && npk < 3u && (npk == 0u || list.m[i2].ring != list.m[pk[npk - 1u]].ring)) pk[npk++] = i2;
+                if (tk * 50u < tshort) { tshort = tk * 50u; ishort = i2; }
+                if (tk * 50u > tlong) { tlong = tk * 50u; ilong = i2; }
             }
-            if (npk < 3u) { printf("FAIL bowl: fewer than three rings ring for 3 s or more\n"); bad++; pk[0] = 3; pk[1] = 8; pk[2] = 12; }
+            SILENCE(); mo_qr = rs_qw;
+            if (npk < 3u) { printf("FAIL bowl: fewer than three rings that sound for 2 s or more\n"); bad++; pk[0] = 3; pk[1] = 8; pk[2] = 12; }
             for (q = 0; q < 3u; q++) {                                        /* the page at rest for three rings: the pool is flat and empty, the readout is for the ring under the cursor */
                 char nm[24];
                 uint32_t flat = 0, tot = 0, ledge = 0;
@@ -562,7 +594,7 @@ int main(int argc, char **argv)
                 ui_tone_i = pk[0]; fm1_ms += 2000u; page(base, "bowl-stack-pre", PG_TONE); TICKS(2);
                 for (i3 = 0; i3 < 3u; i3++) {
                     char nm[24];
-                    STRIKE(&list.m[pk[i3]]); TICKS(14);
+                    STRIKE(&list.m[pk[i3]]); TICKS(8);
                     if (bw_nsl_on() != i3 + 1u) { printf("FAIL bowl: %u rings struck one by one, %u bowls in the pool\n", i3 + 1u, bw_nsl_on()); bad++; }
                     snprintf(nm, sizeof nm, "bowl-stack-%u", i3 + 1u); shot(base, nm);
                 }
@@ -576,16 +608,16 @@ int main(int argc, char **argv)
             }
             SILENCE(); memset(bw_struck, 0, sizeof bw_struck); memset(bw_sl, 0, sizeof bw_sl); bw_wclear();
             {   /* LEAVING: a ring that dies away takes its bowl out of the pool and the others close up; the ones that ring stay */
-                uint32_t rl = list.m[ishort].ring, rk = list.m[pk[0]].ring;
+                uint32_t rl = list.m[ishort].ring, rk = list.m[ilong].ring;
                 int32_t c0, c1;
                 ui_tone_i = pk[0]; fm1_ms += 2000u; page(base, "bowl-leave-pre", PG_TONE); TICKS(2);
-                STRIKE(&list.m[ishort]); STRIKE(&list.m[pk[0]]); TICKS(6);
-                if (rl == rk) { printf("note: the shortest ring is the long one\n"); }
+                STRIKE(&list.m[ishort]); STRIKE(&list.m[ilong]); TICKS(6);
+                if (tlong < tshort + 2000u) { printf("FAIL bowl: no ring sounds 2 s longer than the shortest (%u, %u ms)\n", tshort, tlong); bad++; }
                 if (bw_nsl_on() != 2u) { printf("FAIL bowl: two rings struck, %u bowls\n", bw_nsl_on()); bad++; }
                 c0 = bw_find(rk) ? bw_find(rk)->cx16 : 0;
-                fm1_ms += tshort - 300u; TICKS(1); shot(base, "bowl-leaving-1");
+                TICKS((tshort - 300u) / 50u); TICKS(1); shot(base, "bowl-leaving-1");
                 TICKS(2); shot(base, "bowl-leaving-2");
-                TICKS(12);
+                TICKS(20);
                 if (bw_find(rl)) { printf("FAIL bowl: the short ring died away %u ms ago and its bowl is still in the pool\n", 1000u); bad++; }
                 if (!bw_find(rk) || bw_find(rk)->st != 1u) { printf("FAIL bowl: the long ring still rings and its bowl is gone\n"); bad++; }
                 c1 = bw_find(rk) ? bw_find(rk)->cx16 : 0;
@@ -594,15 +626,195 @@ int main(int argc, char **argv)
                 printf("leaving: the short ring's bowl is gone, the long ring's moved from x %d to x %d\n", (int)(c0 / 16), (int)(c1 / 16));
             }
             SILENCE(); memset(bw_struck, 0, sizeof bw_struck); memset(bw_sl, 0, sizeof bw_sl); bw_wclear();
+            {   /* THE BOWL FOLLOWS THE SOUND (3.7): a note held keeps its bowl past the ring's own decay time, and when it is let go the bowl leaves once the ring has faded;
+                 * the bowls are the big ones (half width 26 to 52, depth 20 to 46 at full size) */
+                uint32_t rr = list.m[ishort].ring, tk, held_ok = 1, gone = 0, big = 1, r2;
+                memset(bw_struck, 0, sizeof bw_struck); memset(bw_sl, 0, sizeof bw_sl); bw_wclear(); SILENCE(); mo_qr = rs_qw;
+                ui_tone_i = ishort; fm1_ms += 2000u; page(base, "bowl-held-pre", PG_TONE); TICKS(2);
+                rs_post_ex(1u, rr + 1u, 100u, rr, 65536u, set.heard, set.dscale, 0u, 0u, 0u, 8u, 0u, 0u);        /* (sustain 8: held at full strength) */
+                for (tk = 0; tk < 2u * tshort / 50u + 20u; tk++) { TICKS(1); if (!bw_find(rr) || bw_find(rr)->st != 1u) held_ok = 0; }
+                shot(base, "bowl-held");
+                rs_post(2u, rr + 1u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);                                                /* (let go) */
+                for (tk = 0; tk < tlong / 50u && !gone; tk++) { TICKS(1); if (!bw_find(rr)) gone = tk + 1u; }
+                if (!held_ok) { printf("FAIL bowl: a note held for twice the ring's time lost its bowl\n"); bad++; }
+                if (!gone || gone * 50u > tshort + 3000u) { printf("FAIL bowl: the held note was let go and its bowl is %s (%u ms)\n", gone ? "late" : "still there", gone * 50u); bad++; }
+                for (r2 = 0; r2 < RS_NRINGS; r2++) {
+                    bw_slot t3;
+                    bw_slot_set(&t3, r2, 1u, 256);
+                    if (t3.R < 26u || t3.R > 52u || t3.H < 20u || t3.H > 46u) big = 0;
+                }
+                if (!big) { printf("FAIL bowl: a bowl is outside 26..52 wide, 20..46 deep\n"); bad++; }
+                printf("held: the bowl stood while the note was held and left %u ms after it was let go; all %u bowls are 26..52 wide, 20..46 deep\n", gone * 50u, (unsigned)RS_NRINGS);
+            }
+            SILENCE(); memset(bw_struck, 0, sizeof bw_struck); memset(bw_sl, 0, sizeof bw_sl); bw_wclear();
+            {   /* THE WATER FOLLOWS THE NOTE (3.7): a low note pushes it slowly and splashes broad, a high one quickly and small; a free-mode octave moves it up */
+                uint32_t rlo = 0, rhi = 0, a, b2, mono = 1, pairs = 0, zc[2], w2, x3;
+                bw_slot sl[3];
+                for (a = 0; a < RS_NRINGS; a++) { if (RS_RINGS[a].mhz < RS_RINGS[rlo].mhz) rlo = a; if (RS_RINGS[a].mhz > RS_RINGS[rhi].mhz) rhi = a; }
+                bw_slot_set(&sl[0], rlo, 1u, 256); bw_slot_set(&sl[1], rhi, 1u, 256);
+                for (a = 0; a < RS_NRINGS; a += 7u) for (b2 = 0; b2 < RS_NRINGS; b2 += 11u) {
+                    bw_slot x1, x2;
+                    if (RS_RINGS[a].mhz >= RS_RINGS[b2].mhz) continue;
+                    bw_slot_set(&x1, a, 1u, 256); bw_slot_set(&x2, b2, 1u, 256);
+                    pairs++; if (x1.fq[0] > x2.fq[0]) mono = 0;
+                }
+                if (!(sl[0].pq < sl[1].pq && sl[0].fq[0] >= 700u && sl[1].fq[0] <= 6500u && sl[1].fq[0] > sl[0].fq[0] + 1500u && mono)) {
+                    printf("FAIL water: low ring pq %u at %u mHz, high ring pq %u at %u mHz, %u pairs in order: %u\n", sl[0].pq, sl[0].fq[0], sl[1].pq, sl[1].fq[0], pairs, mono); bad++;
+                }
+                for (w2 = 0; w2 < 2u; w2++) {                                 /* the waves themselves: more crests along the pool for the high note than for the low */
+                    uint32_t rg = w2 ? rhi : rlo, cr = 0;
+                    int32_t prev = 0;
+                    memset(bw_struck, 0, sizeof bw_struck); memset(bw_sl, 0, sizeof bw_sl); bw_wclear(); SILENCE(); mo_qr = rs_qw;
+                    ui_tone_i = 0; fm1_ms += 2000u; page(base, "water-pitch-pre", PG_TONE); TICKS(2);
+                    rs_post_ex(1u, rg + 1u, 127u, rg, 65536u, 1u, 2u, 0u, 0u, 0u, 8u, 0u, 0u);      /* (one partial, held: the push goes on at the note's own rate) */
+                    TICKS(50);
+                    {
+                        const int16_t *c = bw_cur();
+                        int32_t row = bw_srow(&bw_sl[0]) + 8;
+                        for (x3 = 2; x3 < BW_PW - 2u; x3++) {
+                            int32_t v = c[row * BW_PW + x3];
+                            if (v > 12) { if (prev < 0) cr++; prev = 1; } else if (v < -12) { if (prev > 0) cr++; prev = -1; }
+                        }
+                    }
+                    zc[w2] = cr;
+                    if (w2) { char nm[24]; snprintf(nm, sizeof nm, "water-high"); shot(base, nm); } else shot(base, "water-low");
+                }
+                if (!(zc[1] > zc[0] + 3u)) { printf("FAIL water: the crests along the pool: %u for the low note, %u for the high one\n", zc[0], zc[1]); bad++; }
+                {                                                             /* a free-mode octave up (ratio x2) moves the drive up */
+                    uint32_t rg = list.m[3].ring;
+                    bw_slot nom, up;
+                    memset(bw_sl, 0, sizeof bw_sl); SILENCE(); mo_qr = rs_qw;
+                    bw_slot_set(&nom, rg, 1u, 256);
+                    rs_post_ex(1u, rg + 1u, 100u, rg, 131072u, set.heard, set.dscale, 0u, 0u, 0u, 0u, 0u, 0u); FEED(2);
+                    bw_slot_set(&up, rg, 1u, 256);
+                    SILENCE();
+                    if (!(up.pq > nom.pq + 20u && up.fq[0] > nom.fq[0])) { printf("FAIL water: a free-mode octave up: pq %u to %u, rate %u to %u mHz\n", nom.pq, up.pq, nom.fq[0], up.fq[0]); bad++; }
+                    printf("water: pitch %u (%u mHz) to %u (%u mHz) over the ring range, %u crests low and %u high, an octave up moves pq %u to %u\n", sl[0].pq, sl[0].fq[0], sl[1].pq, sl[1].fq[0], zc[0], zc[1], nom.pq, up.pq);
+                }
+            }
+            SILENCE(); memset(bw_struck, 0, sizeof bw_struck); memset(bw_sl, 0, sizeof bw_sl); bw_wclear();
+            {   /* THE PERSONAL SETTINGS (3.7): STAY, WAVES, LOOK, NOTICE, and CLEAR */
+                uint32_t sv = set.pool, ring = list.m[3].ring, tl[4], st2, w2, bad0 = bad;
+                int32_t amp[4];
+                uint32_t px[3], l2;
+                /* STAY: how long the bowl of a struck ring stays, by the ticks it is there after the strike */
+                for (st2 = 0; st2 < 4u; st2++) {
+                    uint32_t t2 = 0, there = 1;
+                    set.pool = (uint8_t)(st2 == 1u ? 1u : st2 == 0u ? 0u : st2);          /* (stored: 0 auto, 1 short, 2 long, 3 hold) */
+                    memset(bw_struck, 0, sizeof bw_struck); memset(bw_sl, 0, sizeof bw_sl); bw_wclear(); SILENCE(); mo_qr = rs_qw;
+                    ui_tone_i = 0; fm1_ms += 2000u; if (st2 == 0u) page(base, "pool-stay-pre", PG_TONE); else ui_tone_live(); TICKS(2);
+                    rs_post_ex(1u, ring + 1u, 100u, ring, 65536u, set.heard, 2u, 0u, 0u, 0u, 0u, 0u, 0u);
+                    TICKS(4);
+                    while (there && t2 < 400u) { TICKS(1); t2++; there = bw_sl[0].st == 1u || bw_sl[1].st == 1u; }
+                    tl[st2] = t2;
+                }
+                set.pool = 3u;                                                           /* (hold: still there at 400 ticks, and after a visit to another page) */
+                ui_tone_view = 2; page(base, "pool-hold-away", PG_TONE); fm1_ms += 2000u; ui_tone_view = 1; page(base, "pool-hold-back", PG_TONE);
+                {
+                    uint32_t held = 0, i2;
+                    for (i2 = 0; i2 < BW_NS; i2++) held += bw_sl[i2].st == 1u && bw_sl[i2].ring == ring;
+                    if (!(tl[1] < tl[0] && tl[0] < tl[2] && tl[3] >= 400u && held == 1u)) {
+                        printf("FAIL stay: ticks short %u, auto %u, long %u, hold %u (still there after a visit: %u)\n", tl[1], tl[0], tl[2], tl[3], held); bad++;
+                    }
+                }
+                /* WAVES: the splash is calm < normal < strong < wild (stored 1 0 2 3) */
+                for (w2 = 0; w2 < 4u; w2++) {
+                    bw_slot s0;
+                    int32_t hi = 0;
+                    uint32_t x4, y4;
+                    set.pool = (uint8_t)(w2 << 2);
+                    memset(bw_sl, 0, sizeof bw_sl); bw_wclear(); bw_slot_set(&s0, ring, 1u, 256); s0.cx16 = 800;
+                    bw_sl[0] = s0;
+                    bw_seed(&bw_sl[0], 256u);
+                    for (y4 = 1; y4 < BW_PH - 1u; y4++) for (x4 = 1; x4 < BW_PW - 1u; x4++) { int32_t v = bw_cur()[y4 * BW_PW + x4]; if (v > hi) hi = v; }
+                    amp[w2] = hi;
+                }
+                if (!(amp[1] < amp[0] && amp[0] < amp[2] && amp[2] < amp[3])) { printf("FAIL waves: splash height normal %d, calm %d, strong %d, wild %d\n", amp[0], amp[1], amp[2], amp[3]); bad++; }
+                /* LOOK: the still water is the look's own colour, and each look is a different one */
+                for (l2 = 0; l2 < 3u; l2++) {
+                    set.pool = (uint8_t)(l2 << 4);
+                    memset(bw_sl, 0, sizeof bw_sl); bw_wclear();
+                    bw_pool_draw();
+                    px[l2] = cv_px[(2u * 40u) * (2u * BW_PW) + 2u * 50u];
+                }
+                if (!(px[0] != px[1] && px[1] != px[2] && px[0] != px[2] && px[0] == swap16(VZ_PACK(208, 233, 233)))) { printf("FAIL look: still water %04x %04x %04x\n", px[0], px[1], px[2]); bad++; }
+                for (l2 = 0; l2 < 3u; l2++) {                                  /* the three looks with three bowls in them, to be seen */
+                    static const char *const LN[3] = {"pool-look-teal", "pool-look-ink", "pool-look-sand"};
+                    set.pool = (uint8_t)(l2 << 4);
+                    memset(bw_struck, 0, sizeof bw_struck); memset(bw_sl, 0, sizeof bw_sl); bw_wclear(); SILENCE(); mo_qr = rs_qw;
+                    ui_tone_i = 0; fm1_ms += 2000u; ui_tone_live();
+                    TICKS(2); STRIKE(&list.m[3]); STRIKE(&list.m[9]); STRIKE(&list.m[14]); TICKS(30);
+                    page(base, LN[l2], PG_TONE);
+                }
+                /* STAY on the bars: the bars of a struck ring stay shown by the same setting (short 3/4 of the time, long and hold 3/2) */
+                {
+                    uint32_t ms0 = bw_decay_ms(&RS_RINGS[ring]), s0, s1, s2, s3;
+                    set.pool = 1u; s0 = bw_stay_ms(ms0);
+                    set.pool = 0u; s1 = bw_stay_ms(ms0);
+                    set.pool = 2u; s2 = bw_stay_ms(ms0);
+                    set.pool = 3u; s3 = bw_stay_ms(ms0);
+                    if (!(s0 < s1 && s1 < s2 && s2 == s3 && s1 == ms0)) { printf("FAIL stay on the bars: %u %u %u %u of %u ms\n", s0, s1, s2, s3, ms0); bad++; }
+                }
+                /* NOTICE: a note on the hint line stays twice as long on every page */
+                set.pool = 0u; { uint32_t a0 = msg_ms(); set.pool = 0x40u; if (!(a0 == 1800u && msg_ms() == 3600u)) { printf("FAIL notice: %u then %u ms\n", a0, msg_ms()); bad++; } }
+                /* the saved byte: every value stays inside its choices; a 3.6 blob (0) is the defaults */
+                set.pool = 0xFFu; set_check();
+                if (set.pool & 0x80u || PL_LOOK(set.pool) > 2u) { printf("FAIL pool byte: %02x after the check\n", set.pool); bad++; }
+                set.pool = 0u;
+                /* CLEAR: bowls gone, water still, nothing counted as struck */
+                memset(bw_struck, 0, sizeof bw_struck); memset(bw_sl, 0, sizeof bw_sl); bw_wclear(); SILENCE(); mo_qr = rs_qw;
+                ui_tone_i = 0; fm1_ms += 2000u; page(base, "pool-clear-pre", PG_TONE); TICKS(2);
+                STRIKE(&list.m[3]); STRIKE(&list.m[5]); STRIKE(&list.m[9]); TICKS(6);
+                {
+                    uint32_t i2, before = 0, after = 0, strikes = 0;
+                    for (i2 = 0; i2 < BW_NS; i2++) before += bw_sl[i2].st != 0u;
+                    page(base, "pool-clear-three", PG_TONE);
+                    SILENCE(); bw_clear(); mo_qr = rs_qw;
+                    page(base, "pool-cleared", PG_TONE);
+                    for (i2 = 0; i2 < BW_NS; i2++) after += bw_sl[i2].st != 0u;
+                    for (i2 = 0; i2 < RS_NRINGS; i2++) strikes += bw_struck[i2] != 0u;
+                    TICKS(6);
+                    for (i2 = 0; i2 < BW_NS; i2++) after += bw_sl[i2].st != 0u;
+                    if (!(before == 3u && after == 0u && strikes == 0u && !bw_live)) { printf("FAIL clear: bowls %u before, %u after, %u rings counted as struck, water moving %u\n", before, after, strikes, (unsigned)bw_live); bad++; }
+                    STRIKE(&list.m[3]); TICKS(4);
+                    for (i2 = 0, after = 0; i2 < BW_NS; i2++) after += bw_sl[i2].st == 1u;
+                    if (after != 1u) { printf("FAIL clear: a ring struck after it has %u bowls\n", after); bad++; }
+                }
+                set.pool = (uint8_t)sv; SILENCE(); memset(bw_struck, 0, sizeof bw_struck); memset(bw_sl, 0, sizeof bw_sl); bw_wclear();
+                printf("pool settings: stay %u < %u < %u < hold (ticks), splash %d %d %d %d, looks differ, bars follow stay, notices last twice as long, clear empties the pool%s\n", tl[1], tl[0], tl[2], amp[1], amp[0], amp[2], amp[3], bad == bad0 ? "" : " (SOME FAILED)");
+            }
+            {   /* THE FRAME-TIME GUARD (3.7): slow frames take steps away from the water, then the drawing; quick frames give them back */
+                uint32_t k2, s_fast, s_mid, s_slow, s_back, sk_slow, wt1, wt2, n1, n2, n3, n4, late;
+                bw_cost = 0; bw_slow = 0; bw_skip = 0;
+                for (k2 = 0; k2 < 12u; k2++) bw_guard(8u);
+                s_fast = bw_slow;
+                for (k2 = 0; k2 < 12u; k2++) bw_guard(30u);
+                s_mid = bw_slow;
+                for (k2 = 0; k2 < 12u; k2++) bw_guard(45u);
+                s_slow = bw_slow;
+                for (k2 = 0; k2 < 12u; k2++) bw_guard(75u);
+                sk_slow = bw_skip;
+                n1 = bw_due(1000u, 960u, &wt1); wt2 = 0; n2 = bw_due(2000u, 1000u, &wt2); late = wt2;      /* (slowest: one step, and a late frame does not catch up) */
+                for (k2 = 0; k2 < 20u; k2++) bw_guard(8u);
+                s_back = bw_slow;
+                n3 = bw_due(3000u, 2900u, &wt1); n4 = bw_due(3100u, 3050u, &wt2);              /* (quick again: three a frame at most, two for 50 ms) */
+                if (!(s_fast == 0u && s_mid == 1u && s_slow == 2u && sk_slow == 1u && n1 == 1u && n2 == 1u && late == 2000u && s_back == 0u && bw_skip == 0u && n3 == 3u && n4 == 2u)) {
+                    printf("FAIL guard: slow after fast %u, 30 ms %u, 45 ms %u, skip at 75 ms %u, steps %u %u (wt %u), back %u skip %u, steps %u %u\n", s_fast, s_mid, s_slow, sk_slow, n1, n2, late, s_back, (unsigned)bw_skip, n3, n4); bad++;
+                }
+                printf("guard: quick frames 0 taken off, 30 ms 1, 45 ms 2, 75 ms also every other frame, quick again 0; the steps a frame may take 3, then 1\n");
+                bw_cost = 0; bw_slow = 0; bw_skip = 0;
+            }
             {   /* TOO MANY: twelve rings struck together: eight bowls at most, scaled to fit the pool, and all of them go when the rings die away */
                 uint32_t i3, bad2 = 0, a, tmax = 0;
                 ui_tone_i = 3; fm1_ms += 2000u; page(base, "bowl-many-pre", PG_TONE); TICKS(2);
+                rs_budget = 400u;                                            /* (the voices' budget raised for this one: none of the twelve is cut short, and the eight places all fill) */
                 for (i3 = 0; i3 < 12u; i3++) { STRIKE(&list.m[i3]); if (bw_decay_ms(&RS_RINGS[list.m[i3].ring]) > tmax) tmax = bw_decay_ms(&RS_RINGS[list.m[i3].ring]); }
                 TICKS(14); shot(base, "bowl-many");
+                rs_budget = RS_PBUDGET;
                 if (bw_nsl_on() != 8u) { printf("FAIL bowl: twelve rings struck, %u bowls in the pool (8 wanted)\n", bw_nsl_on()); bad++; }
                 for (a = 0; a < BW_NS; a++) if (bw_sl[a].st && (bw_sl[a].cx16 / 16 - bw_sl[a].rd < 2 || bw_sl[a].cx16 / 16 + bw_sl[a].rd > BW_SW - 2 || bw_sl[a].rd < 2)) bad2++;
                 if (bad2) { printf("FAIL bowl: with eight bowls %u leave the pool or vanish\n", bad2); bad++; }
-                fm1_ms += tmax + 500u; TICKS(2);
+                TICKS((tmax + 500u) / 50u + 2u);
                 for (f = 0; f < 400u && (bw_live || bw_nsl_any()); f++) TICKS(1);
                 if (bw_nsl_any() || bw_live) { printf("FAIL bowl: after all the rings have died away the pool has %u bowls and the water moves (live %u, max %d)\n", bw_nsl_any(), (uint32_t)bw_live, (int)bw_mx); bad++; }
                 printf("many: eight bowls of twelve rings in the pool, all gone after %u ms\n", f * 50u);
@@ -613,7 +825,7 @@ int main(int argc, char **argv)
                 ui_tone_i = pk[0]; fm1_ms += 2000u; page(base, "bowl-redraw-pre", PG_TONE); TICKS(2);
                 STRIKE(&list.m[pk[0]]); STRIKE(&list.m[pk[1]]); TICKS(10);
                 page(base, "bowl-redraw", PG_TONE); kept = bw_nsl_on();
-                fm1_ms += 1000u;                                             /* (a second away from the page: no frames) */
+                FEED(180); fm1_ms += 1000u;                                   /* (a second away from the page: the sound goes on, no frames are drawn) */
                 page(base, "bowl-back", PG_TONE);
                 whole = bw_find(list.m[pk[0]].ring) && bw_find(list.m[pk[0]].ring)->f == 256 && bw_find(list.m[pk[1]].ring) && bw_find(list.m[pk[1]].ring)->f == 256;
                 if (kept != 2u || bw_nsl_on() != 2u || !whole) { printf("FAIL bowl: redrawn while two rings ring: %u bowls, after a second away %u (whole %u)\n", kept, bw_nsl_on(), whole); bad++; }
@@ -638,6 +850,37 @@ int main(int argc, char **argv)
                 if (d3 != 0u) { printf("FAIL fade: after the decay time %u pixels differ from the plain picture\n", d3); bad++; }
                 printf("fade: the picture is struck: %u pixels differ at 0.3 s, the cursor moves %u pixels in 1.5 s, plain again after (%u differ)\n", d1, d2, d3);
                 ui_tone_view = 1; bw_struck[list.m[3].ring] = 0u;
+            }
+            {   /* EVERY RING (3.7): a ring that is not the one under the cursor is struck, and every picture shows it; the decay picture cuts into bands, one for each ring */
+                static uint16_t plain[240 * 240];
+                uint32_t v, fy, fx, dv[8], okv = 1, A = 3, B = 9, C2 = 14, nbands, nafter, dpl = 0, T2;
+                for (v = 0; v < 8u; v++) {
+                    uint32_t d = 0;
+                    memset(bw_struck, 0, sizeof bw_struck); memset(bw_sl, 0, sizeof bw_sl); bw_wclear(); SILENCE(); mo_qr = rs_qw; ui_sc_hold = 0; wf_ready = 0; ob_ready = 0;
+                    ui_tone_i = A; ui_tone_view = v; fm1_ms += 20000u; page(base, "every-pre", PG_TONE); TICKS(6);
+                    memcpy(ab, fb, sizeof ab);
+                    STRIKE(&list.m[B]); TICKS(8);
+                    for (fy = 44; fy < 170u; fy++) for (fx = 8; fx < 232u; fx++) d += ab[fy * 240u + fx] != fb[fy * 240u + fx];
+                    dv[v] = d;
+                    if (d < 60u) okv = 0;
+                    { char nm[24]; snprintf(nm, sizeof nm, "every-view-%u", v); shot(base, nm); }
+                }
+                if (!okv) { printf("FAIL every ring: a ring that is not under the cursor was struck and a picture hardly moved: %u %u %u %u %u %u %u %u pixels\n", dv[0], dv[1], dv[2], dv[3], dv[4], dv[5], dv[6], dv[7]); bad++; }
+                /* the bands: the ring under the cursor is silent, two others ring */
+                memset(bw_struck, 0, sizeof bw_struck); SILENCE(); mo_qr = rs_qw; ui_sc_hold = 0;
+                ui_tone_i = A; ui_tone_view = 2; fm1_ms += 20000u; page(base, "bands-pre", PG_TONE); TICKS(4);
+                memcpy(plain, fb, sizeof plain);
+                STRIKE(&list.m[B]); STRIKE(&list.m[C2]); TICKS(6); shot(base, "bands-3");
+                nbands = ui_fb_n;
+                T2 = (uint32_t)RS_RINGS[list.m[B].ring].decay_cs * 10u;
+                if ((uint32_t)RS_RINGS[list.m[C2].ring].decay_cs * 10u > T2) T2 = (uint32_t)RS_RINGS[list.m[C2].ring].decay_cs * 10u;
+                TICKS(T2 / 100u); shot(base, "bands-3-later");
+                TICKS(T2 / 100u + 8u);
+                nafter = ui_fb_n;
+                for (fy = 44; fy < 124u; fy++) for (fx = 8; fx < 232u; fx++) dpl += plain[fy * 240u + fx] != fb[fy * 240u + fx];
+                if (nbands != 3u || nafter != 1u || dpl != 0u) { printf("FAIL every ring: the decay picture had %u bands while two other rings rang, %u after, %u pixels off the plain picture\n", nbands, nafter, dpl); bad++; }
+                printf("every ring: pictures moved by %u %u %u %u %u %u %u %u pixels, the decay picture had %u bands and is plain again after (%u pixels off)\n", dv[0], dv[1], dv[2], dv[3], dv[4], dv[5], dv[6], dv[7], nbands, dpl);
+                ui_tone_view = 1; memset(bw_struck, 0, sizeof bw_struck); SILENCE();
             }
             if (getenv("FD_SEQ")) {                                     /* (the decay picture struck, a picture every 100 ms: for looking at, not a check) */
                 uint32_t f;
@@ -737,6 +980,17 @@ int main(int argc, char **argv)
             ui_status(shot_cpu);
             shot(base, nm);
         }
+        {                                       /* the status line counts the bells a key strikes (3.7): nothing for one, x2 and more for a chord or the tracks */
+            uint32_t was_chord = set.hands.chord, was_keys = set.trk_keys, was_mode = set.voice.mode, i, j, one = 0, many = 0;
+            set.voice.mode = 0; set.trk_keys = 0; set.hands.chord = 0;
+            lcd_fill(0, 216, 240, 24, C_BG); ui_status(shot_cpu);
+            for (j = 222; j < 238; j++) for (i = 52; i < 72; i++) one += fb[j * 240u + i] != C_BG;
+            set.hands.chord = 2;
+            lcd_fill(0, 216, 240, 24, C_BG); ui_status(shot_cpu);
+            for (j = 222; j < 238; j++) for (i = 52; i < 72; i++) many += fb[j * 240u + i] != C_BG;
+            set.hands.chord = (uint8_t)was_chord; set.trk_keys = (uint8_t)was_keys; set.voice.mode = (uint8_t)was_mode;
+            if (!(one == 0 && many >= 12)) { printf("FAIL status chip: %u pixels with one bell, %u with a chord\n", one, many); bad++; }
+        }
         {                                       /* the start-up screen (empty bar, half, full) and the standby screen (3.0.1) */
             static const uint32_t ST[3] = {0u, 4u, 8u};
             char nm[24];
@@ -828,6 +1082,14 @@ int main(int argc, char **argv)
         page(base, "hands-free-glide", PG_HANDS);
         hd_defaults(h); latch[1] = 0; set.voice.mode = (uint8_t)keep_mode; ui_hd_row = 0;
         set.level = 3; page(base, "global-level", PG_GLOBAL); set.level = 8;
+        {   /* the second card (3.7): the pool's personal settings, as they come and as one person might set them */
+            uint32_t sv = set.pool;
+            ui_gl2 = 1;
+            set.pool = 0; page(base, "global-pool-default", PG_GLOBAL);
+            set.pool = (uint8_t)(2u | 3u << 2 | 2u << 4 | 1u << 6); page(base, "global-pool-custom", PG_GLOBAL);
+            set.pool = (uint8_t)(1u | 1u << 2 | 1u << 4); page(base, "global-pool-calm-ink", PG_GLOBAL);
+            ui_gl2 = 0; set.pool = (uint8_t)sv;
+        }
     }
     {                                           /* ARP and STEPS (3.0): off; an arpeggio on three keys held on; the free mode; a pattern stopped, running, written to */
         rh_t *h = &set.rhythm;

@@ -59,7 +59,7 @@ CARDS = [
         ("F3 + G5", "stop", "The lowest and the highest key together: silence. Every ring, loop and the clock stop."),
         ("OCT- OCT+", "bank", "The bank of 27 keys, down or up: the keys play the next 27 rings. Both together: the first bank. In the free mode (VOICE) they are the octave instead, and both together are the middle."),
         ("PLAY", "play", "Play the set, or stop. EXHIBITION: all four sets together. TRACKS and LANES: the loops. GLOBAL: the clock."),
-        ("ARP", "left", "Tap: hear the rings the set left out; again: back to the set (not on GLOBAL). On the ARP page: the arpeggio on or off; on the STEPS page: the dice. Held 0.7 s: the ARP page; held again: STEPS; held again: SHAPE; held again: KEEP; held again: back to where you were."),
+        ("ARP", "left", "Tap: hear the rings the set left out; again: back to the set (on GLOBAL it is the second card instead). On the ARP page: the arpeggio on or off; on the STEPS page: the dice. Held 0.7 s: the ARP page; held again: STEPS; held again: SHAPE; held again: KEEP; held again: back to where you were."),
         ("REC", "collect", "Collect this way's set in the exhibition. On GLOBAL: tap the tempo. On STEPS: write. On KEEP: record."),
         ("K3", "cutoff", "The brightness, which is the filter's cutoff (the same one VOICE shows), on every page except FX (echo), VOICE (cutoff itself), LFO (the second LFO's rate), TOUCH (bloom), SCULPT (the light's depth), HANDS (glide), ARP (range), STEPS (gate) and GLOBAL (tempo). Each turn says BRIGHTNESS and the percent. From fully open, turn it down to close a low-pass; turn it up to open it again. It is never the volume: the panel's MASTER knob is that, and the software level is on GLOBAL (ALGORITHM)."),
     ], "OCT- and OCT+ lit while there is a bank (or, in the free mode, an octave) that way; ARP lit while you hear what the set left out, while the arpeggio runs, and on the ARP, STEPS, SHAPE and KEEP pages; REC lit when this way's set is collected (on KEEP: while a take or an overdub is recorded); PLAY lit while sound plays and blinking on the beat while the clock runs; each key glows where it has a ring and brightly while that ring sounds."),
@@ -130,7 +130,7 @@ CARDS = [
         ("K3", "cutoff", "Brightness: the filter's cutoff (see VOICE)."),
         ("K4", "damp", "Damping, on or off."),
         ("SEL", "strike", "Tap: strike the ring. Held with a key: the cursor goes to that ring. Held 0.7 s: pin it (again: let it go)."),
-        ("ENV", "asone", "Play the set as one; again: stop."),
+        ("ENV", "asone", "On the bowl picture: clear every bell (every bowl leaves the pool, every ring is silenced, the water stays and stills; the chip says STOP). On the other pictures: play the set as one; again: stop."),
         ("EDIT", "tone", "Again: the next picture. Held 0.7 s: the scope."),
         ("FX", None, "Held: partials, decay and damping back to where they started."),
     ]),
@@ -328,7 +328,7 @@ CARDS = [
         ("PLAY", "play", "Play the set, to hear them."),
         ("FX", None, "Tap: back to the page you came from. Held: every effect off."),
     ]),
-    ("global", "GLOBAL", "global", "global-everything", "OCT- and OCT+ lit while the sleep can go shorter or longer.", [
+    ("global", "GLOBAL", "global", "global-everything", "OCT- and OCT+ lit while the sleep can go shorter or longer; ARP lit on the second card.", [
         ("ALGORITHM", None, "The software level, 0 to 11 (8 is the sound as it is, 11 is 1.9 times); the bar beside the click. It is the only place the level is. The panel's MASTER knob is the volume."),
         ("SELECT", None, "START: the page the FM-1 opens on at power-on (any of the twenty of the page picker; MAKE as it comes). It is on the last row, beside SLEEP."),
         ("OCT- OCT+", None, "SLEEP: how long it is left alone before the screen goes to the standby by itself (off, 1, 2, 5, 10 or 30 minutes). Any touch wakes it, and only wakes it. It does not begin while anything plays, sounds or the exhibition runs. They are the keys' banks on every other page."),
@@ -336,6 +336,7 @@ CARDS = [
         ("K2", "sync", "Tempo from here (INT), or from the clock that comes in (AUTO)."),
         ("K3", "tempo", "The tempo, 40 to 240 BPM."),
         ("K4", "click", "The click, on or off."),
+        ("ARP", "left", "Tap: the second card, the personal settings (the next page of this guide); again: back. Held on the second card: all four settings back as they came."),
         ("SEL", "link", "The VIBE FM link: off; on (the FM-1 sounds and its panel also goes out as controls); control (only a controller for the VIBE FM, no sound of its own; OCT- and OCT+ held for a second come back)."),
         ("ENV", "demo", "Exhibition mode, on or off. On: left alone for a minute (no key, button, knob or MIDI), the FM-1 plays the collected sets, piece after piece, each in the next way of listening. The first piece (and every odd one) is on the bowl picture of TONE: the pool, with the bowl of each ring the piece strikes in it while it sounds, and the title on the ring struck last; the others are on the sand. Any touch stops it, and that touch only wakes it; the page you were on comes back."),
         ("REC", "tempo", "Tap the tempo."),
@@ -347,13 +348,34 @@ CARDS = [
         ("ALGORITHM", None, "The same."),
         ("LFO", "help", "Held 0.7 s: back to MAKE."),
     ]),
+    ("global-settings", "GLOBAL: personal settings", "global", "global-pool-default", "ARP lit while this card shows.", [
+        ("ARP", "left", "Tap on GLOBAL: flip between its two cards. Held for 0.7 s on this card: STAY, WAVES, LOOK and NOTICE all back as they came (the reset). On the first card a held ARP still opens the ARP page."),
+        ("K1", "hold", "STAY: how long a struck ring stays shown, on the bowl pool and on the bars: short (the ring 30 dB down), auto (40 dB), long (60 dB) or hold (until it is cleared with ENV on the bowl picture). The decay picture keeps the ring's real time."),
+        ("K2", "sweep", "WAVES: how lively the water and the sand are: calm, normal, strong or wild."),
+        ("K3", "bloom", "LOOK: the colours of every screen of every page: teal, ink or sand (the pictures of the next page)."),
+        ("K4", "time", "NOTICE: how long a note stays on the hint line, on every page: normal (1.8 s) or long (3.6 s)."),
+    ]),
+    ("looks", "GLOBAL: the three looks", "global", "looks-sheet", None, [
+        ("K3", "bloom", "On the personal settings card, K3 turns LOOK. Teal is the website's own: white paper, ink, one teal. Ink is white paper and greys, with nothing coloured. Sand is a warm paper with a brown. The whole screen changes at once (the tabs, the page, the status line), the contrast of every look is tested, and the choice is saved."),
+        ("ARP", "left", "Held on the personal settings card: LOOK goes back to teal, with the other three settings back as they came."),
+    ]),
+]
+
+# the pages in the order a person meets them (the guide and the user guide both use it)
+GROUPS = [
+    ("Everywhere", ["everywhere-pages", "everywhere-sound"]),
+    ("Make a set", ["make-control", "make-correction", "make-gathering", "make-ordering", "label"]),
+    ("Look at the rings", ["map", "keys", "tone", "scope", "waterfall", "orbit"]),
+    ("Collect and play", ["exhibition", "tracks", "lanes"]),
+    ("Shape the sound", ["voice", "lfo", "touch", "sculpt", "hands", "arp", "steps", "shape", "keep"]),
+    ("Effects and settings", ["fx", "global", "global-settings", "looks", "help"]),
 ]
 
 # the chips each card draws: K1 to K4, SEL, ENV in that order (N: none); where a page draws a different last chip for a view, a source pattern follows
-HINT_SRC_ENV = {"scope": "(ui_tone_view == 5u || ui_tone_view == 6u) ? GL_FREEZE : GL_ASONE",
-                "waterfall": "(ui_tone_view == 5u || ui_tone_view == 6u) ? GL_FREEZE : GL_ASONE"}
+TONE_ENV = "(ui_tone_view == 5u || ui_tone_view == 6u) ? GL_FREEZE : ui_tone_view == 1u ? GL_STOP : GL_ASONE"
+HINT_SRC_ENV = {"tone": TONE_ENV, "scope": TONE_ENV, "waterfall": TONE_ENV, "orbit": TONE_ENV}
 CHIP_CARDS = {"make-control", "make-correction", "make-gathering", "make-ordering", "map", "keys", "tone", "scope", "waterfall", "orbit", "exhibition",
-              "tracks", "lanes", "voice", "lfo", "touch", "sculpt", "hands", "arp", "steps", "shape", "keep", "fx", "global"}
+              "tracks", "lanes", "voice", "lfo", "touch", "sculpt", "hands", "arp", "steps", "shape", "keep", "fx", "global", "global-settings"}
 CHIP_ORDER = ("K1", "K2", "K3", "K4", "SEL", "ENV")
 
 
@@ -370,7 +392,7 @@ def glyph_word(g):
 def markdown():
     L = []
     L.append("# The FM-1 panel, page by page\n")
-    L.append("Every button, knob and key, on every page, as the SET-MAKER firmware 3.6.0 does it. Each card is the page's screen as the device")
+    L.append("Every button, knob and key, on every page, as the SET-MAKER firmware 3.7.0 does it. Each card is the page's screen as the device")
     L.append("draws it, and beside it each control with the symbol its chip carries on that screen. The chips are checked against the screens'")
     L.append("code (`python3 tools/gen_buttons.py --check`); the sentences come from reading `firmware/src/dinghy.c`, and none of it has been")
     L.append("run on an FM-1 yet. Made by `tools/gen_buttons.py`; do not edit this file by hand.\n")

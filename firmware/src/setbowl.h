@@ -50,7 +50,8 @@ typedef struct {
     int32_t f;                                  /* 0 to 256: how much of its size the bowl has (it grows and shrinks out) */
     int16_t cx16;                               /* where it stands in the pool, in sixteenths of a pixel (INT16_MIN: not placed yet) */
     uint16_t fq[2], pa[2];                      /* the rates (millihertz) and the strengths (of 256) of the two places pushed */
-    uint8_t ring, R, H, st, rd, hd;             /* st: 0 free, 1 sounding, 2 leaving; R and H its size when whole, rd and hd as drawn */
+    uint16_t pk, lp;                            /* the loudest the ring was since it was struck, and how loud it was at the last frame (rs_ring_level) */
+    uint8_t ring, R, H, st, rd, hd, pq;         /* st: 0 free, 1 sounding, 2 leaving; R and H its size when whole, rd and hd as drawn; pq the pitch played, 0 (55 Hz) to 255 (7 kHz) */
 } bw_slot;
 
 static int16_t bw_wa[BW_PW * BW_PH] BW_POOL;                /* the water's height at each place: this step and the one before (bw_flip says which is which) */
@@ -60,6 +61,8 @@ static uint32_t bw_ring = 0xFFFFFFFFu;          /* the ring the title and the re
 static uint32_t bw_last, bw_scan, bw_wt;        /* the last frame, the time up to which strikes have been looked at, the time of the water's last step */
 static uint32_t bw_pi, bw_ps, bw_pw;            /* the phases of the bowls' slow rocking, their rims' wobble and their ripples */
 static int32_t bw_mx, bw_wp;                    /* the highest the water was at the last step (above or below the flat); the SIZE of the ring under the cursor */
+static uint8_t bw_slow BW_POOL, bw_skip BW_POOL, bw_odd BW_POOL;        /* the frame-time guard: steps taken away from the three a frame may take (0..2), 1 when every other frame is not drawn, which of the two it is */
+static uint16_t bw_cost BW_POOL;                        /* how long the frames take, ms x 8 (an average over the last four) */
 static uint8_t bw_flip, bw_live, bw_shown;      /* which of the two heights is this step's; 1 while the water moves; 1 while the pool has a bowl in it */
 
 /* how long a strike is shown: the ring's decay as DECAY sets it (x0.25 to x4), between 0.6 s and 12 s */
@@ -67,6 +70,12 @@ static uint32_t bw_decay_ms(const rs_ring *r)
 {
     uint32_t ms = (uint32_t)r->decay_cs * 10u * (1u << (set.dscale % 5u)) / 4u;
     return ms < 600u ? 600u : ms > BW_MS_MAX ? BW_MS_MAX : ms;
+}
+/* STAY (the personal settings) for the pictures that show a strike by its age: short is 3/4 of the time, long and hold 3/2 (the bowls follow the real level instead) */
+static uint32_t bw_stay_ms(uint32_t ms)
+{
+    uint32_t s = PL_STAY(set.pool);
+    return s == 1u ? ms * 3u / 4u : s >= 2u ? ms * 3u / 2u : ms;
 }
 /* the strike's strength now, 256 at the strike and 0 at the end, as a square; 0 for a ring not struck (or struck longer ago than t) */
 static uint32_t bw_env_of(uint32_t ring, uint32_t now, uint32_t t)
@@ -79,8 +88,48 @@ static uint32_t bw_env_of(uint32_t ring, uint32_t now, uint32_t t)
     return q * q >> 8;
 }
 static uint32_t bw_env(uint32_t now, uint32_t t) { return bw_env_of(bw_ring, now, t); }
+/* a bowl's strength from how loud its ring really sounds, 256 at the strike's peak and 0 when the ring is BW_FADE_DB (40 dB) down:
+ * the bowl is there while the ring can be heard (a held note, a sustained one, a long ring) and goes when it cannot. A strike
+ * is given 120 ms to start (the sound is made a block after the strike is posted), and a short ping keeps its bowl for half a second. */
+#define BW_FADE_DB 40
+static uint32_t bw_level(bw_slot *s, uint32_t now)
+{
+    uint32_t lv = rs_ring_level(s->ring), age = now - bw_struck[s->ring], stay = PL_STAY(set.pool);     /* (STAY: 0 auto 40 dB, 1 short 30 dB, 2 long 60 dB, 3 until cleared) */
+    int32_t e, d;
+    if (lv > s->lp) s->pk = (uint16_t)lv;                      /* (it only ever goes up on a strike: a louder voice came) */
+    s->lp = (uint16_t)lv;
+    if (lv && s->pk) {
+        d = vz_dbq8(vz_log2(lv) - vz_log2(s->pk));
+        e = 256 + (stay == 1u ? d / 30 : stay == 2u ? d / 60 : d / BW_FADE_DB);     /* (dB x 256 over 40 dB: a bowl is at 0 when the ring is 40 dB down) */
+        e = e < 0 ? 0 : e > 256 ? 256 : e;
+        if (stay == 3u && e < 48) e = 48;                                  /* (it stays, a small one, until it is cleared) */
+        return e < 64 && age < 500u ? 64u : (uint32_t)e;                 /* (a short ping still has its bowl for half a second) */
+    }
+    return age < 120u ? 256u : age < 500u ? 64u : stay == 3u ? 48u : 0u;
+}
 
 static uint32_t bw_hash(uint32_t a) { a ^= a >> 16; a *= 0x45D9F3Bu; a ^= a >> 16; a *= 0x45D9F3Bu; a ^= a >> 16; return a; }
+
+/* ---- the frame-time guard (3.7): a frame that takes too long (the water steps and the drawing) makes the next ones cheaper, and cheaper still when it goes on:
+ * under 14 ms a frame the water takes up to three steps, over 22 ms two, over 35 ms one, and over 60 ms the pool is also drawn every other frame while it moves.
+ * It recovers the same way when the frames are quick again (the two limits apart keep it from flapping). The cost is read from the clock, in ms. */
+static void bw_guard(uint32_t ms)
+{
+    uint32_t c = (uint32_t)bw_cost, avg;
+    c = c - (c >> 2) + ms * 2u;
+    bw_cost = (uint16_t)(c > 65535u ? 65535u : c);
+    avg = c / 8u;
+    if (avg > 60u) { bw_slow = 2; bw_skip = 1; }
+    else if (avg > 35u) { bw_slow = 2; bw_skip = 0; }
+    else if (avg > 22u) { bw_slow = 1; bw_skip = 0; }
+    else if (avg < 14u) { bw_slow = 0; bw_skip = 0; }
+}
+static uint32_t bw_due(uint32_t now, uint32_t wt, uint32_t *wt_out)     /* the steps due since wt (25 ms each), at most 3 less bw_slow; a late frame does not catch up */
+{
+    uint32_t steps = (now - wt) / 25u, cap = 3u - bw_slow;
+    if (steps > cap) { steps = cap; *wt_out = now; } else *wt_out = wt + steps * 25u;
+    return steps;
+}
 
 /* ---- the water, seen from above */
 static void bw_wclear(void)                     /* still water */
@@ -99,13 +148,38 @@ static uint32_t bw_heard(const rs_ring *r, uint32_t *amp, uint32_t *inc)
         if (r->p[k].inc && (k == 0u || k < set.heard)) { amp[n] = r->p[k].amp; inc[n] = r->p[k].inc; n++; }
     return n;
 }
-/* how fast a ring's rim wobbles and its water ripples: 1.0 to 1.9 Hz, a low ring slower than a high one (millihertz) */
-static uint32_t bw_rate(const rs_ring *r)
+/* the note as it is played, for the water: where its pitch lies between 55 Hz and 7 kHz (0 to 255, over the octaves). A ring's own pitch, moved by the
+ * ratio the key struck it at (a free-mode key, a correction) when a voice of that ring sounds: its pitch partial's step against the ring's. */
+static uint32_t bw_voice_step(uint32_t ring)
 {
-    int32_t span = (vz_log2(ui_pool.pmax) - vz_log2(ui_pool.pmin)) >> 4, q;
-    q = span > 0 ? ((vz_log2(r->mhz ? r->mhz : 1u) - vz_log2(ui_pool.pmin)) >> 4) * 256 / span : 128;
-    q = q < 0 ? 0 : q > 256 ? 256 : q;
-    return 1000u + (uint32_t)q * 900u / 256u;
+    uint32_t i, best = 0, age = 0;
+    for (i = 0; i < RS_NV; i++)
+        if (rs_v[i].live && !rs_v[i].fade && rs_v[i].ring == ring && rs_v[i].step[0] && rs_v[i].age >= age) { age = rs_v[i].age; best = rs_v[i].step[0]; }
+    return best;
+}
+static uint32_t bw_pq(const rs_ring *r, uint32_t ring)
+{
+    int32_t P = vz_log2(r->mhz ? r->mhz : 1u), lo = vz_log2(55000u), hi = vz_log2(7040000u), q;
+    uint32_t st = bw_voice_step(ring);
+    if (st && r->p[0].inc) P += vz_log2(st) - vz_log2(r->p[0].inc);
+    q = (P - lo) * 256 / (hi - lo);
+    return q < 0 ? 0u : q > 255 ? 255u : (uint32_t)q;
+}
+/* how fast the water is pushed above a bowl (millihertz): from 0.7 Hz for the lowest note to 5.7 Hz for the highest, so a low note makes long slow waves
+ * and a high one short quick ripples (the waves travel at one speed); the second place a little faster, by how far up its partial lies */
+static void bw_retune(bw_slot *s)
+{
+    const rs_ring *r = &RS_RINGS[s->ring];
+    uint32_t amp[8], inc[8], n = bw_heard(r, amp, inc), j, base;
+    s->pq = (uint8_t)bw_pq(r, s->ring);
+    base = 700u + (uint32_t)s->pq * 5000u / 255u;
+    for (j = 0; j < 2u; j++) {
+        uint32_t rr = n && inc[0] ? inc[j < n ? j : 0u] * 256u / inc[0] : 256u, fr;
+        if (rr < 256u) rr = 256u;
+        if (rr > 2048u) rr = 2048u;
+        fr = base + base * (rr - 256u) / 1536u;
+        s->fq[j] = (uint16_t)(fr > 6500u ? 6500u : fr);
+    }
 }
 
 /* a smooth bump of water, sig places wide, amp high (a negative amp is a dip), at (cx, cy) */
@@ -138,11 +212,11 @@ static int32_t bw_srow(const bw_slot *s)
 /* a strike: a splash on the water above the bowl, as high as the ring rang, with a smaller one to each side */
 static void bw_seed(const bw_slot *s, uint32_t env)
 {
-    int32_t a = (int32_t)(520u * env >> 8), x = bw_cell(s), y = bw_srow(s);
+    int32_t a = (int32_t)(520u * env >> 8) * (int32_t)PL_WV[PL_WAVES(set.pool)] >> 2, x = bw_cell(s), y = bw_srow(s), sg = 6 - (int32_t)s->pq * 4 / 255;     /* (a low note's splash is broad, a high note's small; WAVES: calm 1/2, normal, strong 3/2, wild 2) */
     int16_t *c = bw_cur();
-    bw_bump(c, x, y, 4, a);
-    bw_bump(c, x - 7, y + 3, 3, a / 3);
-    bw_bump(c, x + 7, y + 3, 3, a / 3);
+    bw_bump(c, x, y, sg, a);
+    bw_bump(c, x - 7, y + 3, sg - 1, a / 3);
+    bw_bump(c, x + 7, y + 3, sg - 1, a / 3);
     bw_live = 1;
 }
 /* one push of the two places above a bowl while its ring rings (every step, 25 ms); each of the n bowls that ring pushes 2/(n+1) as hard, so that many do not fill the pool */
@@ -156,7 +230,7 @@ static void bw_drive(bw_slot *s, uint32_t env, uint32_t n)
         if (!s->pa[j]) continue;
         if (x < 2) x = 2; else if (x > BW_PW - 3) x = BW_PW - 3;          /* (never on a wall: a wall's height is not stepped, so what is written there stays) */
         s->ph[j] += (uint32_t)s->fq[j] * 25u * 4295u;
-        a = 380u * env / 256u * s->pa[j] / 256u * 2u / (n + 1u);
+        a = 380u * env / 256u * s->pa[j] / 256u * 2u / (n + 1u) * PL_WV[PL_WAVES(set.pool)] >> 2;
         ix = y * BW_PW + x;
         t = c[ix] + ((rs_sine(s->ph[j]) * (int32_t)a) >> 15);
         c[ix] = (int16_t)(t > 30000 ? 30000 : t < -30000 ? -30000 : t);
@@ -184,11 +258,15 @@ static void bw_step(int32_t damp, uint32_t soft)
 }
 
 /* the water as a picture, each place two pixels across: the height and the slope of the surface (light from the upper left) lift it towards white and press it towards teal. Flat water is one colour. */
+static const uint8_t BW_LOOK[3][9] = {{208, 233, 233, 58, 126, 130, 255, 255, 252},      /* teal (the first look) */
+                                      {232, 232, 228, 36, 38, 40, 255, 255, 255},        /* ink: black and white */
+                                      {236, 222, 190, 150, 104, 58, 255, 250, 232}};      /* sand */
 static void bw_pool_draw(void)
 {
     const int16_t *c = bw_cur();
     int32_t x, y;
-    cv_begin(2 * BW_PW, 2 * BW_PH, VZ_PACK(208, 233, 233));
+    const uint8_t *lk = BW_LOOK[PL_LOOK(set.pool) % 3u];             /* flat, dark and light water as red, green, blue */
+    cv_begin(2 * BW_PW, 2 * BW_PH, VZ_PACK(lk[0], lk[1], lk[2]));
     if (bw_live)
         for (y = 1; y < BW_PH - 1; y++)
             for (x = 1; x < BW_PW - 1; x++) {
@@ -197,8 +275,8 @@ static void bw_pool_draw(void)
                 uint16_t k;
                 if (u == 128) continue;
                 u = u < 0 ? 0 : u > 255 ? 255 : u;
-                if (u < 128) k = VZ_PACK(58 + ((150 * u) >> 7), 126 + ((107 * u) >> 7), 130 + ((103 * u) >> 7));
-                else { w = u - 128; k = VZ_PACK(208 + ((47 * w) >> 7), 233 + ((22 * w) >> 7), 233 + ((19 * w) >> 7)); }
+                if (u < 128) k = VZ_PACK(lk[3] + (((lk[0] - lk[3]) * u) >> 7), lk[4] + (((lk[1] - lk[4]) * u) >> 7), lk[5] + (((lk[2] - lk[5]) * u) >> 7));
+                else { w = u - 128; k = VZ_PACK(lk[0] + (((lk[6] - lk[0]) * w) >> 7), lk[1] + (((lk[7] - lk[1]) * w) >> 7), lk[2] + (((lk[8] - lk[2]) * w) >> 7)); }
                 cv_rect(2 * x, 2 * y, 2, 2, k);
             }
     cv_rect(0, 0, 2 * BW_PW, 2, VZ_PACK(154, 152, 145));                    /* the walls */
@@ -223,28 +301,26 @@ static bw_slot *bw_take(void)                     /* a place for a bowl: a free 
     }
     return &bw_sl[o];
 }
-/* a ring's bowl: its size from the same bowl the site draws, scaled to 14..32 pixels of half width, and the rates and strengths of its two places pushed */
+/* a ring's bowl: its size from the same bowl the site draws, scaled to 26..52 pixels of half width, and the rates and strengths of its two places pushed */
 static void bw_slot_set(bw_slot *s, uint32_t ring, uint32_t seq, int32_t f)
 {
     const rs_ring *r = &RS_RINGS[ring];
     vz_bowl g;
-    uint32_t amp[8], inc[8], n = bw_heard(r, amp, inc), rate = bw_rate(r), j;
+    uint32_t amp[8], inc[8], n = bw_heard(r, amp, inc), j;
     int32_t R, H;
     if (!n) { amp[0] = inc[0] = 1u; n = 1u; }
     vz_bowl_make(&g, r, &ui_pool, BW_W, BW_H);
-    R = 14 + g.R * 18 / 58; if (R > 32) R = 32;
-    H = g.Hd * R / (g.R ? g.R : 1); if (H < 12) H = 12; if (H > 30) H = 30;
+    R = 26 + g.R * 26 / 58; if (R > 52) R = 52;
+    H = g.Hd * R / (g.R ? g.R : 1); if (H < 20) H = 20; if (H > 46) H = 46;
     s->ring = (uint8_t)ring; s->R = (uint8_t)R; s->H = (uint8_t)H; s->seq = seq; s->t0 = 0; s->f = f; s->st = 1; s->cx16 = INT16_MIN;
-    s->ph[0] = s->ph[1] = 0;
+    s->ph[0] = s->ph[1] = 0; s->pk = s->lp = 0;
     for (j = 0; j < 2u; j++) {
-        uint32_t q = inc[0] ? inc[j < n ? j : 0u] * 256u / inc[0] : 256u, pa = amp[0] ? amp[j < n ? j : 0u] * 256u / amp[0] : 256u, fr;
-        if (q > 4096u) q = 4096u;
+        uint32_t pa = amp[0] ? amp[j < n ? j : 0u] * 256u / amp[0] : 256u;
         if (pa > 256u) pa = 256u;
         if (pa < 96u) pa = 96u;
-        fr = 1200u + rate / 4u + (q > 256u ? (q - 256u) * 700u / 256u : 0u);
-        s->fq[j] = (uint16_t)(fr > 3200u ? 3200u : fr);
         s->pa[j] = (uint16_t)(j < n ? pa : 0u);                  /* (a ring with one partial pushes one place) */
     }
+    bw_retune(s);
 }
 /* where each bowl stands: in the order they came, side by side with a gap, the row in the middle of the pool; all scaled down together if they would not fit. A bowl goes to its place a third of the way a frame. */
 static void bw_layout(void)
@@ -284,12 +360,22 @@ static uint32_t bw_track(uint32_t now, uint32_t dt, uint32_t *env, uint32_t *Tm)
         uint32_t T, e;
         env[i] = 0;
         if (!s->st) continue;
-        T = bw_decay_ms(&RS_RINGS[s->ring]); e = bw_env_of(s->ring, now, T); env[i] = e;
+        T = bw_decay_ms(&RS_RINGS[s->ring]); e = bw_level(s, now); env[i] = e;
         if (e) s->st = 1; else if (s->st == 1) s->st = 2;
         if (s->st == 1) { s->f += (int32_t)st; if (s->f > 256) s->f = 256; n++; if (T > *Tm) *Tm = T; }
         else { s->f -= (int32_t)st; if (s->f <= 0) { s->f = 0; s->st = 0; } }
     }
     return n;
+}
+/* every bell played, forgotten: no bowl, still water, and no ring counted as struck (the pictures that follow strikes start again). The sound is stopped by the caller. */
+static void bw_clear(void)
+{
+    uint32_t i;
+    for (i = 0; i < BW_NS; i++) bw_sl[i].st = 0;
+    for (i = 0; i < RS_NRINGS; i++) bw_struck[i] = 0;
+    bw_wclear();
+    bw_shown = 0;
+    bw_scan = bw_last;
 }
 /* a page drawn after a while away: the rings that sound now are in the pool, whole, and the water is still (it takes up again from the next strike) */
 static void bw_rebuild(uint32_t now)
@@ -299,11 +385,15 @@ static void bw_rebuild(uint32_t now)
     bw_wclear();
     for (i = 0; i < RS_NRINGS; i++) {
         uint32_t t = bw_struck[i];
-        if (t && now - t < BW_MS_MAX && bw_env_of(i, now, bw_decay_ms(&RS_RINGS[i]))) {
+        uint32_t lv = t ? rs_ring_level(i) : 0u;
+        if (lv || (t && PL_STAY(set.pool) == 3u)) {                  /* (STAY until cleared: a bowl stays through a visit to another page) */
             bw_slot *s = bw_take();
+            uint32_t down = (256u - bw_env_of(i, now, bw_decay_ms(&RS_RINGS[i]))) / 48u;      /* (how far down it is: the strike's age says, 48 of 256 to the octave) */
             if (s->st && s->seq > t) continue;                  /* (the places are all taken, and the bowl in this one came later) */
             bw_slot_set(s, i, t, 256);
             s->t0 = t;                                          /* (it has been struck already: no splash) */
+            s->lp = (uint16_t)lv;
+            s->pk = (uint16_t)(down > 15u ? 65535u : ((uint32_t)lv << down) > 65535u ? 65535u : lv << down);
         }
     }
     bw_scan = now;
@@ -318,12 +408,11 @@ static void bw_water(uint32_t now, const uint32_t *env, uint32_t Tm, uint32_t wa
         bw_slot *s = &bw_sl[i];
         if (s->st != 1u || !env[i]) continue;
         any++;
-        if (bw_struck[s->ring] != s->t0) { s->t0 = bw_struck[s->ring]; bw_seed(s, env[i]); }
+        if (bw_struck[s->ring] != s->t0) { s->t0 = bw_struck[s->ring]; bw_retune(s); bw_seed(s, env[i]); }      /* (a new strike: the pitch it was struck at) */
     }
     if (!wasl && bw_live) bw_wt = now;
     if (!bw_live) return;
-    steps = (now - bw_wt) / 25u;
-    if (steps > 3u) { steps = 3u; bw_wt = now; } else bw_wt += steps * 25u;
+    steps = bw_due(now, bw_wt, &bw_wt);
     damp = (int32_t)(204800u / Tm); damp = damp < 24 ? 24 : damp > 400 ? 400 : damp;
     while (steps--) {
         if (any) for (i = 0; i < BW_NS; i++) if (bw_sl[i].st == 1u && env[i]) bw_drive(&bw_sl[i], env[i], any);
@@ -340,7 +429,7 @@ static void bw_bowl(int32_t cx, int32_t gy, int32_t R, int32_t H, uint32_t ring,
     uint16_t oc, wc, bc = VZ_PACK(244, 242, 236);              /* (the bowl's own colour inside: the ripples do not show through it) */
     rim = gy - H + 1;
     oc = mo_mix(C_OFF, C_ACT, env);
-    wc = mo_mix(RGB(150, 190, 192), RGB(70, 140, 142), env);
+    wc = mo_mix(mo_mix(C_BG, C_ACC, 150), C_ACC, env);          /* (the look's colours: light water, then the accent as the ring sounds) */
     wob16 = (((1 + R / 5) * 16 * (int32_t)env) >> 8) * rs_sine(bw_ps) >> 15;
     ws = (H + 1) / 3 + 1;                                       /* the water's surface, in rows down from the rim */
     sl = (rs_sine(bw_pi) * 3 >> 16) * (int32_t)env >> 8;        /* it rocks while the ring rings: a pixel up one side and down the other */
@@ -363,7 +452,7 @@ static void bw_bowl(int32_t cx, int32_t gy, int32_t R, int32_t H, uint32_t ring,
             if (age >= fl) continue;
             a = age * 256u / fl;                                  /* 0..256 across the flight */
             up = (int32_t)((a * (256u - a) >> 8) * (uint32_t)(3 + R / 2 + (int32_t)(env >> 7)) >> 6);   /* a parabola, apex 4 to 12 pixels */
-            cv_rect(cx + dx, rim - 2 - up, 2, 2, mo_mix(RGB(120, 176, 178), RGB(70, 140, 142), env));
+            cv_rect(cx + dx, rim - 2 - up, 2, 2, mo_mix(mo_mix(C_BG, C_ACC, 190), C_ACC, env));
         }
     }
 }
@@ -393,14 +482,14 @@ static void bw_prepare(const rs_ring *r, uint32_t ring, uint32_t now)
     uint32_t stale = now - bw_last > 400u;
     vz_bowl_make(&ui_bw, r, &ui_pool, BW_W, BW_H);
     bw_wp = ui_bw.wp;
-    if (stale) bw_rebuild(now);
+    if (stale) { bw_rebuild(now); bw_cost = 0; bw_slow = 0; bw_skip = 0; }          /* (a page back after a while: the guard starts from fast frames) */
     bw_ring = ring;
     bw_last = now;
 }
 /* one frame: time moves on, the bowls come and go, the water takes its steps, and the pool, with its bowls, is drawn. full: the readout as well, and everything */
 static void bw_frame(const rs_ring *r, uint32_t now, uint32_t full)
 {
-    uint32_t dt = now - bw_last, env[BW_NS], Tm = 3000u, wasl = bw_live, n, i;
+    uint32_t dt = now - bw_last, env[BW_NS], Tm = 3000u, wasl = bw_live, n, i, draw;
     if (dt > 200u) dt = 200u;
     bw_last = now;
     bw_pi += (uint32_t)(250u * dt) * 4295u;                      /* 2^32 / 10^6 a millihertz-millisecond */
@@ -411,11 +500,13 @@ static void bw_frame(const rs_ring *r, uint32_t now, uint32_t full)
     bw_water(now, env, Tm, wasl);
     bw_scan = now;
     for (i = 0, n = 0; i < BW_NS; i++) if (bw_sl[i].st) n++;
-    if (full || bw_live || wasl || n || bw_shown) {               /* (the pool is drawn while the water moves or a bowl is in it, and once more as the last of either stops) */
+    draw = full || !bw_skip || !bw_live || !wasl || (bw_odd ^= 1u);      /* (slow: every other frame while the water moves, never the first, the last or a whole page) */
+    if (draw && (full || bw_live || wasl || n || bw_shown)) {     /* (the pool is drawn while the water moves or a bowl is in it, and once more as the last of either stops) */
         bw_pool_draw();
         bw_bowls(now, env);
         cv_blit(8, 44);
     }
+    if (bw_live || wasl) bw_guard(fm1_ms - now);                   /* (what this frame took) */
     bw_shown = n ? 1u : 0u;
     if (full) bw_readout(r);
 }
