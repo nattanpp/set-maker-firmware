@@ -35,6 +35,11 @@ static const uint16_t SET_SLEEP_S[SET_SLEEPS] = {0, 60, 120, 300, 600, 1800};   
 #define PL_NOTICE(p) ((uint32_t)(p) >> 6 & 1u)
 static const uint8_t PL_ORD[4] = {1, 0, 2, 3};
 static const uint8_t PL_WV[4] = {4, 2, 6, 8};                    /* how lively the water and the sand are by WAVES as stored (normal, calm, strong, wild), in quarters */
+/* (3.10) NATURAL, the natural strike's step for the whole instrument: off (the ring as measured), light or full. It is kept in the two spare
+ * bits above the four of `made` (bits 4..5), so a saved set of an older version has 0 there and keeps what it had, and nothing saved before is lost.
+ * Stored 0 is full (what 3.8 and 3.9 always did), 1 light, 2 off: the step as rs_nat has it (0 off, 1 light, 2 full) is 2 minus what is stored. */
+#define NAT_STORED(m) ((uint32_t)(m) >> 4 & 3u)
+#define NAT_LEVEL() (2u - NAT_STORED(set.made))
 #define PAGE_NOTE0 53u                          /* key 0 = F3: the first key of a bank */
 #define BANK_KEYS 27u
 
@@ -59,6 +64,16 @@ typedef struct {
 #define SET_V10_SIZE 1284u                      /* what 3.0 to 3.2.2 saved: every byte of set_t before rx */
 typedef char set_tail_agrees[sizeof(set_t) - sizeof(rx_t) == SET_V10_SIZE ? 1 : -1];
 static set_t set;
+static void nat_apply(void) { rs_nat = NAT_LEVEL(); }     /* the saved step is the engine's */
+static uint32_t nat_turn(int32_t e)             /* NATURAL turned by e (off, light, full): it stops at its ends; says whether it moved */
+{
+    int32_t c = (int32_t)NAT_LEVEL() + e;
+    c = c < 0 ? 0 : c > 2 ? 2 : c;
+    if ((uint32_t)c == NAT_LEVEL()) return 0;
+    set.made = (uint8_t)((set.made & ~0x30u) | (2u - (uint32_t)c) << 4);
+    nat_apply();
+    return 1;
+}
 static uint32_t pl_turn(uint32_t shift, int32_t e)      /* the choice at this shift (0 STAY, 2 WAVES), turned by e: it stops at its ends; says whether it moved */
 {
     int32_t c = (int32_t)PL_ORD[set.pool >> shift & 3u] + e;
@@ -157,7 +172,8 @@ static void set_check(void)
     if (set.dscale > 4u) set.dscale = 2;
     if (set.level > 11u) set.level = 8;
     if (set.listen >= MODES) set.listen = 0;
-    set.made &= 15u; set.demo &= 1u;
+    set.made &= 0x3Fu; set.demo &= 1u;
+    if (NAT_STORED(set.made) > 2u) set.made &= (uint8_t)~0x30u;
     set.pool &= 0x7Fu;
     if (PL_LOOK(set.pool) > 2u) set.pool &= (uint8_t)~0x30u;
     if (set.start >= SET_STARTS) set.start = 0;
@@ -521,6 +537,29 @@ static void way_pick(uint32_t w)
     if (w >= WAYS || w == set.way) return;
     set.way = (uint8_t)w; set.bank = 0; mk_cursor = 0;
     recompute();
+}
+
+/* (3.10) Everything back to basic, to begin a new selection at once (GLOBAL, FX held): the four ways' own settings, the way (Control), what is
+ * heard, the voice, TOUCH and SCULPT, HANDS, the arpeggio, the steps and the shape, the effects and the tracks. What stays is what was made or
+ * is the instrument's own: the sets collected in the exhibition (and what each way had when it was collected), the keep slots, and the MIDI
+ * channel, tempo, sync, click, link, software level, exhibition mode, start page, sleep, the personal settings and NATURAL. The caller
+ * publishes it (the effects, the voice, the tracks, the rhythm) and makes the set again. No copy of the settings is made: it is field by field. */
+static void app_basic(void)
+{
+    uint32_t i;
+    for (i = 0; i < sizeof set.cur; i++) ((uint8_t *)&set.cur)[i] = 0;      /* (as set_defaults has it: the gaps between its fields are 0 too) */
+    sm_defaults(&set.cur);
+    set.way = WAY_CONTROL; set.bank = 0; mk_cursor = 0; set.left_out = 0;
+    set.heard = RS_NP; set.dscale = 2; set.damp = 0;
+    fx_defaults(&set.fx);
+    vc_defaults(&set.voice);
+    ts_defaults(&set.touch);
+    hd_defaults(&set.hands);
+    rh_defaults(&set.rhythm);
+    rx_defaults(&set.rx);
+    set.voice.ring_i = (uint8_t)vc_ring_near(261626u);
+    trk_reset();
+    set.trk_keys = 0; set.trk_rate = 1;
 }
 
 #endif

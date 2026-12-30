@@ -525,6 +525,75 @@ int main(void)
         set = keep;
     }
 
+    printf("NATURAL, the natural strike's step, kept in the spare bits of made (3.10)\n");
+    {
+        set_t sv = set;
+        set_defaults();
+        nat_apply();
+        CK("a new instrument is on full: what 3.8 and 3.9 always did", NAT_LEVEL() == 2u && rs_nat == 2u);
+        CK("turned down once: light", nat_turn(-1) && NAT_LEVEL() == 1u && rs_nat == 1u);
+        CK("again: off, the ring as measured", nat_turn(-1) && NAT_LEVEL() == 0u && rs_nat == 0u);
+        CK("it stops at the bottom", !nat_turn(-1) && NAT_LEVEL() == 0u && rs_nat == 0u);
+        CK("a long turn up goes all the way", nat_turn(5) && NAT_LEVEL() == 2u && rs_nat == 2u);
+        CK("and stops at the top", !nat_turn(1) && NAT_LEVEL() == 2u);
+        set.made = 0x0Au;
+        (void)nat_turn(-2);
+        CK("the collected sets (the four low bits of made) stay as they were", (set.made & 15u) == 0x0Au && NAT_LEVEL() == 0u);
+        ex_clear(1);
+        CK("clearing a collected set leaves NATURAL alone", (set.made & 15u) == 0x08u && NAT_LEVEL() == 0u);
+        set.made = (uint8_t)(set.made | 3u << 4); set.pool = 0; set_check();
+        CK("an invalid saved step (3) comes back as full", NAT_LEVEL() == 2u && (set.made & 15u) == 0x08u);
+        set.made = (uint8_t)(set.made | 0xC0u); set_check();
+        CK("the two bits above it are always 0", (set.made & 0xC0u) == 0u);
+        set_defaults();
+        set.made = 5u;
+        set_check();
+        CK("a set saved before (made with only its four bits) is full, as it was", NAT_LEVEL() == 2u && (set.made & 15u) == 5u);
+        set_defaults();
+        (void)nat_turn(-1);
+        fake_save(&set, sizeof set);
+        set_defaults();
+        set_read(fake_load);
+        set_check();
+        CK("light is read back from what was saved", NAT_LEVEL() == 1u);
+        set = sv;
+        rs_nat = 0;
+    }
+
+    printf("everything back to basic, to begin a new selection (3.10)\n");
+    {
+        set_t sv = set, mine, def;
+        set_defaults();
+        def = set;
+        set_defaults();
+        memset(&set.fx, 1, sizeof set.fx); memset(&set.voice, 2, sizeof set.voice); memset(&set.touch, 3, sizeof set.touch);
+        memset(&set.hands, 1, sizeof set.hands); memset(&set.rhythm, 2, sizeof set.rhythm); memset(&set.rx, 1, sizeof set.rx);
+        memset(&set.cur, 5, sizeof set.cur);
+        set.way = WAY_GATHERING; set.bank = 2; set.left_out = 1; set.heard = 3; set.dscale = 4; set.damp = 1;
+        for (i = 0; i < TRACKS; i++) set.trk_lvl[i] = 2;
+        set.trk_mute = 0x13; set.trk_solo = 0x04; set.trk_keys = 1; set.trk_rate = 2;
+        set.made = 0x0Du | 1u << 4; set.tempo = 90; set.ch = 5; set.sync_int = 1; set.click = 1; set.link = 1; set.level = 3; set.demo = 1;
+        set.start = 4; set.sleep = 2; set.pool = 0x55; set.listen = 2;
+        memset(&set.slot[1], 7, sizeof set.slot[1]);
+        mine = set;
+        app_basic();
+        CK("the four ways' own settings are as new", memcmp(&set.cur, &def.cur, sizeof set.cur) == 0 && set.way == WAY_CONTROL && set.bank == 0 && !set.left_out);
+        CK("what is heard is as new", set.heard == def.heard && set.dscale == def.dscale && set.damp == 0);
+        CK("the effects, the voice, TOUCH and SCULPT are as new", memcmp(&set.fx, &def.fx, sizeof set.fx) == 0 && memcmp(&set.voice, &def.voice, sizeof set.voice) == 0 && memcmp(&set.touch, &def.touch, sizeof set.touch) == 0);
+        CK("HANDS, the arpeggio and the steps, and SHAPE are as new", memcmp(&set.hands, &def.hands, sizeof set.hands) == 0 && memcmp(&set.rhythm, &def.rhythm, sizeof set.rhythm) == 0 && memcmp(&set.rx, &def.rx, sizeof set.rx) == 0);
+        CK("the tracks are as new: levels, mutes, solos, keys, the loops' step", memcmp(set.trk_lvl, def.trk_lvl, sizeof set.trk_lvl) == 0 && !set.trk_mute && !set.trk_solo && !set.trk_keys && set.trk_rate == def.trk_rate);
+        CK("the arpeggio and the steps are off", set.rhythm.mode == RH_OFF);
+        CK("the sets collected in the exhibition stay (and what each had when it was collected)", (set.made & 15u) == (mine.made & 15u) && memcmp(set.slot, mine.slot, sizeof set.slot) == 0);
+        CK("NATURAL stays", NAT_STORED(set.made) == NAT_STORED(mine.made));
+        CK("the instrument's own settings stay: MIDI channel, tempo, sync, click, link, level, exhibition mode, start page, sleep, personal settings, listening mode",
+           set.ch == 5u && set.tempo == 90u && set.sync_int == 1u && set.click == 1u && set.link == 1u && set.level == 3u && set.demo == 1u && set.start == 4u && set.sleep == 2u && set.pool == 0x55u && set.listen == 2u);
+        set_check();
+        CK("and it is a set that passes the check as it is", memcmp(&set.cur, &def.cur, sizeof set.cur) == 0 && set.voice.ring_i == def.voice.ring_i);
+        app_basic();
+        CK("again: nothing changes", memcmp(&set.fx, &def.fx, sizeof set.fx) == 0 && set.way == WAY_CONTROL);
+        set = sv;
+    }
+
     printf("\n%u passed, %u failed\n", passes, fails);
     return fails ? 1 : 0;
 }

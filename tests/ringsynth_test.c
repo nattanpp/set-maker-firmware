@@ -8,7 +8,7 @@
  * RING is the ring's index in the table (0..199); the voice tag is RING + 1. RATIO is Q16 (65536 plays the ring as
  * measured). OUT.raw is mono 16-bit little-endian at 44.1 kHz, the blocks the chip would render (256 frames). Prints one
  * line: peak, the largest step between two samples, the blocks that ran, the voices still ringing, the most partials
- * that sounded at once. The ring is rendered exactly as measured; RS_NAT=1 in the environment renders the natural strike. */
+ * that sounded at once. The ring is rendered exactly as measured; RS_NAT=2 in the environment renders the full natural strike (1 the light one). */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -23,7 +23,7 @@ int main(int argc, char **argv)
     FILE *f;
     int32_t peak = 0, maxstep = 0, prev = 0;
     if (argc < 6) { fprintf(stderr, "usage: see the top of this file\n"); return 2; }
-    rs_nat = getenv("RS_NAT") ? (uint32_t)atoi(getenv("RS_NAT")) : 0u;     /* (the ring exactly as measured, unless RS_NAT=1 asks for the natural strike) */
+    rs_nat = getenv("RS_NAT") ? (uint32_t)atoi(getenv("RS_NAT")) : 0u;     /* (the ring exactly as measured, unless RS_NAT asks for the natural strike: 1 light, 2 full) */
     f = fopen(argv[1], "wb");
     if (!f) { perror(argv[1]); return 1; }
     secs = (unsigned)atoi(argv[2]); heard = (unsigned)atoi(argv[3]);

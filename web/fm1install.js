@@ -9,7 +9,7 @@
 // device asks (SysEx read requests on the logical image) and this module answers. Then the FM-1 restarts and the installed
 // identity is checked. A package is checked here (header, file list, each file's CRC) before anything is sent.
 //
-//   import { supported, connect, prepare, PACKAGE } from "./fm1install-3.9.0.js";
+//   import { supported, connect, prepare, PACKAGE } from "./fm1install-3.11.0.js";
 //   const access = await connect();                          // the browser asks once for MIDI with SysEx
 //   const job = await prepare({ access });                   // the package of this release (or { bytes } / { file } / { url })
 //   job.device                                               // { identity: "FM-1_015", port: "FM-1", loader: false }

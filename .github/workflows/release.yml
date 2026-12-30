@@ -85,6 +85,7 @@ jobs:
           python3 tests/setcode_check.py
           python3 tools/gen_glyphs.py --check
           python3 tests/setui_check.py
+          python3 tools/gen_helptext.py --check
           python3 tools/gen_buttons.py --check
           python3 tools/gen_userguide.py --check
           python3 tests/chip_rules.py

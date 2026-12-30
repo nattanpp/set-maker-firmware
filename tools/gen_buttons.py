@@ -229,14 +229,14 @@ CARDS = [
     ("touch", "TOUCH", "touch", "touch-struck", "SEL lit while a hard strike is on (dynamics and hardness both above 0); ENV lit while the bloom is above 0.", [
         ("SELECT", None, "The row (four): dynamics, hardness, bloom, life."),
         ("ALGORITHM", None, "The value of the row under the cursor (0 to 7). The strip below shows the last key's strike and the eight partials as they sound now."),
-        ("K1", "dyn", "Dynamics: how much the speed of your playing matters. The FM-1's keys are switches, with no pressure, so a roll of keys is struck hard and slow single keys softly. At 0 it is not none: the speed of your hand still counts a little (as 3: a key after a pause about 88, a roll about 111, against 70 to 127 at 7). A keyboard with velocity or MIDI brings its own."),
-        ("K2", "hard", "Hardness: how much a soft strike darkens the ring, by holding back the partials above the ring's own pitch, the more the higher they sit; the pitch and anything below it are never held back. A hard strike (127) is the ring as measured. 0 is not none: every strike already gets the natural amount (4), and a row at 0 shows AUTO on the screen."),
+        ("K1", "dyn", "Dynamics: how much the speed of your playing matters. The FM-1's keys are switches, with no pressure, so a roll of keys is struck hard and slow single keys softly. At 0 it is not none while NATURAL is on: the speed of your hand still counts a little (full as 3: a key after a pause about 88, a roll about 111; light as 2: 92 to 107; against 70 to 127 at 7). With NATURAL off, 0 is none (every key 100). A keyboard with velocity or MIDI brings its own."),
+        ("K2", "hard", "Hardness: how much a soft strike darkens the ring, by holding back the partials above the ring's own pitch, the more the higher they sit; the pitch and anything below it are never held back. A hard strike (127) is the ring as measured. 0 is not none while NATURAL is on: every strike already gets the natural amount (4 at full, 2 at light), and a row at 0 shows AUTO on the screen. With NATURAL off it is none, and shows OFF."),
         ("K3", "bloom", "Bloom: how slowly a held key opens. The partials come in one after another from the ring's own pitch upward, a step taking 17 ms to 1.4 s."),
-        ("K4", "life", "Life: how much each strike differs from the last, in loudness and decay of each partial and in the tuning of every partial but the ring's own pitch, which is never moved. 0 is not none: every strike already varies a little (about the size of 3), 7 is a lot."),
+        ("K4", "life", "Life: how much each strike differs from the last, in loudness and decay of each partial and in the tuning of every partial but the ring's own pitch, which is never moved. 0 is not none while NATURAL is on: every strike already varies a little (about the size of 3 at full, 2 at light), 7 is a lot."),
         ("SEL", "strike", "STRUCK: a mallet that feels the speed of the hand (dynamics 4, hardness 4, bloom off, life 3)."),
         ("ENV", "sustain", "BOWED: a held key that opens slowly and stays (dynamics 0, hardness 0, bloom 5, life 2, and on VOICE an attack of 3 and the sustain at its top)."),
         ("PLAY", "play", "Play the set, to hear it."),
-        ("FX", None, "Held: dynamics, hardness, bloom and life back to 0 (the natural floor of each)."),
+        ("FX", None, "Held: dynamics, hardness, bloom and life back to 0 (the natural floor of each while NATURAL is on)."),
     ]),
     ("sculpt", "SCULPT", "sculpt", "sculpt-sculpted", "SEL lit while the drawbar under the cursor is muted; ENV lit while it sounds alone.", [
         ("SELECT", None, "The drawbar (eight): one for each of a ring's eight partials, the first being the ring's own pitch, the rest in the order the ring's data lists them, roughly the strongest first."),
@@ -328,7 +328,7 @@ CARDS = [
         ("PLAY", "play", "Play the set, to hear them."),
         ("FX", None, "Tap: back to the page you came from. Held: every effect off."),
     ]),
-    ("global", "GLOBAL", "global", "global-everything", "OCT- and OCT+ lit while the sleep can go shorter or longer; ARP lit on the second card.", [
+    ("global", "GLOBAL", "global", "global-everything", "OCT- and OCT+ lit while the sleep can go shorter or longer; ARP lit on the second and third cards.", [
         ("ALGORITHM", None, "The software level, 0 to 11 (8 is the sound as it is, 11 is 1.9 times); the bar beside the click. It is the only place the level is. The panel's MASTER knob is the volume."),
         ("SELECT", None, "START: the page the FM-1 opens on at power-on (any of the twenty of the page picker; MAKE as it comes). It is on the last row, beside SLEEP."),
         ("OCT- OCT+", None, "SLEEP: how long it is left alone before the screen goes to the standby by itself (off, 1, 2, 5, 10 or 30 minutes). Any touch wakes it, and only wakes it. It does not begin while anything plays, sounds or the exhibition runs. They are the keys' banks on every other page."),
@@ -336,28 +336,33 @@ CARDS = [
         ("K2", "sync", "Tempo from here (INT), or from the clock that comes in (AUTO)."),
         ("K3", "tempo", "The tempo, 40 to 240 BPM."),
         ("K4", "click", "The click, on or off."),
-        ("ARP", "left", "Tap: the second card, the personal settings (the next page of this guide); again: back. Held on the second card: all four settings back as they came."),
+        ("ARP", "left", "Tap: the next card: the second is the personal settings, the third is NATURAL (the next pages of this guide); again: back to the first. Held on the second or the third card: all five settings back as they came."),
         ("SEL", "link", "The VIBE FM link: off; on (the FM-1 sounds and its panel also goes out as controls); control (only a controller for the VIBE FM, no sound of its own; OCT- and OCT+ held for a second come back)."),
         ("ENV", "demo", "Exhibition mode, on or off. On: left alone for a minute (no key, button, knob or MIDI), the FM-1 plays the collected sets, piece after piece, each in the next way of listening. The first piece (and every odd one) is on the bowl picture of TONE: the pool, with the bowl of each ring the piece strikes in it while it sounds, and the title on the ring struck last; the others are on the sand. Any touch stops it, and that touch only wakes it; the page you were on comes back."),
         ("REC", "tempo", "Tap the tempo."),
         ("PLAY", "play", "Start or stop the clock."),
         ("PRESETS", None, "The way, and back to MAKE."),
+        ("FX", None, "Held 0.7 s: everything back to basic, at once, to begin a new selection: the four ways' own settings (and the way: Control), what is heard, the voice, TOUCH and SCULPT, HANDS, the arpeggio, the steps and the shape, the effects and the tracks. It keeps what you made and the instrument's own: the sets collected in the exhibition, the keep slots, and the MIDI channel, tempo, sync, click, link, level, exhibition mode, start page, sleep, the personal settings and NATURAL. The title says FX HELD: BASIC; a notice says BACK TO BASIC. Nothing is asked and there is no undo, but nothing collected is touched. Tap: the FX page, as everywhere."),
     ]),
     ("help", "HELP", "help", "help-hidden", None, [
-        ("SELECT", None, "The next card, or the one before: the panel, what is hidden, the symbols, about."),
+        ("SELECT", None, "The next card, or the one before: first this page's controls (what each knob and button does here, in a line or two: one card, or two or three on a page with many), then the panel, what is hidden, the symbols, about."),
         ("ALGORITHM", None, "The same."),
-        ("LFO", "help", "Held 0.7 s: back to MAKE."),
+        ("LFO", "help", "Held 0.7 s on any page: HELP, opening on the controls of the page you came from. Held again on HELP: back to MAKE."),
     ]),
     ("global-settings", "GLOBAL: personal settings", "global", "global-pool-default", "ARP lit while this card shows.", [
-        ("ARP", "left", "Tap on GLOBAL: flip between its two cards. Held for 0.7 s on this card: STAY, WAVES, LOOK and NOTICE all back as they came (the reset). On the first card a held ARP still opens the ARP page."),
+        ("ARP", "left", "Tap on GLOBAL: the next card (three in all: the first, this one, NATURAL), and after the last back to the first. Held for 0.7 s on this card or the next: STAY, WAVES, LOOK, NOTICE and NATURAL all back as they came (the reset). On the first card a held ARP still opens the ARP page."),
         ("K1", "hold", "STAY: how long a struck ring stays shown, on the bowl pool and on the bars: short (the ring 30 dB down), auto (40 dB), long (60 dB) or hold (until it is cleared with ENV on the bowl picture). The decay picture keeps the ring's real time."),
         ("K2", "sweep", "WAVES: how lively the water and the sand are: calm, normal, strong or wild."),
         ("K3", "bloom", "LOOK: the colours of every screen of every page: teal, ink or sand (the pictures of the next page)."),
         ("K4", "time", "NOTICE: how long a note stays on the hint line, on every page: normal (1.8 s) or long (3.6 s)."),
     ]),
+    ("global-natural", "GLOBAL: natural strike", "global", "global-natural-full", "ARP lit while this card shows.", [
+        ("ARP", "left", "Tap: back to the first card. Held for 0.7 s on this card: the reset of all five personal settings, NATURAL back to full."),
+        ("K1", "life", "NATURAL: how alive each strike sounds, for the whole instrument: off, light or full (the default). Off is the ring exactly as measured, sample for sample: the same every time, nothing added, a key's hardness, life and dynamics at 0 mean none. Light is about half of full: less chance in loudness, decay and tuning, a shimmer and a tick half as strong, a soft strike a little darker (hardness 2, against 4), the speed of your hand worth dynamics 2 (against 3). Full adds chance, a slow shimmer of every partial, a soft tick as the strike lands, a soft strike darker and, by the speed of your hand, a key softer or harder. At no step is a ring's pitch moved. It is saved with the other settings; a set saved before 3.10 is full, as it was."),
+    ]),
     ("looks", "GLOBAL: the three looks", "global", "looks-sheet", None, [
         ("K3", "bloom", "On the personal settings card, K3 turns LOOK. Teal is the website's own: white paper, ink, one teal. Ink is white paper and greys, with nothing coloured. Sand is a warm paper with a brown. The whole screen changes at once (the tabs, the page, the status line), the contrast of every look is tested, and the choice is saved."),
-        ("ARP", "left", "Held on the personal settings card: LOOK goes back to teal, with the other three settings back as they came."),
+        ("ARP", "left", "Held on the personal settings card: LOOK goes back to teal, with the other four settings back as they came."),
     ]),
 ]
 
@@ -368,14 +373,14 @@ GROUPS = [
     ("Look at the rings", ["map", "keys", "tone", "scope", "waterfall", "orbit"]),
     ("Collect and play", ["exhibition", "tracks", "lanes"]),
     ("Shape the sound", ["voice", "lfo", "touch", "sculpt", "hands", "arp", "steps", "shape", "keep"]),
-    ("Effects and settings", ["fx", "global", "global-settings", "looks", "help"]),
+    ("Effects and settings", ["fx", "global", "global-settings", "global-natural", "looks", "help"]),
 ]
 
 # the chips each card draws: K1 to K4, SEL, ENV in that order (N: none); where a page draws a different last chip for a view, a source pattern follows
 TONE_ENV = "(ui_tone_view == 5u || ui_tone_view == 6u) ? GL_FREEZE : ui_tone_view == 1u ? GL_STOP : GL_ASONE"
 HINT_SRC_ENV = {"tone": TONE_ENV, "scope": TONE_ENV, "waterfall": TONE_ENV, "orbit": TONE_ENV}
 CHIP_CARDS = {"make-control", "make-correction", "make-gathering", "make-ordering", "map", "keys", "tone", "scope", "waterfall", "orbit", "exhibition",
-              "tracks", "lanes", "voice", "lfo", "touch", "sculpt", "hands", "arp", "steps", "shape", "keep", "fx", "global", "global-settings"}
+              "tracks", "lanes", "voice", "lfo", "touch", "sculpt", "hands", "arp", "steps", "shape", "keep", "fx", "global", "global-settings", "global-natural"}
 CHIP_ORDER = ("K1", "K2", "K3", "K4", "SEL", "ENV")
 
 
@@ -392,7 +397,7 @@ def glyph_word(g):
 def markdown():
     L = []
     L.append("# The FM-1 panel, page by page\n")
-    L.append("Every button, knob and key, on every page, as the SET-MAKER firmware 3.9.0 does it. Each card is the page's screen as the device")
+    L.append("Every button, knob and key, on every page, as the SET-MAKER firmware 3.11.0 does it. Each card is the page's screen as the device")
     L.append("draws it, and beside it each control with the symbol its chip carries on that screen. The chips are checked against the screens'")
     L.append("code (`python3 tools/gen_buttons.py --check`); the sentences come from reading `firmware/src/dinghy.c`, and none of it has been")
     L.append("run on an FM-1 yet. Made by `tools/gen_buttons.py`; do not edit this file by hand.\n")

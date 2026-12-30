@@ -245,8 +245,53 @@ static void ui_meter(int32_t x, int32_t y, uint32_t n, uint32_t of, uint16_t on)
 {
     gl_segs(x, y, n, of, 7, 8, 9, on, C_BAR);
 }
+#ifdef DINGHY_WEB
+/* the browser build only: where the rows of the page are on the screen, so the page can turn a click on a row into the turns of
+ * SELECT and ALGORITHM that the knobs would make. Filled while the page is drawn (every row asks ui_rowbg for its background,
+ * the one under the cursor or not); read through fm1_rows_n() and the others (dinghy.c). The chip's build has none of it. */
+#define WEB_ROWS 12u
+static uint8_t web_row_y[WEB_ROWS], web_row_h[WEB_ROWS], web_row_cur[WEB_ROWS], web_nrows;
+/* and the option chips of GLOBAL (ui_gchoice): each one with what a click on it does, as the knob or the button that would do it:
+ * kind 0 turns knob id by n detents (signed), kind 1 presses button id n times; the chip that is on does nothing when clicked */
+#define WEB_CHIPS 20u
+static uint8_t web_chip_x[WEB_CHIPS], web_chip_y[WEB_CHIPS], web_chip_w[WEB_CHIPS], web_chip_on[WEB_CHIPS], web_chip_kind[WEB_CHIPS], web_chip_id[WEB_CHIPS], web_nchips;
+static int8_t web_chip_n[WEB_CHIPS];
+static uint8_t web_cx_set, web_cx_kind, web_cx_id;       /* what the next chip does (UI_CHIP_DO), used once */
+static int8_t web_cx_n;
+static void web_rows_reset(void) { web_nrows = 0; web_nchips = 0; web_cx_set = 0; }
+static void web_chip_do(uint32_t kind, uint32_t id, int32_t n) { web_cx_set = 1; web_cx_kind = (uint8_t)kind; web_cx_id = (uint8_t)id; web_cx_n = (int8_t)n; }
+static void web_chip_note(int32_t x, int32_t y, int32_t w, uint32_t on)
+{
+    uint32_t i;
+    if (!web_cx_set) return;
+    web_cx_set = 0;
+    if (x < 0 || x > 239 || w < 1 || w > 240 || y < 0 || y > 239) return;
+    for (i = 0; i < web_nchips; i++) if (web_chip_x[i] == (uint8_t)x && web_chip_y[i] == (uint8_t)y) break;
+    if (i == web_nchips) { if (web_nchips >= WEB_CHIPS) return; web_nchips++; }
+    web_chip_x[i] = (uint8_t)x; web_chip_y[i] = (uint8_t)y; web_chip_w[i] = (uint8_t)w; web_chip_on[i] = (uint8_t)(on != 0u);
+    web_chip_kind[i] = web_cx_kind; web_chip_id[i] = web_cx_id; web_chip_n[i] = web_cx_n;
+}
+static void web_row_note(int32_t y, int32_t h, uint32_t cur)
+{
+    uint32_t i;
+    if (y < 0 || y > 239 || h < 1 || h > 240) return;
+    for (i = 0; i < web_nrows; i++) if (web_row_y[i] == (uint8_t)y) { web_row_h[i] = (uint8_t)h; web_row_cur[i] = (uint8_t)(cur != 0u); return; }
+    if (web_nrows >= WEB_ROWS) return;
+    web_row_y[web_nrows] = (uint8_t)y; web_row_h[web_nrows] = (uint8_t)h; web_row_cur[web_nrows] = (uint8_t)(cur != 0u); web_nrows++;
+}
+#define UI_ROW_NOTE(y, h, cur) web_row_note((int32_t)st_y + (y), (h), (cur))
+#define UI_ROWS_RESET() web_rows_reset()
+#define UI_CHIP_DO(kind, id, n) web_chip_do((kind), (id), (n))
+#define UI_CHIP_NOTE(x, y, w, on) web_chip_note((x), (int32_t)st_y + (y), (w), (on))
+#else
+#define UI_ROW_NOTE(y, h, cur) ((void)0)
+#define UI_ROWS_RESET() ((void)0)
+#define UI_CHIP_DO(kind, id, n) ((void)0)
+#define UI_CHIP_NOTE(x, y, w, on) ((void)0)
+#endif
 static void ui_rowbg(int32_t y, int32_t h, uint32_t cur)                               /* the row the cursor is on */
 {
+    UI_ROW_NOTE(y, h, cur);
     if (!cur) return;
     cv_rect(4, y, 232, h, C_TINT);
     cv_rect(2, y, 2, h, C_INK);
@@ -351,7 +396,7 @@ static void ui_picker(uint32_t sel)
 }
 /* ---- the start-up screen and the standby screen (3.0.1). The start-up shows the bell, the name and the version for 1.8 s, or until a
  * touch, with a bar of eight segments that fills; the standby is the screen put out (and, on the FM-1, its backlight: dinghy.c). */
-#define SM_VERSION "3.9.0"
+#define SM_VERSION "3.11.0"
 #define SPLASH_MS 1800u
 #define C_NIGHT RGB(0, 0, 0)
 static void ui_splash_bell(uint32_t ms);        /* (setmotion.h: the bell, and the rings that go out from it) */
@@ -1767,6 +1812,7 @@ static void ui_keep(void)
 /* ---- GLOBAL (the template's): MIDI, sync, tempo, click, link */
 static void ui_gchoice(int32_t x, int32_t w, uint32_t on, uint32_t gl, const char *word)
 {
+    UI_CHIP_NOTE(x, 1, w, on);
     ui_chip(x, 1, w, on, 0);
     if (gl < GL_N) gl_draw(gl, x + 3, 0, on ? C_BG : C_OFF);
     ty_text(x + (gl < GL_N ? 22 : 5), 6, word, on ? C_BG : C_OFF, 1);
@@ -1778,7 +1824,7 @@ static const char *ui_sleep_name(uint32_t c)
     return N[c % SET_SLEEPS];
 }
 
-static uint8_t ui_gl2;                          /* 1: GLOBAL shows its second card, the personal settings (ARP flips it) */
+static uint8_t ui_gl2;                          /* GLOBAL's card: 0 the first, 1 the personal settings (3.7), 2 NATURAL (3.10); ARP turns to the next */
 /* the second card: four choices for the whole instrument, each turned by a knob (K1 STAY, K2 WAVES, K3 LOOK, K4 NOTICE), saved with the settings */
 static void ui_gpool(void)
 {
@@ -1788,26 +1834,57 @@ static void ui_gpool(void)
     uint32_t cur[4], n[4] = {4, 4, 3, 2}, i, j;
     cur[0] = PL_ORD[PL_STAY(set.pool)]; cur[1] = PL_ORD[PL_WAVES(set.pool)]; cur[2] = PL_LOOK(set.pool); cur[3] = PL_NOTICE(set.pool);
     ui_title(GL_GLOBAL, "Global");
-    tr_dots(2, 1);
-    ty_text(tr_x - ty_w("ARP HELD: RESET", 1), 4, "ARP HELD: RESET", C_OFF, 1);     /* (the reset: it puts the four back as they came) */
+    tr_dots(3, 1);
+    ty_text(tr_x - ty_w("ARP HELD: RESET", 1), 4, "ARP HELD: RESET", C_OFF, 1);     /* (the reset: it puts them back as they came) */
     ui_title_end();
     for (i = 0; i < 4u; i++) {
         const char *const *w = i == 0u ? STAY : i == 1u ? WAVES : i == 2u ? LOOK : NOTICE;
         st_begin(44 + (int32_t)i * 38, 38);
         ty_text(4, 6, ROW[i], C_MID, 1);
-        for (j = 0; j < n[i]; j++) ui_gchoice(54 + (int32_t)j * 46, 42, cur[i] == j, GL_N, w[j]);
+        for (j = 0; j < n[i]; j++) {
+            UI_CHIP_DO(0, ENC_KNOB1 + i, (int32_t)j - (int32_t)cur[i]);       /* (K1 STAY, K2 WAVES, K3 LOOK, K4 NOTICE) */
+            ui_gchoice(54 + (int32_t)j * 46, 42, cur[i] == j, GL_N, w[j]);
+        }
         cv_text(4, 21, &FONT_S, SAYS[i], C_OFF);
         st_end();
     }
     ui_hint(GL_HOLD, GL_SWEEP, GL_BLOOM, GL_TIME, GL_N, GL_N);
 }
 
+/* the third card (3.10): NATURAL, how alive each strike sounds, for the whole instrument: off, light or full (K1), with what each one does */
+static void ui_gnat(void)
+{
+    static const char *const W[3] = {"OFF", "LIGHT", "FULL"}, *const SAYS[3] = {"the ring exactly as measured", "a little chance and shimmer", "chance, shimmer, a soft tick"};
+    uint32_t i, cur = NAT_LEVEL();
+    ui_title(GL_GLOBAL, "Global");
+    tr_dots(3, 2);
+    ty_text(tr_x - ty_w("ARP HELD: RESET", 1), 4, "ARP HELD: RESET", C_OFF, 1);
+    ui_title_end();
+    st_begin(44, 38);
+    ty_text(4, 6, "NATURAL", C_MID, 1);
+    for (i = 0; i < 3u; i++) {
+        UI_CHIP_DO(0, ENC_KNOB1, (int32_t)i - (int32_t)cur);
+        ui_gchoice(54 + (int32_t)i * 58, 54, cur == i, i ? GL_LIFE : GL_N, W[i]);
+    }
+    cv_text(4, 21, &FONT_S, "how alive each strike sounds", C_OFF);
+    st_end();
+    for (i = 0; i < 3u; i++) {
+        st_begin(82 + (int32_t)i * 38, 38);
+        ty_text(4, 6, W[i], cur == i ? C_ACT : C_MID, 1);
+        cv_text(4, 21, &FONT_S, SAYS[i], cur == i ? C_TXT : C_OFF);
+        st_end();
+    }
+    ui_hint(GL_LIFE, GL_N, GL_N, GL_N, GL_N, GL_N);
+}
+
 static void ui_global(void)
 {
     uint32_t i;
+    if (ui_gl2 == 2u) { ui_gnat(); return; }
     if (ui_gl2) { ui_gpool(); return; }
     ui_title(GL_GLOBAL, "Global");
-    tr_dots(2, 0);
+    tr_dots(3, 0);
+    ty_text(tr_x - ty_w("FX HELD: BASIC", 1), 4, "FX HELD: BASIC", C_OFF, 1);     /* (3.10: everything back to basic, to begin a new selection) */
     ui_title_end();
     st_begin(44, 20);                           /* MIDI: the channel, or all sixteen */
     gl_draw(GL_MIDI, 4, 2, C_ACT);
@@ -1816,7 +1893,9 @@ static void ui_global(void)
     st_end();
     st_begin(68, 20);                           /* sync: the tempo from here, or from the clock that comes in */
     gl_draw(GL_SYNC, 4, 2, C_ACT);
+    UI_CHIP_DO(0, ENC_KNOB2, 1);
     ui_gchoice(28, 64, set.sync_int, GL_TEMPO, "INT");
+    UI_CHIP_DO(0, ENC_KNOB2, -1);
     ui_gchoice(98, 64, !set.sync_int, GL_LINK, "AUTO");
     st_end();
     st_begin(92, 22);                           /* tempo */
@@ -1825,7 +1904,9 @@ static void ui_global(void)
     st_end();
     st_begin(116, 20);                          /* click */
     gl_draw(GL_CLICK, 4, 2, C_ACT);
+    UI_CHIP_DO(0, ENC_KNOB4, -1);
     ui_gchoice(28, 46, !set.click, GL_N, "OFF");
+    UI_CHIP_DO(0, ENC_KNOB4, 1);
     ui_gchoice(80, 46, set.click, GL_N, "ON");
     gl_draw(GL_LEVEL, 136, 2, C_ACT);           /* the software level (ALGORITHM): the panel's MASTER knob is the volume */
     gl_bar(158, 7, 76, 8, set.level, 11u, C_ACC);
@@ -1833,12 +1914,17 @@ static void ui_global(void)
 #if !BOARD_SMK37
     st_begin(140, 20);                          /* the VIBE FM link */
     gl_draw(GL_LINK, 4, 2, C_ACT);
-    for (i = 0; i < 3u; i++) ui_gchoice(28 + (int32_t)i * 52, 46, link_mode % 3u == i, GL_N, i == 0u ? "OFF" : i == 1u ? "ON" : "CTRL");
+    for (i = 0; i < 3u; i++) {
+        UI_CHIP_DO(1, BTN_SEL, (int32_t)((i + 3u - link_mode % 3u) % 3u));      /* (SEL goes round: OFF, ON, CTRL, OFF) */
+        ui_gchoice(28 + (int32_t)i * 52, 46, link_mode % 3u == i, GL_N, i == 0u ? "OFF" : i == 1u ? "ON" : "CTRL");
+    }
     st_end();
 #endif
     st_begin(164, 20);                          /* exhibition mode: left alone for a minute, it plays what was collected (ENV) */
     gl_draw(GL_DEMO, 4, 2, set.demo ? C_ACT : C_OFF);
+    UI_CHIP_DO(1, BTN_ENV, set.demo ? 1 : 0);
     ui_gchoice(28, 46, !set.demo, GL_N, "OFF");
+    UI_CHIP_DO(1, BTN_ENV, set.demo ? 0 : 1);
     ui_gchoice(80, 46, set.demo, GL_N, "ON");
     ty_text(138, 7, "1", set.demo ? C_INK : C_OFF, 2);
     gl_draw(GL_TIME, 150, 2, set.demo ? C_ACT : C_OFF);
@@ -1854,8 +1940,67 @@ static void ui_global(void)
     ui_hint(GL_MIDI, GL_SYNC, GL_TEMPO, GL_CLICK, GL_LINK, GL_DEMO);
 }
 
-/* ---- HELP: four cards, as pictures (ALGORITHM turns them): the panel, what is hidden, the symbols, the build */
+/* ---- HELP: first what each control does on the page you came from (3.10; the words are firmware/gen/helptext_data.h, made by
+ * tools/gen_helptext.py: no pointers, so they stay in flash), then four cards, as pictures (ALGORITHM turns them): the panel, what is hidden,
+ * the symbols, the build */
+#include "helptext_data.h"
 #define HELP_CARDS 4u
+static uint8_t ui_help_for;                     /* the page HELP was opened from, as its HT id plus 1 (0: none, so the four cards alone) */
+static uint32_t ui_help_id(void)                /* the words of the page that is showing now */
+{
+    switch (ui_page) {
+    case PG_MAKE: return HT_MAKE0 + (set.way < WAYS ? (uint32_t)set.way : 0u);
+    case PG_LABEL: return HT_LABEL;
+    case PG_TONE: return HT_TONE;
+    case PG_EXHIB: return HT_EXHIB;
+    case PG_GLOBAL: return HT_GLOBAL0 + (ui_gl2 > 2u ? 2u : (uint32_t)ui_gl2);
+    case PG_MIX: case PG_LANES: return HT_TRACKS;
+    case PG_FX: return HT_FX;
+    case PG_MAP: return HT_MAP;
+    case PG_KEYS: return HT_KEYS;
+    case PG_VOICE: return HT_VOICE;
+    case PG_LFO: return HT_LFO;
+    case PG_TOUCH: return HT_TOUCH;
+    case PG_SCULPT: return HT_SCULPT;
+    case PG_HANDS: return HT_HANDS;
+    case PG_ARP: return HT_ARP;
+    case PG_STEPS: return HT_STEPS;
+    case PG_SHAPE: return HT_SHAPE;
+    case PG_KEEP: return HT_KEEP;
+    default: return HT_HELP;
+    }
+}
+static uint32_t ui_help_ns(void)                /* how many screens of this page's controls come first */
+{
+    return ui_help_for ? (uint32_t)HT_PAGE_SCR[ui_help_for] - (uint32_t)HT_PAGE_SCR[ui_help_for - 1u] : 0u;
+}
+static const char *ht_after(const char *s) { while (*s) s++; return s + 1; }
+static void ui_help_this(uint32_t k)            /* the k-th screen of the page's controls: the control on a plate, and in a line or two what it does */
+{
+    uint32_t p = (uint32_t)ui_help_for - 1u, sc = HT_PAGE_SCR[p] + k, ns = ui_help_ns(), r;
+    int32_t y = HT_BODY_Y;
+    st_begin(44, 14);
+    ty_text(4, 4, "THIS PAGE", C_MID, 1);
+    ty_text(4 + ty_w("THIS PAGE", 1) + 6, 4, HT_TEXT + HT_NAME_AT[p], C_ACT, 1);
+    if (ns > 1u) {
+        char n[4];
+        n[0] = (char)('1' + k); n[1] = '/'; n[2] = (char)('0' + ns); n[3] = 0;
+        ty_text(236 - ty_w(n, 1), 4, n, C_OFF, 1);
+    }
+    st_end();
+    for (r = HT_SCR_AT[sc]; r < HT_SCR_AT[sc + 1u]; r++) {
+        const char *lab = HT_TEXT + HT_ROW_AT[r], *l1 = ht_after(lab), *l2 = ht_after(l1);
+        uint32_t two = *l2 != 0;
+        int32_t h = two ? HT_ROW_H2 : HT_ROW_H1;
+        st_begin((uint32_t)y, (uint32_t)h);
+        gl_box(4, 0, 40, h - 1, C_PLATE, 1);
+        ty_text(6, (h - 6) / 2, lab, C_MID, 1);
+        ty_text(48, two ? 2 : 3, l1, C_INK, 1);
+        if (two) ty_text(48, 9, l2, C_MID, 1);
+        st_end();
+        y += h;
+    }
+}
 static void ui_hchip(int32_t x, int32_t y, const char *label, uint32_t gl, uint32_t hold, int32_t w)
 {
     int32_t lw = ty_w(label, 1);
@@ -1877,12 +2022,17 @@ static void ui_help(void)
         {"Left out", GL_LEFT}, {"Sounds", GL_SOUND}, {"Tolerance", GL_TOL}, {"Range", GL_RANGE}, {"Cuts", GL_CUT}, {"Lost", GL_LOST},
         {"Spread", GL_SPREAD}, {"Partials", GL_PARTS}, {"Level", GL_LEVEL}, {"Damping", GL_DAMP}, {"Bank", GL_BANK}, {"Boundary", GL_BOUNDARY},
         {"Pinned", GL_PIN}};
-    uint32_t card = ui_help_scroll, i;
-    if (card >= HELP_CARDS) card = HELP_CARDS - 1u;
+    uint32_t card = ui_help_scroll, i, ns = ui_help_ns();
+    if (card >= HELP_CARDS + ns) card = HELP_CARDS + ns - 1u;
     ui_help_scroll = card;
     ui_title(GL_HELP, "Help");
-    tr_dots(HELP_CARDS, card);
+    tr_dots(HELP_CARDS + ns, card);
     ui_title_end();
+    if (card < ns) {
+        ui_help_this(card);
+        return;
+    }
+    card -= ns;
     if (card == 0u) {
         uint32_t row, col;
         for (row = 0; row < 4u; row++) {
@@ -1965,6 +2115,7 @@ static uint32_t ui_seq_next(uint32_t pg) { return pg == PG_EXHIB ? PG_MIX : pg =
 
 static void ui_draw_page(void)
 {
+    UI_ROWS_RESET();
     ui_tabs();
     switch (ui_page) {
     case PG_MAKE: ui_make(); break;

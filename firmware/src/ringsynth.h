@@ -32,13 +32,17 @@
  * for the screen.
  *
  * 3.8, natural. A bell struck twice by a machine is the same bell twice, and its partials hold perfectly still: that is what makes
- * it sound robotic. With rs_nat on (the default on the FM-1) every strike gets three things, none of which moves a ring's pitch:
+ * it sound robotic. With rs_nat on (2, full: the default on the FM-1) every strike gets three things, none of which moves a ring's pitch:
  *   chance   at least a life of RS_NAT_LIFE (see life above), and the whole strike a little louder or softer (up to 8 %);
  *   shimmer  every partial swells and fades slowly, as the two close tones of a real bell's partial beat: its own rate (0.35 to
  *            3.6 Hz, drawn from the ring's id so a bell keeps its character), depth (a tenth to two fifths; the pitch partial a
  *            quarter of that) and, each strike, its own starting phase. A gain per block from the blocks since the strike: no state;
  *   tick     the clapper: 12 ms of soft, dull noise as the strike lands, as loud as the ring's partials make it.
  * rs_nat 0 is the ring exactly as measured, sample for sample (the tests that measure the table set it).
+ *
+ * 3.10, three steps (GLOBAL, the third card: NATURAL). rs_nat is 0 off, 1 light or 2 full. Light is the middle: the floors the strike
+ * gets (life, hardness, the speed of the hand: settouch.h) are about half of full's, the whole strike varies by up to 4 % (full 8 %),
+ * and the shimmer and the tick are half as loud. Everything that follows (the darkening, the energy kept) scales with those floors.
  *
  * 3.9, harder is brighter. A bell struck softly is darker as well as quieter: its higher partials fall faster than its low ones.
  * With rs_nat on, every strike gets at least a hardness of RS_NAT_HARD (see hardness above), and the darkening is measured from
@@ -68,10 +72,13 @@
 #define RS_NYQ_INIT 1803886264u                 /* 0.42 x 2^32: a partial above this is not played */
 #define RS_A_FLOOR 131072u                      /* Q30: under this (-78 dB) a partial counts as gone */
 #ifndef RS_NAT_DEFAULT
-#define RS_NAT_DEFAULT 1u                       /* 3.8: the strikes are natural (0: exactly as measured) */
+#define RS_NAT_DEFAULT 2u                       /* 3.8: the strikes are natural (3.10: 0 exactly as measured, 1 light, 2 full) */
 #endif
-#define RS_NAT_LIFE 3u                          /* the life every strike gets at least */
-#define RS_NAT_HARD 4u                          /* 3.9: the hardness every strike gets at least */
+#define RS_NAT_LIFE 3u                          /* the life every strike gets at least (full) */
+#define RS_NAT_HARD 4u                          /* 3.9: the hardness every strike gets at least (full) */
+static const uint8_t RS_NAT_LIFE_BY[3] = {0, 2, RS_NAT_LIFE};          /* 3.10: by rs_nat: off, light, full */
+static const uint8_t RS_NAT_HARD_BY[3] = {0, 2, RS_NAT_HARD};
+static const uint8_t RS_NAT_JIT_BY[3] = {0, 10, 20};                   /* the whole strike's loudness chance (x rs_rand: up to 4 %, 8 %) */
 #define RS_NAT_GMAX 1024u                       /* 3.9: the most (Q8, x4) the strike's loudness is made up by what a soft strike held back */
 #define RS_NAT_RMAX 24576u                      /* 3.9: the most (Q15, 0.75: 12 dB) a partial is held back */
 #define RS_NAT_HK 20u                           /* 3.9: how hard a partial is held back (Q15) for each step of height, each step of velocity under 127, each step of hardness */
@@ -123,7 +130,8 @@ static volatile uint32_t rs_mask_tgt[RS_NP] = {65536u, 65536u, 65536u, 65536u, 6
 static uint32_t rs_mask_cur[RS_NP] = {65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u};          /* where they are now */
 static volatile uint8_t rs_lv[RS_NP];           /* how loud each partial slot sounds now, over all voices (0..255), for the screen */
 static uint32_t rs_rng = 0x9E3779B9u;           /* the life's chance */
-static uint32_t rs_nat = RS_NAT_DEFAULT;        /* natural strikes on (1) or the ring exactly as measured (0) */
+static uint32_t rs_nat = RS_NAT_DEFAULT;        /* natural strikes: 0 off (the ring exactly as measured), 1 light, 2 full (3.10) */
+static uint32_t rs_nl(void) { return rs_nat > 2u ? 2u : rs_nat; }
 static uint32_t rs_tk_s = 0x2545F491u;          /* the tick's noise */
 static int32_t rs_tk_lp;                        /* and its low-pass (a tick's colour: dull) */
 
@@ -193,7 +201,7 @@ static void rs_init_voice(rs_voice *v, const rs_ev *e)
 {
     const rs_ring *r = &RS_RINGS[e->ring < RS_NRINGS ? e->ring : 0u];
     uint32_t p, np = e->heard < 1u ? 1u : e->heard > RS_NP ? RS_NP : e->heard, pc = 0;
-    uint32_t vel = e->vel > 127u ? 127u : e->vel, cf = RS_CUTF[e->cut > 5u ? 5u : e->cut], lfe, hn;
+    uint32_t vel = e->vel > 127u ? 127u : e->vel, cf = RS_CUTF[e->cut > 5u ? 5u : e->cut], lfe, hn, nl = rs_nl();
     for (p = 0; p < RS_NP; p++) {
         uint64_t st = ((uint64_t)r->p[p].inc * e->ratio) >> 16;    /* (64 bits: above the sample rate it would wrap round
                                                  * to a lower, aliased pitch if it were cut to 32 first) */
@@ -206,7 +214,7 @@ static void rs_init_voice(rs_voice *v, const rs_ev *e)
         v->loss[p] = l < 1u ? 1u : l > 16777216u ? 16777216u : l;
     }
     hn = e->hd > 7u ? 7u : e->hd;
-    if (rs_nat && hn < RS_NAT_HARD) hn = RS_NAT_HARD;      /* natural: a soft strike is always a darker one */
+    if (nl && hn < RS_NAT_HARD_BY[nl]) hn = RS_NAT_HARD_BY[nl];      /* natural: a soft strike is always a darker one */
     if (hn && vel < 127u && pc > 1u && rs_nat && v->step[0]) {   /* natural: held back by height above the pitch partial (never the pitch partial itself) */
         uint64_t s0 = v->step[0], e0 = 0, e1 = 0;
         uint32_t q, g;
@@ -243,7 +251,7 @@ static void rs_init_voice(rs_voice *v, const rs_ev *e)
         }
     }
     lfe = e->lf > 7u ? 7u : e->lf;
-    if (rs_nat && lfe < RS_NAT_LIFE) lfe = RS_NAT_LIFE;     /* natural: no strike is left perfectly alike */
+    if (nl && lfe < RS_NAT_LIFE_BY[nl]) lfe = RS_NAT_LIFE_BY[nl];     /* natural: no strike is left perfectly alike */
     if (lfe) {                                  /* life: each strike a little different */
         int32_t lf = (int32_t)lfe;
         for (p = 0; p < RS_NP; p++) {
@@ -267,7 +275,7 @@ static void rs_init_voice(rs_voice *v, const rs_ev *e)
     }
     v->seed = 0;
     if (rs_nat) {                               /* natural: the whole strike a little louder or softer (up to 8 %), and its chance for the shimmer */
-        uint32_t vj = (uint32_t)(32768 + rs_rand() * 20);
+        uint32_t vj = (uint32_t)(32768 + rs_rand() * (int32_t)RS_NAT_JIT_BY[nl]);
         for (p = 0; p < RS_NP; p++)
             if (v->a[p]) v->a[p] = (uint32_t)(((uint64_t)v->a[p] * vj) >> 15);
         v->seed = (uint8_t)(rs_rng >> 24);
@@ -395,6 +403,7 @@ static void rs_shimmer(const rs_voice *v, uint32_t p, uint32_t *g0, uint32_t *g1
     int32_t dep = RS_SH_DEP[(hh >> (p * 3u + 7u)) & 7u];
     uint32_t t0 = ((uint32_t)v->hold * inc + (uint32_t)v->seed * 257u + p * 9363u) & 0xFFFFu, t1 = (t0 + inc) & 0xFFFFu;
     if (!p) dep >>= 2;                          /* the pitch partial is the ring's note: it only breathes */
+    if (rs_nat == 1u) dep >>= 1;                /* (light: half as deep) */
     *g0 = (uint32_t)(65536 + ((rs_sine(t0 << 16) * dep) >> 14));
     *g1 = (uint32_t)(65536 + ((rs_sine(t1 << 16) * dep) >> 14));
 }
@@ -406,7 +415,7 @@ static void rs_tick(const rs_voice *v, int32_t *mix, uint32_t n)
     uint32_t p, i, tot = 0, amp, top = v->hold ? 256u : 512u;
     int32_t y;
     for (p = 0; p < RS_NP; p++) tot += v->a[p] >> 15;
-    amp = tot;
+    amp = rs_nat == 1u ? tot >> 1 : tot;        /* (light: half as loud) */
     for (i = 0; i < n; i++) {
         rs_tk_s ^= rs_tk_s << 13; rs_tk_s ^= rs_tk_s >> 17; rs_tk_s ^= rs_tk_s << 5;
         rs_tk_lp += (((int32_t)rs_tk_s >> 16) - rs_tk_lp) >> 2;

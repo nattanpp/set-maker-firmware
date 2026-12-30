@@ -4,7 +4,7 @@
 the browser host (firmware/web/host_web.c), and the page module that drives it (web/fm1emu.js).
 
   python3 tools/build_web.py                    build/web/fm1.wasm, build/web/fm1emu.js
-  python3 tools/build_web.py --release 3.9.0    build/web/fm1-3.9.0.wasm, build/web/fm1emu-3.9.0.js (the module names its wasm)
+  python3 tools/build_web.py --release 3.11.0    build/web/fm1-3.11.0.wasm, build/web/fm1emu-3.11.0.js (the module names its wasm)
 
 Needs clang with the wasm32 target and wasm-ld (the packages clang and lld). No libc, no emscripten: the firmware needs none.
 The checks here: the module imports nothing (it is a closed machine), exports what the page calls, fits the size limit."""
@@ -23,7 +23,8 @@ OUT = SRC / "build" / "web"
 MAX_WASM = 448 * 1024
 EXPORTS = ["fm1_step", "fm1_ms_now", "fm1_fb", "fm1_key", "fm1_button", "fm1_knob", "fm1_knob_pos", "fm1_midi", "fm1_leds_lo",
            "fm1_leds_hi", "fm1_glow_lo", "fm1_glow_hi", "fm1_audio", "fm1_audio_w", "fm1_audio_cap", "fm1_store", "fm1_store_n",
-           "fm1_store_gen", "fm1_persist_n", "fm1_midi_out_w", "fm1_midi_out", "memory"]
+           "fm1_store_gen", "fm1_persist_n", "fm1_midi_out_w", "fm1_midi_out", "fm1_tap_kind", "fm1_rows_n", "fm1_row_y", "fm1_row_h",
+           "fm1_row_cur", "fm1_chips_n", "fm1_chip_x", "fm1_chip_y", "fm1_chip_w", "fm1_chip_on", "fm1_chip_kind", "fm1_chip_id", "fm1_chip_n", "memory"]
 
 
 def tool(*names):

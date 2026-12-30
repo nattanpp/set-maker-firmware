@@ -40,9 +40,10 @@ INTRO = {
                         "plays them together, TRACKS mixes them as a multitrack with a fifth track for the rings none of them kept, and LANES shows the loops side by side.",
     "Shape the sound": "The LFO button steps through six pages (VOICE, LFO, TOUCH, SCULPT, HANDS, then back to where you were). Hold the ARP button "
                        "for 0.7 seconds and it steps through ARP, STEPS, SHAPE and KEEP. None of them moves a ring's pitch in a set.",
-    "Effects and settings": "FX has four effects. GLOBAL has two cards: the first is the FM-1's settings (MIDI, sync, tempo, exhibition mode, "
-                            "the screen's sleep), the second is yours (how long rings stay, how lively the water is, the look, how long messages stay). "
-                            "HELP is the panel's own help, on the device.",
+    "Effects and settings": "FX has four effects. GLOBAL has three cards: the first is the FM-1's settings (MIDI, sync, tempo, exhibition mode, "
+                            "the screen's sleep), the second is yours (how long rings stay, how lively the water is, the look, how long messages stay), "
+                            "the third is NATURAL (how alive each strike sounds: off, light or full). Hold FX on the first card and everything goes back to basic, "
+                            "to begin a new selection. HELP is the panel's own help, on the device: it opens on what each knob and button does on the page you came from.",
 }
 
 # a few lines for the glossary, in the words the pages use
@@ -55,7 +56,8 @@ GLOSSARY = [
     ("Partial", "One of the separate tones a ring is made of. A ring's own pitch partial is never retuned."),
     ("Shimmer", "A partial slowly swelling and fading, as the two close tones of a real bell's partial beat. Every partial has its own rate."),
     ("Tick", "The short, dull noise as a strike lands, the clapper meeting the bell."),
-    ("Hardness", "How much a soft strike darkens a ring: its partials above the ring's pitch are held back, the more the higher they sit. At 0 it is not none: every strike gets the natural amount (4)."),
+    ("Hardness", "How much a soft strike darkens a ring: its partials above the ring's pitch are held back, the more the higher they sit. While NATURAL is on, 0 is not none: every strike gets the natural amount (4 at full, 2 at light). With NATURAL off, 0 is none."),
+    ("Natural", "How alive each strike sounds, for the whole instrument: off, light or full (GLOBAL's third card, K1). Off is the ring exactly as measured, the same every time. Light is about half of full. Full adds chance in loudness, decay and tuning, a slow shimmer, a soft tick as the strike lands, a darker soft strike and, by the speed of your hand, a key softer or harder. No step ever moves a ring's pitch."),
     ("Cent", "A hundredth of a semitone. Tolerances, ranges and cuts are in cents."),
     ("Cut", "In Correction, a ring outside the target's tolerance is retuned toward the target instead of being dropped. The page shows the cut in cents."),
     ("Label", "The seven lines the LABEL page writes about the set: Quotes, Fixed, Risked, Given, Chosen, Pays, Remainder."),
@@ -79,7 +81,7 @@ TROUBLE = [
     ("It plays by itself", "Exhibition mode is on (GLOBAL, ENV). After a minute of no touch it plays the collected sets. Any touch stops it. ENV on GLOBAL switches it off."),
     ("One key sounds like several bells", "First the status bar: x2 to x9 means HANDS (chord) or TRACKS (keys on all tracks) is striking more than one ring; "
                                           "set the chord to none, or switch \"keys on all tracks\" off. A key struck on the edge of its neighbour on a screen can sound both: strike it nearer the middle."),
-    ("The colours changed", "That is LOOK on GLOBAL's second card. Hold ARP there and everything on the card goes back as it came."),
+    ("The colours changed", "That is LOOK on GLOBAL's second card. Hold ARP there and everything on the personal cards goes back as it came."),
     ("Messages go too quickly, or stay too long", "NOTICE on GLOBAL's second card: normal, or twice as long."),
     ("A change was not kept", "Settings are written to the FM-1's memory two seconds after a change, and only when nothing is sounding and the loops and the clock are stopped. "
                               "Holding GLO for standby saves first, once the sound has faded."),
@@ -118,6 +120,17 @@ def body():
     w("- An M-VAVE FM-1 and a USB cable that carries data (some cables only charge).")
     w("- A computer. To install in a browser, Chrome or Edge on that computer (Safari and phones cannot). To install from a terminal, a Mac or Linux computer.")
     w("- The latest release of the firmware, from the project's [releases page](https://github.com/nattanpp/set-maker-firmware/releases/latest).\n")
+    w("### Try it in a browser first\n")
+    w("The [site](https://www.set-maker.eu/) has the firmware itself, running in the page on a drawing of the FM-1, so you can hear it and press its buttons before you install anything. "
+      "Open the page **Try the FM-1**. Sound starts when you first touch the panel.\n")
+    w("- **Keys.** Click them, or play them with two rows of your computer's keyboard. The rows go by their place on the keyboard, whatever its layout: the home row plays the white keys "
+      "from F3, and the row above it plays the black keys between them. On a French keyboard that is **Q S D F G H J K L M** for the white keys and **A Z E R T Y U I O P** above them "
+      "(as on a piano, there is no black key between two of them, so T and I are left out, and so is the first A). On an English keyboard it is **A S D F G H J K L ;** and **Q W E R T Y U I O P**. "
+      "Hold **Shift** for the octave above. The button under the panel, **Key letters**, shows the letters on the keys.")
+    w("- **Click the screen.** On the pages that are lists (EXHIBITION, TRACKS, LANES, VOICE, LFO, TOUCH, HANDS, ARPEGGIO, EFFECTS, and MAKE on Ordering), click a row to put the cursor on it, "
+      "click it again to step its value, and **Shift** and click, or a right click, to step it back. On GLOBAL, click an option to choose it. On HELP, click the right of the screen for the next card "
+      "and the left for the one before. Nothing is drawn for this: it is the same as turning SELECT and ALGORITHM. The FM-1 itself has no touch screen, so this is for the page only.")
+    w("- **French.** The page can show its own words in French. The FM-1's screens are the firmware's and stay in English.\n")
     w("### Before you install\n")
     w("Installing replaces the firmware that is on the FM-1, so save what you want to keep first. The way back is always there: the "
       "[FM-1 Firmware Hub](https://thefirmwarehub.com) offers **Back to official V15**, and holding **OCT-** while you switch the FM-1 on starts the USB rescue "
@@ -190,7 +203,7 @@ def body():
         ("EDIT", "TONE, one ring's tone. Again: the next picture of the ring. Held: the scope."),
         ("SEQ", "EXHIBITION. Again: TRACKS. Again: LANES. Held: the lanes."),
         ("GLO", "GLOBAL. Again: back to MAKE. Held: standby."),
-        ("LFO", "VOICE. Again: LFO, TOUCH, SCULPT, HANDS, then back. Held: HELP."),
+        ("LFO", "VOICE. Again: LFO, TOUCH, SCULPT, HANDS, then back. Held: HELP, which opens on what each knob and button does on the page you came from, then the panel, what is hidden, the symbols, about."),
         ("ARP", "Tap: the rings the set left out. Held: the ARP page, then STEPS, SHAPE, KEEP, then back."),
         ("REC", "Collect the set into the exhibition. On GLOBAL it is tap tempo."),
         ("PLAY", "Play the set; again to stop. On GLOBAL it starts and stops the clock."),
@@ -266,20 +279,26 @@ def body():
     w("### Clear every bell\n")
     w("On the bowl picture (EDIT until you see the pool), press **ENV** (its chip says STOP). Every ring stops, the pool empties, and the water stills.\n")
     w("### Put a page back as it came\n")
-    w("Hold **FX** for 0.7 s on any page. Each page's card above says what that resets. On GLOBAL's second card, hold **ARP** instead (see Your settings).\n")
+    w("Hold **FX** for 0.7 s on any page. Each page's card above says what that resets. On GLOBAL's second and third cards, hold **ARP** instead (see Your settings).\n")
+    w("### Start a new selection from scratch\n")
+    w("On GLOBAL's first card, hold **FX** for 0.7 s (the card's title says FX HELD: BASIC). Everything goes back to basic at once, instantly: the four ways' own settings and the way (Control), what is heard, the voice, TOUCH and SCULPT, HANDS, the arpeggio, the steps and the shape, the effects and the tracks. "
+      "A notice says BACK TO BASIC. It keeps what you made and the instrument's own: the sets you collected in the exhibition and the keep slots, and the MIDI channel, tempo, sync, click, link, level, exhibition mode, start page, sleep, your personal settings and NATURAL. There is no question and no undo, but nothing collected is touched. A tap of FX still opens the FX page.\n")
+    w("### Ask the device what a knob does\n")
+    w("Hold **LFO** for 0.7 s. HELP opens on the controls of the page you came from: each knob and button on a plate, and in a line or two what it does there (one screen, or two or three on a page with many). SELECT or ALGORITHM turn to the next screen, then the four picture cards: the panel, what is hidden, the symbols, about. Hold LFO again to go back to MAKE.\n")
 
     # ---------------------------------------------------------------- your settings
     w("## Your settings\n")
-    w("GLOBAL has two cards. **ARP** flips between them (a tap on GLOBAL). The first holds the FM-1's settings: MIDI channel, sync, tempo, click, VIBE LINK, "
-      "exhibition mode (ENV), the page it opens on (START, SELECT) and when the screen sleeps (SLEEP, OCT- and OCT+). The second is yours, and it works on the whole instrument:\n")
+    w("GLOBAL has three cards. **ARP** turns to the next (a tap on GLOBAL), and after the last back to the first. The first holds the FM-1's settings: MIDI channel, sync, tempo, click, VIBE LINK, "
+      "exhibition mode (ENV), the page it opens on (START, SELECT) and when the screen sleeps (SLEEP, OCT- and OCT+). The second and the third are yours, and they work on the whole instrument:\n")
     w("| Setting | Choices | What it does |")
     w("| --- | --- | --- |")
     w("| STAY (K1) | short, auto, long, hold | How long a struck ring stays shown, on the bowl pool and on the bars. Short is 30 dB down, auto 40 dB, long 60 dB; hold keeps it until you clear it with ENV on the bowl picture. The decay picture always shows the ring's real time. |")
     w("| WAVES (K2) | calm, normal, strong, wild | How lively the water and the sand are. |")
     w("| LOOK (K3) | teal, ink, sand | The colours of every screen of every page. |")
     w("| NOTICE (K4) | normal, long | How long a note stays on the hint line, on every page: 1.8 seconds, or twice as long. |")
+    w("| NATURAL (K1, third card) | off, light, full | How alive each strike sounds. Off is the ring exactly as measured, the same every time. Light is about half of full. Full (the default) adds chance, a slow shimmer, a soft tick and a darker soft strike, and a key struck faster is harder. A ring's pitch is never moved. |")
     w("")
-    w("All four are saved. **Hold ARP for 0.7 s on this card** and all four go back as they came (SETTINGS RESET). On the first card, a held ARP still opens the ARP page.\n")
+    w("All five are saved. **Hold ARP for 0.7 s on the second or the third card** and all five go back as they came (SETTINGS RESET; NATURAL back to full). On the first card, a held ARP still opens the ARP page.\n")
     w("The page GLOBAL: the three looks, above, shows them side by side. Teal is the site's own: white paper, ink and one teal. Ink is white paper and greys, with nothing coloured. Sand is a warm paper with a brown. "
       "The whole screen changes at once, the tabs, the page and the status line, and the contrast of every look was measured on every screen, so text stays readable in all three.\n")
 

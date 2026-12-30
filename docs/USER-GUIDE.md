@@ -1,6 +1,6 @@
 # SET-MAKER for the FM-1: the user guide
 
-Firmware version 3.9.0. Made by `tools/gen_userguide.py`; the page sections are built from the same tables as `docs/FM1-BUTTONS.md`.
+Firmware version 3.11.0. Made by `tools/gen_userguide.py`; the page sections are built from the same tables as `docs/FM1-BUTTONS.md`.
 
 Set-maker is firmware for the M-VAVE FM-1 synthesizer. Its keys play bell rings: 200 of them, 60 measured on the Lurie Carillon and 140 synthetic. You make a set by keeping some of those rings and leaving the rest out, one of four ways. The FM-1 plays what you kept, shows what you left out, and lets you hear both. The site, [set-maker.eu](https://www.set-maker.eu/), is the demo. This firmware is the instrument.
 
@@ -29,13 +29,21 @@ How far to trust it: the sentences were written from the firmware's own source a
 - A computer. To install in a browser, Chrome or Edge on that computer (Safari and phones cannot). To install from a terminal, a Mac or Linux computer.
 - The latest release of the firmware, from the project's [releases page](https://github.com/nattanpp/set-maker-firmware/releases/latest).
 
+### Try it in a browser first
+
+The [site](https://www.set-maker.eu/) has the firmware itself, running in the page on a drawing of the FM-1, so you can hear it and press its buttons before you install anything. Open the page **Try the FM-1**. Sound starts when you first touch the panel.
+
+- **Keys.** Click them, or play them with two rows of your computer's keyboard. The rows go by their place on the keyboard, whatever its layout: the home row plays the white keys from F3, and the row above it plays the black keys between them. On a French keyboard that is **Q S D F G H J K L M** for the white keys and **A Z E R T Y U I O P** above them (as on a piano, there is no black key between two of them, so T and I are left out, and so is the first A). On an English keyboard it is **A S D F G H J K L ;** and **Q W E R T Y U I O P**. Hold **Shift** for the octave above. The button under the panel, **Key letters**, shows the letters on the keys.
+- **Click the screen.** On the pages that are lists (EXHIBITION, TRACKS, LANES, VOICE, LFO, TOUCH, HANDS, ARPEGGIO, EFFECTS, and MAKE on Ordering), click a row to put the cursor on it, click it again to step its value, and **Shift** and click, or a right click, to step it back. On GLOBAL, click an option to choose it. On HELP, click the right of the screen for the next card and the left for the one before. Nothing is drawn for this: it is the same as turning SELECT and ALGORITHM. The FM-1 itself has no touch screen, so this is for the page only.
+- **French.** The page can show its own words in French. The FM-1's screens are the firmware's and stay in English.
+
 ### Before you install
 
 Installing replaces the firmware that is on the FM-1, so save what you want to keep first. The way back is always there: the [FM-1 Firmware Hub](https://thefirmwarehub.com) offers **Back to official V15**, and holding **OCT-** while you switch the FM-1 on starts the USB rescue (no sound, only the updater). Installing is at your own risk.
 
 ### Install in a browser (nothing to set up)
 
-1. Download `fm1-install-3.9.0.html` from the release and open it in Chrome or Edge on your computer.
+1. Download `fm1-install-3.11.0.html` from the release and open it in Chrome or Edge on your computer.
 2. Switch the FM-1 on and connect it with the USB data cable.
 3. Press **Find my FM-1**. The browser asks once for permission to use MIDI. Allow it.
 4. Press **Install**. Keep the tab open and in front until the page says it is done. The page holds the package, and checks it before it sends anything.
@@ -44,13 +52,13 @@ If the page says the FM-1 did not come back, switch it off and on again.
 
 ### Install from a terminal (Mac or Linux)
 
-Download `dinghy-3.9.0.fwsc` from the same release, get the project's source (clone the repository or take the release's source archive), and run:
+Download `dinghy-3.11.0.fwsc` from the same release, get the project's source (clone the repository or take the release's source archive), and run:
 
 ```sh
-sh tools/fm1_install.sh dinghy-3.9.0.fwsc
+sh tools/fm1_install.sh dinghy-3.11.0.fwsc
 ```
 
-The first time, it makes its own small Python environment and asks before it writes anything. `sh tools/fm1_install.sh --info` tells you what runs on the connected FM-1. On Windows, or to do it by hand: `pip3 install mido python-rtmidi`, then `python3 tools/fm1_install.py dinghy-3.9.0.fwsc`.
+The first time, it makes its own small Python environment and asks before it writes anything. `sh tools/fm1_install.sh --info` tells you what runs on the connected FM-1. On Windows, or to do it by hand: `pip3 install mido python-rtmidi`, then `python3 tools/fm1_install.py dinghy-3.11.0.fwsc`.
 
 ### The first minute
 
@@ -64,7 +72,7 @@ At power-on the screen shows the start-up page for 1.8 seconds (a bell, SET-MAKE
 
 ### Updating
 
-Install the new version the same way, over the old one. Settings are kept in the FM-1's memory. A version that changes what is saved starts from the defaults once, and says so in its changelog; version 3.9.0 keeps the saved format of 3.6.
+Install the new version the same way, over the old one. Settings are kept in the FM-1's memory. A version that changes what is saved starts from the defaults once, and says so in its changelog; version 3.11.0 keeps the saved format of 3.6.
 
 ## The idea
 
@@ -97,7 +105,7 @@ The one exception to the pitch rule is the free mode, which you switch on yourse
 | EDIT | TONE, one ring's tone. Again: the next picture of the ring. Held: the scope. |
 | SEQ | EXHIBITION. Again: TRACKS. Again: LANES. Held: the lanes. |
 | GLO | GLOBAL. Again: back to MAKE. Held: standby. |
-| LFO | VOICE. Again: LFO, TOUCH, SCULPT, HANDS, then back. Held: HELP. |
+| LFO | VOICE. Again: LFO, TOUCH, SCULPT, HANDS, then back. Held: HELP, which opens on what each knob and button does on the page you came from, then the panel, what is hidden, the symbols, about. |
 | ARP | Tap: the rings the set left out. Held: the ARP page, then STEPS, SHAPE, KEEP, then back. |
 | REC | Collect the set into the exhibition. On GLOBAL it is tap tempo. |
 | PLAY | Play the set; again to stop. On GLOBAL it starts and stops the clock. |
@@ -442,14 +450,14 @@ Lights: SEL lit while the LFO under the cursor goes somewhere.
 | --- | --- |
 | SELECT | The row (four): dynamics, hardness, bloom, life. |
 | ALGORITHM | The value of the row under the cursor (0 to 7). The strip below shows the last key's strike and the eight partials as they sound now. |
-| K1 | Dynamics: how much the speed of your playing matters. The FM-1's keys are switches, with no pressure, so a roll of keys is struck hard and slow single keys softly. At 0 it is not none: the speed of your hand still counts a little (as 3: a key after a pause about 88, a roll about 111, against 70 to 127 at 7). A keyboard with velocity or MIDI brings its own. |
-| K2 | Hardness: how much a soft strike darkens the ring, by holding back the partials above the ring's own pitch, the more the higher they sit; the pitch and anything below it are never held back. A hard strike (127) is the ring as measured. 0 is not none: every strike already gets the natural amount (4), and a row at 0 shows AUTO on the screen. |
+| K1 | Dynamics: how much the speed of your playing matters. The FM-1's keys are switches, with no pressure, so a roll of keys is struck hard and slow single keys softly. At 0 it is not none while NATURAL is on: the speed of your hand still counts a little (full as 3: a key after a pause about 88, a roll about 111; light as 2: 92 to 107; against 70 to 127 at 7). With NATURAL off, 0 is none (every key 100). A keyboard with velocity or MIDI brings its own. |
+| K2 | Hardness: how much a soft strike darkens the ring, by holding back the partials above the ring's own pitch, the more the higher they sit; the pitch and anything below it are never held back. A hard strike (127) is the ring as measured. 0 is not none while NATURAL is on: every strike already gets the natural amount (4 at full, 2 at light), and a row at 0 shows AUTO on the screen. With NATURAL off it is none, and shows OFF. |
 | K3 | Bloom: how slowly a held key opens. The partials come in one after another from the ring's own pitch upward, a step taking 17 ms to 1.4 s. |
-| K4 | Life: how much each strike differs from the last, in loudness and decay of each partial and in the tuning of every partial but the ring's own pitch, which is never moved. 0 is not none: every strike already varies a little (about the size of 3), 7 is a lot. |
+| K4 | Life: how much each strike differs from the last, in loudness and decay of each partial and in the tuning of every partial but the ring's own pitch, which is never moved. 0 is not none while NATURAL is on: every strike already varies a little (about the size of 3 at full, 2 at light), 7 is a lot. |
 | SEL | STRUCK: a mallet that feels the speed of the hand (dynamics 4, hardness 4, bloom off, life 3). |
 | ENV | BOWED: a held key that opens slowly and stays (dynamics 0, hardness 0, bloom 5, life 2, and on VOICE an attack of 3 and the sustain at its top). |
 | PLAY | Play the set, to hear it. |
-| FX | Held: dynamics, hardness, bloom and life back to 0 (the natural floor of each). |
+| FX | Held: dynamics, hardness, bloom and life back to 0 (the natural floor of each while NATURAL is on). |
 
 Lights: SEL lit while a hard strike is on (dynamics and hardness both above 0); ENV lit while the bloom is above 0.
 
@@ -570,7 +578,7 @@ Lights: REC lit while a take or an overdub is recorded (blinking while it waits 
 
 ### Effects and settings
 
-FX has four effects. GLOBAL has two cards: the first is the FM-1's settings (MIDI, sync, tempo, exhibition mode, the screen's sleep), the second is yours (how long rings stay, how lively the water is, the look, how long messages stay). HELP is the panel's own help, on the device.
+FX has four effects. GLOBAL has three cards: the first is the FM-1's settings (MIDI, sync, tempo, exhibition mode, the screen's sleep), the second is yours (how long rings stay, how lively the water is, the look, how long messages stay), the third is NATURAL (how alive each strike sounds: off, light or full). Hold FX on the first card and everything goes back to basic, to begin a new selection. HELP is the panel's own help, on the device: it opens on what each knob and button does on the page you came from.
 
 #### EFFECTS
 
@@ -603,14 +611,15 @@ Lights: SEL lit while the effects are bypassed.
 | K2 | Tempo from here (INT), or from the clock that comes in (AUTO). |
 | K3 | The tempo, 40 to 240 BPM. |
 | K4 | The click, on or off. |
-| ARP | Tap: the second card, the personal settings (the next page of this guide); again: back. Held on the second card: all four settings back as they came. |
+| ARP | Tap: the next card: the second is the personal settings, the third is NATURAL (the next pages of this guide); again: back to the first. Held on the second or the third card: all five settings back as they came. |
 | SEL | The VIBE FM link: off; on (the FM-1 sounds and its panel also goes out as controls); control (only a controller for the VIBE FM, no sound of its own; OCT- and OCT+ held for a second come back). |
 | ENV | Exhibition mode, on or off. On: left alone for a minute (no key, button, knob or MIDI), the FM-1 plays the collected sets, piece after piece, each in the next way of listening. The first piece (and every odd one) is on the bowl picture of TONE: the pool, with the bowl of each ring the piece strikes in it while it sounds, and the title on the ring struck last; the others are on the sand. Any touch stops it, and that touch only wakes it; the page you were on comes back. |
 | REC | Tap the tempo. |
 | PLAY | Start or stop the clock. |
 | PRESETS | The way, and back to MAKE. |
+| FX | Held 0.7 s: everything back to basic, at once, to begin a new selection: the four ways' own settings (and the way: Control), what is heard, the voice, TOUCH and SCULPT, HANDS, the arpeggio, the steps and the shape, the effects and the tracks. It keeps what you made and the instrument's own: the sets collected in the exhibition, the keep slots, and the MIDI channel, tempo, sync, click, link, level, exhibition mode, start page, sleep, the personal settings and NATURAL. The title says FX HELD: BASIC; a notice says BACK TO BASIC. Nothing is asked and there is no undo, but nothing collected is touched. Tap: the FX page, as everywhere. |
 
-Lights: OCT- and OCT+ lit while the sleep can go shorter or longer; ARP lit on the second card.
+Lights: OCT- and OCT+ lit while the sleep can go shorter or longer; ARP lit on the second and third cards.
 
 #### GLOBAL: personal settings
 
@@ -618,11 +627,22 @@ Lights: OCT- and OCT+ lit while the sleep can go shorter or longer; ARP lit on t
 
 | Control | What it does |
 | --- | --- |
-| ARP | Tap on GLOBAL: flip between its two cards. Held for 0.7 s on this card: STAY, WAVES, LOOK and NOTICE all back as they came (the reset). On the first card a held ARP still opens the ARP page. |
+| ARP | Tap on GLOBAL: the next card (three in all: the first, this one, NATURAL), and after the last back to the first. Held for 0.7 s on this card or the next: STAY, WAVES, LOOK, NOTICE and NATURAL all back as they came (the reset). On the first card a held ARP still opens the ARP page. |
 | K1 | STAY: how long a struck ring stays shown, on the bowl pool and on the bars: short (the ring 30 dB down), auto (40 dB), long (60 dB) or hold (until it is cleared with ENV on the bowl picture). The decay picture keeps the ring's real time. |
 | K2 | WAVES: how lively the water and the sand are: calm, normal, strong or wild. |
 | K3 | LOOK: the colours of every screen of every page: teal, ink or sand (the pictures of the next page). |
 | K4 | NOTICE: how long a note stays on the hint line, on every page: normal (1.8 s) or long (3.6 s). |
+
+Lights: ARP lit while this card shows.
+
+#### GLOBAL: natural strike
+
+![GLOBAL: natural strike: the screen, and what each control does](fm1-buttons/global-natural.png)
+
+| Control | What it does |
+| --- | --- |
+| ARP | Tap: back to the first card. Held for 0.7 s on this card: the reset of all five personal settings, NATURAL back to full. |
+| K1 | NATURAL: how alive each strike sounds, for the whole instrument: off, light or full (the default). Off is the ring exactly as measured, sample for sample: the same every time, nothing added, a key's hardness, life and dynamics at 0 mean none. Light is about half of full: less chance in loudness, decay and tuning, a shimmer and a tick half as strong, a soft strike a little darker (hardness 2, against 4), the speed of your hand worth dynamics 2 (against 3). Full adds chance, a slow shimmer of every partial, a soft tick as the strike lands, a soft strike darker and, by the speed of your hand, a key softer or harder. At no step is a ring's pitch moved. It is saved with the other settings; a set saved before 3.10 is full, as it was. |
 
 Lights: ARP lit while this card shows.
 
@@ -633,7 +653,7 @@ Lights: ARP lit while this card shows.
 | Control | What it does |
 | --- | --- |
 | K3 | On the personal settings card, K3 turns LOOK. Teal is the website's own: white paper, ink, one teal. Ink is white paper and greys, with nothing coloured. Sand is a warm paper with a brown. The whole screen changes at once (the tabs, the page, the status line), the contrast of every look is tested, and the choice is saved. |
-| ARP | Held on the personal settings card: LOOK goes back to teal, with the other three settings back as they came. |
+| ARP | Held on the personal settings card: LOOK goes back to teal, with the other four settings back as they came. |
 
 #### HELP
 
@@ -641,9 +661,9 @@ Lights: ARP lit while this card shows.
 
 | Control | What it does |
 | --- | --- |
-| SELECT | The next card, or the one before: the panel, what is hidden, the symbols, about. |
+| SELECT | The next card, or the one before: first this page's controls (what each knob and button does here, in a line or two: one card, or two or three on a page with many), then the panel, what is hidden, the symbols, about. |
 | ALGORITHM | The same. |
-| LFO | Held 0.7 s: back to MAKE. |
+| LFO | Held 0.7 s on any page: HELP, opening on the controls of the page you came from. Held again on HELP: back to MAKE. |
 
 ## What people do most
 
@@ -688,11 +708,19 @@ On the bowl picture (EDIT until you see the pool), press **ENV** (its chip says 
 
 ### Put a page back as it came
 
-Hold **FX** for 0.7 s on any page. Each page's card above says what that resets. On GLOBAL's second card, hold **ARP** instead (see Your settings).
+Hold **FX** for 0.7 s on any page. Each page's card above says what that resets. On GLOBAL's second and third cards, hold **ARP** instead (see Your settings).
+
+### Start a new selection from scratch
+
+On GLOBAL's first card, hold **FX** for 0.7 s (the card's title says FX HELD: BASIC). Everything goes back to basic at once, instantly: the four ways' own settings and the way (Control), what is heard, the voice, TOUCH and SCULPT, HANDS, the arpeggio, the steps and the shape, the effects and the tracks. A notice says BACK TO BASIC. It keeps what you made and the instrument's own: the sets you collected in the exhibition and the keep slots, and the MIDI channel, tempo, sync, click, link, level, exhibition mode, start page, sleep, your personal settings and NATURAL. There is no question and no undo, but nothing collected is touched. A tap of FX still opens the FX page.
+
+### Ask the device what a knob does
+
+Hold **LFO** for 0.7 s. HELP opens on the controls of the page you came from: each knob and button on a plate, and in a line or two what it does there (one screen, or two or three on a page with many). SELECT or ALGORITHM turn to the next screen, then the four picture cards: the panel, what is hidden, the symbols, about. Hold LFO again to go back to MAKE.
 
 ## Your settings
 
-GLOBAL has two cards. **ARP** flips between them (a tap on GLOBAL). The first holds the FM-1's settings: MIDI channel, sync, tempo, click, VIBE LINK, exhibition mode (ENV), the page it opens on (START, SELECT) and when the screen sleeps (SLEEP, OCT- and OCT+). The second is yours, and it works on the whole instrument:
+GLOBAL has three cards. **ARP** turns to the next (a tap on GLOBAL), and after the last back to the first. The first holds the FM-1's settings: MIDI channel, sync, tempo, click, VIBE LINK, exhibition mode (ENV), the page it opens on (START, SELECT) and when the screen sleeps (SLEEP, OCT- and OCT+). The second and the third are yours, and they work on the whole instrument:
 
 | Setting | Choices | What it does |
 | --- | --- | --- |
@@ -700,8 +728,9 @@ GLOBAL has two cards. **ARP** flips between them (a tap on GLOBAL). The first ho
 | WAVES (K2) | calm, normal, strong, wild | How lively the water and the sand are. |
 | LOOK (K3) | teal, ink, sand | The colours of every screen of every page. |
 | NOTICE (K4) | normal, long | How long a note stays on the hint line, on every page: 1.8 seconds, or twice as long. |
+| NATURAL (K1, third card) | off, light, full | How alive each strike sounds. Off is the ring exactly as measured, the same every time. Light is about half of full. Full (the default) adds chance, a slow shimmer, a soft tick and a darker soft strike, and a key struck faster is harder. A ring's pitch is never moved. |
 
-All four are saved. **Hold ARP for 0.7 s on this card** and all four go back as they came (SETTINGS RESET). On the first card, a held ARP still opens the ARP page.
+All five are saved. **Hold ARP for 0.7 s on the second or the third card** and all five go back as they came (SETTINGS RESET; NATURAL back to full). On the first card, a held ARP still opens the ARP page.
 
 The page GLOBAL: the three looks, above, shows them side by side. Teal is the site's own: white paper, ink and one teal. Ink is white paper and greys, with nothing coloured. Sand is a warm paper with a brown. The whole screen changes at once, the tabs, the page and the status line, and the contrast of every look was measured on every screen, so text stays readable in all three.
 
@@ -728,7 +757,7 @@ The page GLOBAL: the three looks, above, shows them side by side. Teal is the si
 | Nothing plays any more | The lowest and the highest key pressed together stop everything: every ring, loop and the clock. Press a key again. If the screen is dark, it is asleep or in standby: any touch wakes it. |
 | It plays by itself | Exhibition mode is on (GLOBAL, ENV). After a minute of no touch it plays the collected sets. Any touch stops it. ENV on GLOBAL switches it off. |
 | One key sounds like several bells | First the status bar: x2 to x9 means HANDS (chord) or TRACKS (keys on all tracks) is striking more than one ring; set the chord to none, or switch "keys on all tracks" off. A key struck on the edge of its neighbour on a screen can sound both: strike it nearer the middle. |
-| The colours changed | That is LOOK on GLOBAL's second card. Hold ARP there and everything on the card goes back as it came. |
+| The colours changed | That is LOOK on GLOBAL's second card. Hold ARP there and everything on the personal cards goes back as it came. |
 | Messages go too quickly, or stay too long | NOTICE on GLOBAL's second card: normal, or twice as long. |
 | A change was not kept | Settings are written to the FM-1's memory two seconds after a change, and only when nothing is sounding and the loops and the clock are stopped. Holding GLO for standby saves first, once the sound has faded. |
 | Crackling | The bar at the right of the bottom row is how much of the sound engine's time is used, about 12% a segment (it turns dark at seven). Four segments or fewer is comfortable. If it stays high when you hear crackles, stop the loops or the tracks and tell the project which page and settings you had. |
@@ -750,7 +779,8 @@ To report something, open an issue on the project's page on GitHub, and say the 
 | Partial | One of the separate tones a ring is made of. A ring's own pitch partial is never retuned. |
 | Shimmer | A partial slowly swelling and fading, as the two close tones of a real bell's partial beat. Every partial has its own rate. |
 | Tick | The short, dull noise as a strike lands, the clapper meeting the bell. |
-| Hardness | How much a soft strike darkens a ring: its partials above the ring's pitch are held back, the more the higher they sit. At 0 it is not none: every strike gets the natural amount (4). |
+| Hardness | How much a soft strike darkens a ring: its partials above the ring's pitch are held back, the more the higher they sit. While NATURAL is on, 0 is not none: every strike gets the natural amount (4 at full, 2 at light). With NATURAL off, 0 is none. |
+| Natural | How alive each strike sounds, for the whole instrument: off, light or full (GLOBAL's third card, K1). Off is the ring exactly as measured, the same every time. Light is about half of full. Full adds chance in loudness, decay and tuning, a slow shimmer, a soft tick as the strike lands, a darker soft strike and, by the speed of your hand, a key softer or harder. No step ever moves a ring's pitch. |
 | Cent | A hundredth of a semitone. Tolerances, ranges and cuts are in cents. |
 | Cut | In Correction, a ring outside the target's tolerance is retuned toward the target instead of being dropped. The page shows the cut in cents. |
 | Label | The seven lines the LABEL page writes about the set: Quotes, Fixed, Risked, Given, Chosen, Pays, Remainder. |

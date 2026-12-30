@@ -2,14 +2,18 @@
 /* The FM-1 in a web page: the SET-MAKER firmware itself (firmware/src/dinghy.c, compiled to WebAssembly by tools/build_web.py),
  * with its screen, its keys, buttons and knobs, their lights, and its sound. No library, no build step: one ES module.
  *
- *   import { mountFM1 } from "https://.../fm1emu-3.9.0.js";
+ *   import { mountFM1 } from "https://.../fm1emu-3.11.0.js";
  *   const fm1 = await mountFM1(document.getElementById("fm1"), { theme: "auto" });
  *
  * Options: theme "auto" | "paper" | "graphite" | "night" (auto follows the page's light or dark), sound true | false (it still
  * waits for the first touch: a page may not play before), persist true | false (the FM-1's settings kept in this browser),
- * keyboard "active" | "always" | "off" (the computer's keys play the FM-1's keys), midi true | false (a MIDI keyboard, asked for
- * when the "MIDI" switch is turned on), controls true | false (the strip under the panel), wasm (a URL; by default the file
- * beside this module). Returns { el, press, key, knob, midi, screenshot, setTheme, setVolume, setSound, reset, destroy, ms }.
+ * keyboard "active" | "always" | "off" (the computer's keys play the FM-1's keys), layout "auto" | "azerty" | "qwerty" (the letters the
+ * strip's "Key letters" shows: the keys themselves go by their place on the keyboard, so a French and an English keyboard play the same
+ * keys), midi true | false (a MIDI keyboard, asked for when the "MIDI" switch is turned on), controls true | false (the strip under the
+ * panel), fit "width" | "screen" (the panel as wide as its place allows up to 1100 px; or as large as the window allows, whole, with
+ * "chrome" pixels left for what the page has around it), lang "en" | "fr" (the panel's own words: its strip and its labels; the FM-1's
+ * screen is the firmware's, and stays English), wasm (a URL; by default the file beside this module).
+ * Returns { el, press, key, knob, tap, rows, chips, midi, screenshot, setTheme, setVolume, setSound, setLang, reset, destroy, ms }.
  *
  * The panel is a drawing of what the FM-1 has (14 buttons, 4 + 3 knobs, 27 keys, a 240 x 240 screen), not a photograph of
  * it: the places of the controls are schematic. What each one does is the firmware's (docs/FM1-BUTTONS.md). */
@@ -25,10 +29,33 @@ const BUTTONS = [["OCT-", 0], ["OCT+", 1], ["FX", 2], ["SEL", 3], ["ENV", 4], ["
 const KNOBS = { SELECT: 0, ALGORITHM: 1, K1: 2, K2: 3, K3: 4, K4: 5, PRESETS: 6 };
 const WHITE = [0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26];
 const NOTE = ["F", "F#", "G", "G#", "A", "A#", "B", "C", "C#", "D", "D#", "E"];
-const keyName = (k) => NOTE[k % 12] + (3 + Math.floor((k + 5) / 12));   /* key 0 = F3, key 7 = C4 */
-/* the computer's keys, two piano rows: the lower from F3, the upper from F4 (a semitone each) */
-const TYPE_KEYS = { z: 0, s: 1, x: 2, d: 3, c: 4, f: 5, v: 6, b: 7, h: 8, n: 9, j: 10, m: 11, ",": 12, l: 13, ".": 14, ";": 15, "/": 16,
-                    q: 12, 2: 13, w: 14, 3: 15, e: 16, 4: 17, r: 18, t: 19, 6: 20, y: 21, 7: 22, u: 23, i: 24, 9: 25, o: 26 };
+const keyName = (k, notes = NOTE) => notes[k % 12] + (3 + Math.floor((k + 5) / 12));   /* key 0 = F3, key 7 = C4 */
+/* the computer's keys, by their place on the keyboard (KeyboardEvent.code), so a French keyboard (A Z E R T Y U I O P over Q S D F G H J K L M)
+ * and an English one (Q W E R T Y U I O P over A S D F G H J K L ;) play the same keys. The home row plays the white keys from F3, the row
+ * above it the black keys between them (as on a piano: none between E and F, or B and C). Shift: an octave higher. */
+const TYPE_HOME = ["KeyA", "KeyS", "KeyD", "KeyF", "KeyG", "KeyH", "KeyJ", "KeyK", "KeyL", "Semicolon"];
+const TYPE_TOP = ["KeyQ", "KeyW", "KeyE", "KeyR", "KeyT", "KeyY", "KeyU", "KeyI", "KeyO", "KeyP"];
+const TYPE_CODES = (() => {
+  const m = {};
+  TYPE_HOME.forEach((c, i) => { m[c] = WHITE[i]; });
+  TYPE_TOP.forEach((c, j) => { if (j > 0 && WHITE[j] - WHITE[j - 1] === 2) m[c] = WHITE[j - 1] + 1; });
+  return m;
+})();
+const TYPE_LETTERS = {                           /* what is printed on those places, by layout */
+  azerty: { KeyQ: "A", KeyW: "Z", KeyE: "E", KeyR: "R", KeyT: "T", KeyY: "Y", KeyU: "U", KeyI: "I", KeyO: "O", KeyP: "P",
+            KeyA: "Q", KeyS: "S", KeyD: "D", KeyF: "F", KeyG: "G", KeyH: "H", KeyJ: "J", KeyK: "K", KeyL: "L", Semicolon: "M" },
+  qwerty: { KeyQ: "Q", KeyW: "W", KeyE: "E", KeyR: "R", KeyT: "T", KeyY: "Y", KeyU: "U", KeyI: "I", KeyO: "O", KeyP: "P",
+            KeyA: "A", KeyS: "S", KeyD: "D", KeyF: "F", KeyG: "G", KeyH: "H", KeyJ: "J", KeyK: "K", KeyL: "L", Semicolon: ";" },
+};
+/* the panel's own words (the FM-1's screen is the firmware's: English) */
+const WORDS = {
+  en: { starting: "Starting the FM-1", failed: "The FM-1 could not be loaded.", screen: "The FM-1's screen", soundOff: "Sound off", soundOn: "Sound on",
+        soundTouch: "Sound: touch the panel", volume: "Volume", letters: "Key letters", midi: "MIDI in", look: "Look: auto", paper: "Paper",
+        graphite: "Graphite", night: "Night", reset: "Reset", notes: ["F", "F#", "G", "G#", "A", "A#", "B", "C", "C#", "D", "D#", "E"] },
+  fr: { starting: "Démarrage du FM-1", failed: "Le FM-1 n'a pas pu être chargé.", screen: "L'écran du FM-1", soundOff: "Son coupé", soundOn: "Son activé",
+        soundTouch: "Son : touchez le panneau", volume: "Volume", letters: "Lettres des touches", midi: "Entrée MIDI", look: "Aspect : auto", paper: "Papier",
+        graphite: "Graphite", night: "Nuit", reset: "Réinitialiser", notes: ["Fa", "Fa#", "Sol", "Sol#", "La", "La#", "Si", "Do", "Do#", "Ré", "Ré#", "Mi"] },
+};
 
 const CSS = `
 .fm1{container-type:inline-size;position:relative;width:100%;max-width:1100px;margin:0 auto;font:12px/1.3 "IBM Plex Mono",ui-monospace,SFMono-Regular,monospace;color:var(--ink);
@@ -40,6 +67,8 @@ const CSS = `
   --shadow:0 .6cqw 2cqw rgba(0,0,0,.28)}
 .fm1[data-theme=night]{--paper:#0c0d0e;--ink:#d9d8d2;--ink2:#9a988f;--rule:#2b2c2f;--hair:#1f2022;--body:#101112;--body-edge:#2b2c2f;--cap:#1b1c1e;--cap-edge:#000;--cap-down:#0f1011;
   --white:#cfcec8;--white-down:#9fc9c9;--black:#050506;--black-down:#1b3434;--knob:#1a1b1d;--knob-edge:#000;--mark:#d9d8d2;--label:#8b897f;--led:#7fe3e4;--led-glow:rgba(127,227,228,.7);--shadow:0 0 3cqw rgba(127,227,228,.08)}
+.fm1.fit{max-width:min(100%, calc((100vh - var(--fm1-chrome,64px)) * 96 / 62))}
+@supports (height:1dvh){.fm1.fit{max-width:min(100%, calc((100dvh - var(--fm1-chrome,64px)) * 96 / 62))}}
 .fm1 *{box-sizing:border-box}
 .fm1-in{--u:calc(100cqw / 96);position:relative;width:100%;aspect-ratio:96/62}
 .fm1-body{position:absolute;inset:0;background:var(--body);border:1px solid var(--body-edge);border-radius:calc(var(--u)*2.2);box-shadow:var(--shadow)}
@@ -120,11 +149,15 @@ registerProcessor("fm1-out", FM1Out);`;
 let cssDone = false;
 
 export async function mountFM1(container, options = {}) {
-  const opt = { theme: "auto", sound: true, persist: true, keyboard: "active", midi: false, controls: true, wasm: null, ...options };
+  const opt = { theme: "auto", sound: true, persist: true, keyboard: "active", layout: "auto", midi: false, controls: true, fit: "width", chrome: 64, lang: "en", wasm: null, ...options };
+  let lang = WORDS[opt.lang] ? opt.lang : "en";
+  const W = () => WORDS[lang];
   if (!cssDone) { const s = el("style", "", document.head, { "data-fm1emu": "" }); s.textContent = CSS; cssDone = true; }
-  const root = el("div", "fm1", container);
+  const root = el("div", "fm1" + (opt.fit === "screen" ? " fit" : ""), container);
+  root.lang = lang;
+  if (opt.fit === "screen") root.style.setProperty("--fm1-chrome", (+opt.chrome || 0) + "px");
   const inner = el("div", "fm1-in", root);
-  const msg = el("div", "fm1-msg", inner); msg.textContent = "Starting the FM-1";
+  const msg = el("div", "fm1-msg", inner); msg.textContent = W().starting;
   const dark = matchMedia("(prefers-color-scheme: dark)");
   const setTheme = (t) => { opt.theme = t; root.dataset.theme = t === "auto" ? (dark.matches ? "night" : "paper") : t; };
   setTheme(opt.theme);
@@ -138,7 +171,7 @@ export async function mountFM1(container, options = {}) {
     if (!res.ok) throw new Error(res.status + " " + url);
     mod = await WebAssembly.compile(await res.arrayBuffer());
   } catch (e) {
-    msg.textContent = "The FM-1 could not be loaded."; root.dispatchEvent(new CustomEvent("fm1error", { detail: e }));
+    msg.textContent = W().failed; root.dispatchEvent(new CustomEvent("fm1error", { detail: e }));
     throw e;
   }
   let x, mem, readAt = 0;
@@ -171,7 +204,7 @@ export async function mountFM1(container, options = {}) {
   place(el("div", "p fm1-brand", inner), 3, 1).textContent = "SET-MAKER";
   el("div", "p fm1-brand r", inner).textContent = "FM-1";
   const bezel = place(el("div", "p fm1-bezel", inner), 33, 3);
-  const cv = el("canvas", "", bezel, { width: 240, height: 240, role: "img", "aria-label": "The FM-1's screen" });
+  const cv = el("canvas", "", bezel, { width: 240, height: 240, role: "img", "aria-label": W().screen });
   el("div", "fm1-glass", bezel);
   const g2 = cv.getContext("2d");
   const img = g2.createImageData(240, 240), px32 = new Uint32Array(img.data.buffer);
@@ -182,7 +215,7 @@ export async function mountFM1(container, options = {}) {
     const k = place(el("div", "p fm1-knob", inner, { tabindex: "0", role: "slider", "aria-label": name, "aria-valuenow": "0" }), cx, cy, d, d);
     el("i", "", k);
     const st = { id, k, pos: 0, glow: 0, acc: 0, y: 0 };
-    const turn = (n) => { if (!n) return; x.fm1_knob(id, n); st.pos += n; st.glow = 1; k.style.setProperty("--a", (st.pos * 14) % 360 + "deg"); k.setAttribute("aria-valuenow", String(st.pos)); };
+    const turn = st.turn = (n) => { if (!n) return; x.fm1_knob(id, n); st.pos += n; st.glow = 1; k.style.setProperty("--a", (st.pos * 14) % 360 + "deg"); k.setAttribute("aria-valuenow", String(st.pos)); };
     k.addEventListener("pointerdown", (e) => { k.setPointerCapture(e.pointerId); st.y = e.clientY; st.acc = 0; k.focus({ preventScroll: true }); wake(); e.preventDefault(); });
     k.addEventListener("pointermove", (e) => {
       if (!k.hasPointerCapture(e.pointerId)) return;
@@ -217,6 +250,42 @@ export async function mountFM1(container, options = {}) {
   }));
   addButton("OCT-", 0, 1.5, 50, 6.5, 4.5); addButton("OCT+", 1, 88, 50, 6.5, 4.5);
 
+  /* a click on the screen. Nothing is drawn for it: the firmware knows where the rows of its page are (fm1_rows_n and the others),
+   * and the click is turned into what the knobs would do. A click on a row the cursor is not on moves the cursor there (SELECT turns to
+   * it); a click on the row the cursor is on steps its value one up (ALGORITHM), and with Shift, or a right click, one down. On HELP
+   * (the page of words) the right half of the screen turns to the next card, the left half to the one before. */
+  const rowAt = (py) => { const n = x.fm1_rows_n(); for (let i = 0; i < n; i++) { const y0 = x.fm1_row_y(i); if (py >= y0 && py < y0 + x.fm1_row_h(i)) return i; } return -1; };
+  const chipAt = (px, py) => {                  /* GLOBAL's option chips (16 high): the firmware says where each is and what a click on it would take */
+    for (let i = 0, n = x.fm1_chips_n(); i < n; i++) { const cx = x.fm1_chip_x(i), cy = x.fm1_chip_y(i); if (px >= cx && px < cx + x.fm1_chip_w(i) && py >= cy && py < cy + 16) return i; }
+    return -1;
+  };
+  const pressN = (id, n) => {                   /* n presses of a button, one after the other */
+    if (n <= 0 || !btnEls[id]) return;
+    const b = btnEls[id]; b.classList.add("dn"); x.fm1_button(id, 1);
+    setTimeout(() => { b.classList.remove("dn"); x.fm1_button(id, 0); setTimeout(() => pressN(id, n - 1), 120); }, 90);
+  };
+  const tapScreen = (px, py, back) => {
+    const ci = chipAt(px, py);
+    if (ci >= 0) {                              /* a chip: that option, as the knob or the button would set it (the one that is on stays) */
+      if (!x.fm1_chip_on(ci)) { const n = x.fm1_chip_n(ci); if (x.fm1_chip_kind(ci) === 1) pressN(x.fm1_chip_id(ci), n); else knobs[x.fm1_chip_id(ci)].turn(n); }
+      return true;
+    }
+    const kind = x.fm1_tap_kind();
+    if (kind === 2) { knobs[KNOBS.SELECT].turn(px < 120 ? -1 : 1); return true; }
+    if (kind !== 1) return false;
+    const hit = rowAt(py); if (hit < 0) return false;
+    let cur = -1; for (let i = 0, n = x.fm1_rows_n(); i < n; i++) if (x.fm1_row_cur(i)) cur = i;
+    if (cur === hit) knobs[KNOBS.ALGORITHM].turn(back ? -1 : 1);
+    else if (cur < 0) return false;
+    else knobs[KNOBS.SELECT].turn(hit - cur);
+    return true;
+  };
+  const screenAt = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * 240 / r.width, (e.clientY - r.top) * 240 / r.height]; };
+  cv.addEventListener("pointerdown", () => wake());
+  cv.addEventListener("click", (e) => { const [px, py] = screenAt(e); tapScreen(px, py, e.shiftKey); });
+  cv.addEventListener("contextmenu", (e) => { e.preventDefault(); const [px, py] = screenAt(e); tapScreen(px, py, true); });
+  cv.addEventListener("pointermove", (e) => { const [px, py] = screenAt(e), k = x.fm1_tap_kind(); cv.style.cursor = k === 2 || (k === 1 && rowAt(py) >= 0) || chipAt(px, py) >= 0 ? "pointer" : "default"; });
+
   /* MASTER is the volume of this page (the FM-1's is a knob of its own, outside the firmware) */
   const master = place(el("div", "p fm1-knob", inner, { tabindex: "0", role: "slider", "aria-label": "MASTER", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "80" }), 87, 10, 8, 8);
   el("i", "", master); addLabel(87, 14.5, "MASTER");
@@ -231,13 +300,19 @@ export async function mountFM1(container, options = {}) {
   const kb = place(el("div", "p fm1-keys", inner), 9, 45.5, 78, 14.5);
   const wi = {}; WHITE.forEach((k, i) => { wi[k] = i; });
   const WW = 78 / 16;
-  const typed = {}; for (const c of "zsxdcfvbhnjm,l.;/") typed[TYPE_KEYS[c]] = c; for (const c of "rtyu6i79o") if (TYPE_KEYS[c] >= 17) typed[TYPE_KEYS[c]] = c; typed[17] = "4";
+  const smalls = {};                             /* the letter printed on a key (the strip's "Key letters"), for the keys the computer's keyboard plays */
   for (let k = 0; k < 27; k++) {
-    const white = k in wi, d = el("div", "fm1-k " + (white ? "w" : "b"), kb, { "data-k": String(k), role: "button", "aria-label": keyName(k) });
+    const white = k in wi, d = el("div", "fm1-k " + (white ? "w" : "b"), kb, { "data-k": String(k), role: "button", "aria-label": keyName(k, W().notes) });
     if (white) { d.style.left = `calc(var(--u)*${wi[k] * WW})`; d.style.width = `calc(var(--u)*${WW})`; }
     else { const cx = (wi[k - 1] + 1) * WW; d.style.left = `calc(var(--u)*${cx - 1.5})`; d.style.width = `calc(var(--u)*3)`; }
-    if (typed[k]) el("small", "", d).textContent = typed[k];
     keyEls[k] = d;
+  }
+  for (const code in TYPE_CODES) smalls[TYPE_CODES[code]] = el("small", "", keyEls[TYPE_CODES[code]]);
+  let layout = opt.layout === "azerty" || opt.layout === "qwerty" ? opt.layout : /^(fr|be)\b/i.test(navigator.language || "") ? "azerty" : "qwerty";
+  const relabel = () => { for (const code in TYPE_CODES) smalls[TYPE_CODES[code]].textContent = TYPE_LETTERS[layout][code]; };
+  relabel();
+  if (opt.layout === "auto" && navigator.keyboard && navigator.keyboard.getLayoutMap) {   /* (Chrome and Edge say what the keys print) */
+    navigator.keyboard.getLayoutMap().then((m) => { const q = m.get("KeyQ"); if (q) { layout = q.toLowerCase() === "a" ? "azerty" : "qwerty"; relabel(); } }).catch(() => {});
   }
   const keyDown = (k, v) => {
     const d = keyEls[k]; if (!d || d.classList.contains("dn") === !!v) return;
@@ -276,26 +351,42 @@ export async function mountFM1(container, options = {}) {
     if (opt.keyboard === "off" || (!active && opt.keyboard !== "always")) return;
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
-    const k = TYPE_KEYS[e.key.toLowerCase()];
+    let k = TYPE_CODES[e.code];
     if (k == null) { if (e.key === " " && opt.keyboard === "always" && !(t && t.tagName === "BUTTON")) { e.preventDefault(); x.fm1_button(12, down ? 1 : 0); btnEls[12].classList.toggle("dn", down); } return; }
     e.preventDefault(); if (down && e.repeat) return;
-    if (down) { wake(); typedHeld[e.key.toLowerCase()] = k; keyDown(k, 1); } else { const kk = typedHeld[e.key.toLowerCase()]; delete typedHeld[e.key.toLowerCase()]; keyDown(kk != null ? kk : k, 0); }
+    if (down) { if (e.shiftKey) k += 12; if (k > 26) return; wake(); typedHeld[e.code] = k; keyDown(k, 1); }
+    else { const kk = typedHeld[e.code]; delete typedHeld[e.code]; if (kk != null) keyDown(kk, 0); }
   };
   const kd = (e) => onKey(e, true), ku = (e) => onKey(e, false);
   addEventListener("pointerdown", onDown, true); addEventListener("keydown", kd); addEventListener("keyup", ku);
 
   /* ---- the strip under the panel */
-  let volInput = null, soundBtn = null, hintBtn = null, midiBtn = null, themeSel = null;
+  let volInput = null, soundBtn = null, hintBtn = null, midiBtn = null, themeSel = null, rb = null, volText = null;
+  const applyLang = () => {                      /* the panel's words, in the language chosen (the keys' names too) */
+    const w = W();
+    root.lang = lang;
+    cv.setAttribute("aria-label", w.screen);
+    keyEls.forEach((d, k) => d.setAttribute("aria-label", keyName(k, w.notes)));
+    if (!opt.controls) return;
+    if (volText) volText.nodeValue = w.volume + " ";
+    volInput.setAttribute("aria-label", w.volume);
+    hintBtn.textContent = w.letters;
+    if (midiBtn) midiBtn.textContent = w.midi;
+    [w.look, w.paper, w.graphite, w.night].forEach((t, i) => { themeSel.options[i].textContent = t; });
+    themeSel.setAttribute("aria-label", w.look.split(":")[0].trim());
+    rb.textContent = w.reset;
+    sync();
+  };
   if (opt.controls) {
     const bar = el("div", "fm1-bar", root), g1 = el("div", "g", bar), g2b = el("div", "g", bar);
-    soundBtn = el("button", "", g1, { type: "button", "aria-pressed": "false" }); soundBtn.textContent = "Sound off";
-    const vl = el("label", "g", g1); vl.append("Volume "); volInput = el("input", "", vl, { type: "range", min: "0", max: "100", value: "80", "aria-label": "Volume" });
-    hintBtn = el("button", "", g2b, { type: "button", "aria-pressed": "false" }); hintBtn.textContent = "Key letters";
-    if (navigator.requestMIDIAccess) { midiBtn = el("button", "", g2b, { type: "button", "aria-pressed": "false" }); midiBtn.textContent = "MIDI in"; }
-    themeSel = el("select", "", g2b, { "aria-label": "Look" });
-    [["auto", "Look: auto"], ["paper", "Paper"], ["graphite", "Graphite"], ["night", "Night"]].forEach(([v, t]) => { const o = el("option", "", themeSel, { value: v }); o.textContent = t; });
+    soundBtn = el("button", "", g1, { type: "button", "aria-pressed": "false" }); soundBtn.textContent = W().soundOff;
+    const vl = el("label", "g", g1); volText = document.createTextNode(W().volume + " "); vl.append(volText); volInput = el("input", "", vl, { type: "range", min: "0", max: "100", value: "80", "aria-label": W().volume });
+    hintBtn = el("button", "", g2b, { type: "button", "aria-pressed": "false" }); hintBtn.textContent = W().letters;
+    if (navigator.requestMIDIAccess) { midiBtn = el("button", "", g2b, { type: "button", "aria-pressed": "false" }); midiBtn.textContent = W().midi; }
+    themeSel = el("select", "", g2b, { "aria-label": W().look.split(":")[0].trim() });
+    ["auto", "paper", "graphite", "night"].forEach((v) => { el("option", "", themeSel, { value: v }); });
     themeSel.value = opt.theme;
-    const rb = el("button", "", g2b, { type: "button" }); rb.textContent = "Reset";
+    rb = el("button", "", g2b, { type: "button" });
     volInput.addEventListener("input", () => setVolume(+volInput.value / 100));
     soundBtn.addEventListener("click", () => setSound(!soundOn));
     hintBtn.addEventListener("click", () => { const on = root.classList.toggle("hints"); hintBtn.setAttribute("aria-pressed", String(on)); });
@@ -324,7 +415,7 @@ export async function mountFM1(container, options = {}) {
   };
   const sync = () => {
     const run = !!ctx && ctx.state === "running" && soundOn;
-    if (soundBtn) { soundBtn.textContent = run ? "Sound on" : soundOn ? "Sound: touch the panel" : "Sound off"; soundBtn.setAttribute("aria-pressed", String(run)); }
+    if (soundBtn) { soundBtn.textContent = run ? W().soundOn : soundOn ? W().soundTouch : W().soundOff; soundBtn.setAttribute("aria-pressed", String(run)); }
   };
   const setSound = (on) => {
     soundOn = !!on; wantAudio = soundOn;
@@ -411,6 +502,7 @@ export async function mountFM1(container, options = {}) {
 
   setVolume(vol);
   if (opt.midi) setMidi(true);
+  applyLang();
   sync();
   raf = requestAnimationFrame(frame);
 
@@ -421,6 +513,11 @@ export async function mountFM1(container, options = {}) {
     get level() { return lv; },
     press(name, ms = 90) { const b = BUTTONS.find((q) => q[0] === name); if (!b) return; x.fm1_button(b[1], 1); setTimeout(() => x.fm1_button(b[1], 0), ms); },
     key(k, down) { keyDown(k, down ? 1 : 0); },
+    tap(px, py, back = false) { return tapScreen(px, py, !!back); },               /* a click at (px, py) of the 240 x 240 screen */
+    rows() { const o = []; for (let i = 0, n = x.fm1_rows_n(); i < n; i++) o.push({ y: x.fm1_row_y(i), h: x.fm1_row_h(i), cur: !!x.fm1_row_cur(i) }); return o; },   /* what a click can reach on this page */
+    chips() { const o = []; for (let i = 0, n = x.fm1_chips_n(); i < n; i++) o.push({ x: x.fm1_chip_x(i), y: x.fm1_chip_y(i), w: x.fm1_chip_w(i), h: 16, on: !!x.fm1_chip_on(i) }); return o; },
+    setLang(l) { if (WORDS[l]) { lang = l; applyLang(); } },
+    get lang() { return lang; },
     knob(name, n) { const s = knobs[KNOBS[name]]; if (s) { x.fm1_knob(s.id, n); s.pos += n; s.glow = 1; s.k.style.setProperty("--a", (s.pos * 14) % 360 + "deg"); } },
     midi(st, d1, d2) { x.fm1_midi(st, d1, d2); },
     screenshot() { return cv.toDataURL("image/png"); },

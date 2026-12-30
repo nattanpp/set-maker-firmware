@@ -163,6 +163,7 @@ static void set_load(void)
     set.rhythm.mode = RH_OFF;                   /* (a rhythm never starts at power on) */
     rr_apply();
     level_apply();
+    nat_apply();                                /* (3.10: the natural strike's step, as saved) */
 }
 
 /* ---- notes (main loop). A key plays the member of the list its bank puts under it; the ring struck is remembered, so a
@@ -615,6 +616,7 @@ static void app_main(void)
             pick_i = ch_pick_wrap(pick_i, co.pick); pick_dirty = 1; es0 = 0;
         }
         if (co.ev & CH_PICK_COMMIT) {
+            if (PICK_PAGE[pick_i % CH_PAGES] == PG_HELP && ui_page != PG_HELP) ui_help_for = (uint8_t)(ui_help_id() + 1u);   /* (HELP opens on this page's controls) */
             pick_on = 0; ui_page = PICK_PAGE[pick_i % CH_PAGES]; ui_lab_scroll = 0; ui_help_scroll = 0; clear = redraw = 1;
         }
 
@@ -676,8 +678,9 @@ static void app_main(void)
             else { ui_vc_back = ui_page; ui_page = PG_VOICE; }
             clear = redraw = 1;
         }
-        if (ar_long && ui_page == PG_GLOBAL && ui_gl2) {   /* held on the personal settings: all four back as they came (STAY auto, WAVES normal, LOOK teal, NOTICE normal) */
+        if (ar_long && ui_page == PG_GLOBAL && ui_gl2) {   /* held on the personal settings: all five back as they came (STAY auto, WAVES normal, LOOK teal, NOTICE normal, NATURAL full) */
             set.pool = 0;
+            set.made &= (uint8_t)~0x30u; nat_apply();
             ui_head(); status_drawn = ~0u; dirty = 1; t_change = fm1_ms; clear = redraw = 1;
             notice("SETTINGS RESET");
         } else if (ar_long) {                   /* held: the arpeggio page; again the steps, the shape, the keep; again back to where it was left */
@@ -688,7 +691,10 @@ static void app_main(void)
             else { ui_ar_back = ui_page; ui_page = PG_ARP; }
             clear = redraw = 1;
         }
-        if (co.ev & CH_LFO_LONG) { ui_page = ui_page == PG_HELP ? PG_MAKE : PG_HELP; ui_help_scroll = 0; clear = redraw = 1; }   /* held: the help cards */
+        if (co.ev & CH_LFO_LONG) {                  /* held: the help cards, first this page's controls (3.10) */
+            if (ui_page != PG_HELP) ui_help_for = (uint8_t)(ui_help_id() + 1u);
+            ui_page = ui_page == PG_HELP ? PG_MAKE : PG_HELP; ui_help_scroll = 0; clear = redraw = 1;
+        }
         if (gl_short) { ui_page = ui_page == PG_GLOBAL ? PG_MAKE : PG_GLOBAL; clear = redraw = 1; }
         if (gl_long) {                          /* held: the standby (the sound and the clock stop, the lights and the screen go out) */
             BACKUP_STOP();
@@ -710,14 +716,26 @@ static void app_main(void)
         if (ui_page == PG_GLOBAL) {             /* GLOBAL: the template's page */
             int32_t c;
             uint32_t g = 0;
-            if (ar_short) { ui_gl2 ^= 1u; clear = redraw = 1; }                               /* ARP: the second card, the personal settings (3.7), and back */
+            if (ar_short) { ui_gl2 = (uint8_t)((ui_gl2 + 1u) % 3u); clear = redraw = 1; }     /* ARP: the second card, the personal settings (3.7), the third, NATURAL (3.10), and back */
             if (b & (1u << BTN_PLAY)) clock_toggle();
-            if (ui_gl2) {                                                                     /* K1 STAY, K2 WAVES, K3 LOOK, K4 NOTICE; nothing else acts while it shows */
+            if (fx_long && !ui_gl2) {                                                         /* FX held: everything back to basic, a new selection at once (3.10) */
+                if (pb_on || trk_on) (void)play_stop();
+                app_basic();
+                recompute(); bank_clamp(); fx_publish(&set.fx); vc_publish(&set.voice); trk_apply(); rr_apply();
+                chg |= 5u; clear = redraw = 1;
+                notice("BACK TO BASIC");
+            }
+            if (ui_gl2 == 2u) {                                                               /* the third card (3.10): K1 NATURAL, off, light or full; nothing else acts while it shows */
+                if ((e = link_enc_take(ENC_KNOB1)) != 0) g |= nat_turn(e);
+                (void)link_enc_take(ENC_KNOB2); (void)link_enc_take(ENC_KNOB3); (void)link_enc_take(ENC_KNOB4);
+                (void)link_enc_take(ENC_ALGORITHM);
+                if (g) { dirty = 1; t_change = fm1_ms; redraw = 1; }
+            } else if (ui_gl2) {                                                              /* K1 STAY, K2 WAVES, K3 LOOK, K4 NOTICE; nothing else acts while it shows */
                 if ((e = link_enc_take(ENC_KNOB1)) != 0) g |= pl_turn(0u, e);
                 if ((e = link_enc_take(ENC_KNOB2)) != 0) g |= pl_turn(2u, e);
                 if ((e = link_enc_take(ENC_KNOB3)) != 0) { c = (int32_t)PL_LOOK(set.pool) + e; c = c < 0 ? 0 : c > 2 ? 2 : c; if ((uint32_t)c != PL_LOOK(set.pool)) { set.pool = (uint8_t)((set.pool & ~0x30u) | (uint32_t)c << 4); g = 1; ui_head(); status_drawn = ~0u; clear = 1; } }          /* (a new look: the header and the page are drawn again in its colours) */
                 if ((e = link_enc_take(ENC_KNOB4)) != 0) { uint32_t nl = e > 0; if (nl != PL_NOTICE(set.pool)) { set.pool = (uint8_t)((set.pool & ~0x40u) | nl << 6); g = 1; } }
-                (void)link_enc_take(ENC_ALGORITHM); (void)link_enc_take(ENC_SELECT);
+                (void)link_enc_take(ENC_ALGORITHM);
                 if (g) { dirty = 1; t_change = fm1_ms; redraw = 1; }
             } else {
             if ((e = link_enc_take(ENC_KNOB1)) != 0) { c = (int32_t)set.ch + e; set.ch = (uint8_t)(c < 0 ? 0 : c > 16 ? 16 : c); g = 1; }
@@ -1039,7 +1057,7 @@ static void app_main(void)
             } else {                            /* HELP */
                 int32_t c = (int32_t)ui_help_scroll + ea + es;
                 ui_help_scroll = (uint32_t)(c < 0 ? 0 : c);
-                if (ea || es) redraw = 1;
+                if (ea || es) clear = redraw = 1;     /* (the next card is not the same size: the page is wiped first) */
             }
             if (ar_short) {
                 if (ui_page == PG_ARP) {        /* the arpeggio, on or off */
@@ -1085,6 +1103,7 @@ static void app_main(void)
         }
         if (chg) { dirty = 1; t_change = fm1_ms; status_drawn = ~0u; redraw = 1; }
         midi_ch = set.ch;
+        nat_apply();
         vc_publish(&set.voice);                 /* (a change that did not come from the panel: a restore, a set code) */
 
         switch (dm_step(&demo, fm1_ms, set.demo, made_count(), pb_on, trk_on | clk_run, !quiet())) {
@@ -1203,6 +1222,21 @@ static void app_main(void)
 #endif
 }
 #ifdef DINGHY_WEB
+/* a click on the screen (the page's fm1emu.js turns it into SELECT and ALGORITHM turns): where the rows of this page are, and
+ * which one the cursor is on (setui.h's web_row_note). The kind: 1 a page of rows, 2 HELP (its cards turn with SELECT), 0 none. */
+EXPORT("fm1_tap_kind") uint32_t fm1_tap_kind(void) { return ui_page == PG_HELP ? 2u : web_nrows ? 1u : 0u; }
+EXPORT("fm1_rows_n") uint32_t fm1_rows_n(void) { return ui_page == PG_HELP ? 0u : web_nrows; }
+EXPORT("fm1_row_y") uint32_t fm1_row_y(uint32_t i) { return i < web_nrows ? web_row_y[i] : 0u; }
+EXPORT("fm1_row_h") uint32_t fm1_row_h(uint32_t i) { return i < web_nrows ? web_row_h[i] : 0u; }
+EXPORT("fm1_row_cur") uint32_t fm1_row_cur(uint32_t i) { return i < web_nrows ? web_row_cur[i] : 0u; }
+EXPORT("fm1_chips_n") uint32_t fm1_chips_n(void) { return ui_page == PG_GLOBAL ? web_nchips : 0u; }          /* the option chips of GLOBAL: where, and what a click on one does */
+EXPORT("fm1_chip_x") uint32_t fm1_chip_x(uint32_t i) { return i < web_nchips ? web_chip_x[i] : 0u; }
+EXPORT("fm1_chip_y") uint32_t fm1_chip_y(uint32_t i) { return i < web_nchips ? web_chip_y[i] : 0u; }
+EXPORT("fm1_chip_w") uint32_t fm1_chip_w(uint32_t i) { return i < web_nchips ? web_chip_w[i] : 0u; }
+EXPORT("fm1_chip_on") uint32_t fm1_chip_on(uint32_t i) { return i < web_nchips ? web_chip_on[i] : 0u; }
+EXPORT("fm1_chip_kind") uint32_t fm1_chip_kind(uint32_t i) { return i < web_nchips ? web_chip_kind[i] : 0u; }
+EXPORT("fm1_chip_id") uint32_t fm1_chip_id(uint32_t i) { return i < web_nchips ? web_chip_id[i] : 0u; }
+EXPORT("fm1_chip_n") int32_t fm1_chip_n(uint32_t i) { return i < web_nchips ? web_chip_n[i] : 0; }
 EXPORT("fm1_voices") uint32_t fm1_voices(void)    /* the rings that sound now (a test counts them: one key, one ring) */
 {
     uint32_t i, n = 0;

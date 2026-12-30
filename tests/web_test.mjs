@@ -290,6 +290,70 @@ async function boot(store) {
   m.x.fm1_key(7, 1); m.run(120); m.x.fm1_key(7, 0); m.run(300);
   ck("a key struck after the clear brings its bowl again", m.x.fm1_bowls() === 1, String(m.x.fm1_bowls()));
 }
+/* 3.10: NATURAL (GLOBAL's third card: K1 off, light, full), saved; and held ARP puts it back to full */
+{
+  const m = await boot();
+  m.run(2300); m.tap(B.GLO); m.run(200); m.tap(B.ARP); m.run(100); m.tap(B.ARP); m.run(200);
+  const full = m.hash();
+  m.knob(E.K1, -1); m.run(100);
+  const light = m.hash();
+  m.knob(E.K1, -1); m.run(100);
+  const off = m.hash();
+  ck("NATURAL: full, light and off are three pictures", full !== light && light !== off && full !== off);
+  m.knob(E.K1, -4); m.run(100);
+  ck("K1 stops at off", m.hash() === off);
+  m.tap(B.GLO); m.run(3500);
+  const n = m.x.fm1_persist_n(), kept = new Uint8Array(m.x.memory.buffer, m.x.fm1_store(), n).slice();
+  const m2 = await boot(kept);
+  m2.run(2300); m2.tap(B.GLO); m2.run(200); m2.tap(B.ARP); m2.run(100); m2.tap(B.ARP); m2.run(200);
+  ck("a new machine has NATURAL as it was saved (off)", m2.hash() === off);
+  m2.hold(B.ARP, 900); m2.run(2600);                  /* (the note SETTINGS RESET is up for 1.8 s) */
+  ck("ARP held on that card puts NATURAL back to full", m2.hash() === full);
+}
+/* 3.10: FX held on GLOBAL's first card puts everything back to basic: the way, the effects (the page you pick for a new selection) */
+{
+  const m = await boot();
+  m.run(2300);
+  const make0 = m.hash();
+  m.tap(B.FX); m.run(300); const fx0 = m.hash(); m.tap(B.FX); m.run(300);
+  m.knob(E.PRESETS, 1); m.run(300);
+  ck("the way is changed (Correction): MAKE is another picture", m.hash() !== make0);
+  m.tap(B.FX); m.run(300); m.knob(E.K2, 3); m.run(300);
+  ck("a drive is set: the FX page is another picture", m.hash() !== fx0);
+  m.tap(B.FX); m.run(300);
+  m.tap(B.GLO); m.run(300);
+  const g0 = m.hash();
+  m.hold(B.FX, 900); m.run(300);
+  ck("FX held on GLOBAL's first card: a notice and the title say it (the picture changes)", m.hash() !== g0);
+  m.run(2500);
+  m.tap(B.GLO); m.run(500);
+  ck("and MAKE is the first way again, as new", m.hash() === make0);
+  m.tap(B.FX); m.run(300);
+  ck("and the effects are off again, as new", m.hash() === fx0);
+}
+/* 3.10: HELP opens on the controls of the page you came from, then the four cards; held LFO again goes back */
+{
+  const m = await boot();
+  m.run(2300);
+  const make0 = m.hash();
+  m.hold(B.LFO, 900); m.run(300);
+  const helpMake = m.hash();
+  ck("LFO held on MAKE: HELP (another picture)", helpMake !== make0);
+  m.knob(E.SELECT, 1); m.run(200);
+  const second = m.hash();
+  ck("SELECT turns to the next card", second !== helpMake);
+  m.knob(E.SELECT, -5); m.run(200);
+  ck("and back to the first, and no further", m.hash() === helpMake);
+  m.hold(B.LFO, 900); m.run(500);
+  ck("LFO held again: back to MAKE", m.hash() === make0);
+  m.tap(B.FX); m.run(300);
+  m.hold(B.LFO, 900); m.run(300);
+  ck("on the FX page HELP opens on that page's words, not MAKE's", m.hash() !== helpMake);
+  m.knob(E.SELECT, 40); m.run(200);
+  const last = m.hash();
+  m.knob(E.SELECT, 1); m.run(200);
+  ck("turned past the end it stays on the last card (the build)", m.hash() === last);
+}
 {
   const m = await boot();
   m.run(2300); m.tap(B.GLO); m.run(200);
@@ -311,10 +375,18 @@ async function boot(store) {
     ck("and the status line is drawn again in the new look (bank, channel)", n > 100, String(n)); }
   ck("LOOK sand recolours the whole screen: header, page and status line", at(0, 100) !== white && at(0, 1) === at(0, 100) && at(0, 236) === at(0, 100), at(0, 1) + " " + at(0, 100) + " " + at(0, 236));
   m.tap(B.ARP); m.run(200);
+  const card3 = m.hash();
+  ck("ARP again: the third card (NATURAL, 3.10), in the new look", card3 !== custom && card3 !== card1);
+  m.knob(E.K1, -1); m.run(100);
+  ck("K1 on it turns NATURAL (the picture changes)", m.hash() !== card3);
+  m.knob(E.K1, 1); m.run(100);
+  ck("and back to full is the card as it was", m.hash() === card3);
+  m.tap(B.ARP); m.run(200);
   const first = m.hash();
-  ck("ARP again: the first card is back (and in the new look)", first !== custom && first !== card1);
+  ck("ARP once more: the first card is back (and in the new look)", first !== custom && first !== card1 && first !== card3);
   m.tap(B.ARP); m.run(200);
   ck("and the second one still holds what was set", m.hash() === custom);
+
   m.tap(B.GLO); m.run(3500);                         /* (saved after 2 s of quiet) */
   const n = m.x.fm1_persist_n(), kept = new Uint8Array(m.x.memory.buffer, m.x.fm1_store(), n).slice();
   const m2 = await boot(kept);
@@ -567,11 +639,71 @@ async function boot(store) {
   ck("KEEP: REC with a stopped take plays it and takes more (its light and PLAY's are on), and no set is collected", (() => { let n = 0; for (let i = 0; i < 8; i++) { n += led(B.REC) + led(B.PLAY); m.run(100); } return n === 16; })());
 }
 
+/* 3.11: a click on the screen. The firmware says where the rows of its page are, and where GLOBAL's option chips are, and what a click
+ * on a chip would take; the page (web/fm1emu.js) turns a click into SELECT and ALGORITHM turns, or the chip's knob or button. */
+{
+  const PICK = ["MAKE", "MAP", "KEYS", "LABEL", "TONE", "EXHIBIT", "TRACKS", "LANES", "VOICE", "LFO", "TOUCH", "SCULPT", "HANDS", "ARP", "STEPS", "SHAPE", "FX", "GLOBAL", "HELP", "KEEP"];
+  const goto = async (idx, way = 0) => {
+    const m = await boot();
+    m.run(2400);
+    if (way) { m.knob(E.PRESETS, way); m.run(200); }
+    if (idx) { m.x.fm1_button(B.HOME, 1); m.run(700); for (let i = 0; i < idx; i++) m.knob(E.SELECT, 1); m.x.fm1_button(B.HOME, 0); m.run(400); }
+    return m;
+  };
+  const rowsOf = (m) => { const o = []; for (let i = 0, n = m.x.fm1_rows_n(); i < n; i++) o.push({ y: m.x.fm1_row_y(i), h: m.x.fm1_row_h(i), cur: m.x.fm1_row_cur(i) === 1 }); return o; };
+  const listPages = { EXHIBIT: 4, TRACKS: 5, LANES: 5, VOICE: 8, LFO: 8, TOUCH: 4, HANDS: 4, ARP: 6, FX: 8 };
+  for (const name in listPages) {
+    const m = await goto(PICK.indexOf(name));
+    const r = rowsOf(m), n = listPages[name]; let cur = r.findIndex((q) => q.cur);
+    ck(`${name}: a click can reach its ${n} rows, in order, down the screen, one under the cursor`,
+       r.length === n && r.filter((q) => q.cur).length === 1 && r.every((q, i) => q.h > 0 && q.y >= 24 && q.y + q.h <= 240 && (i === 0 || q.y >= r[i - 1].y + r[i - 1].h)) && m.x.fm1_tap_kind() === 1, JSON.stringify(r));
+    let ok = true;                                     /* from every row to every other: SELECT turned by the difference lands on it */
+    for (let from = 0; from < n && ok; from++) for (let to = 0; to < n && ok; to++) {
+      m.knob(E.SELECT, from - cur); m.run(100);        /* (to the first row we want) */
+      const a = rowsOf(m).findIndex((q) => q.cur);
+      m.knob(E.SELECT, to - a); m.run(100);
+      if (rowsOf(m).findIndex((q) => q.cur) !== to) { ok = false; console.log("  ", name, "from", from, "to", to, "landed", rowsOf(m).findIndex((q) => q.cur)); }
+      cur = rowsOf(m).findIndex((q) => q.cur);
+    }
+    ck(`${name}: SELECT turned by the difference goes from any row to any other`, ok);
+  }
+  { const m = await goto(0, 3), r = rowsOf(m); ck("MAKE on Ordering: its six rows can be clicked", r.length === 6 && r.filter((q) => q.cur).length === 1 && m.x.fm1_tap_kind() === 1, JSON.stringify(r)); }
+  for (const name of ["MAKE", "MAP", "KEYS", "LABEL", "TONE", "SCULPT", "STEPS", "SHAPE", "KEEP"]) {
+    const m = await goto(PICK.indexOf(name));
+    ck(`${name}: no rows to click (its buttons and knobs only)`, m.x.fm1_rows_n() === 0 && m.x.fm1_tap_kind() === 0);
+  }
+  { const m = await goto(PICK.indexOf("HELP")); ck("HELP: a click turns its cards (kind 2)", m.x.fm1_tap_kind() === 2 && m.x.fm1_rows_n() === 0); }
+  { const m = await goto(PICK.indexOf("FX")); const was = m.hash(); m.knob(E.ALGO, 1); m.run(100);
+    ck("FX: ALGORITHM turned once on the row under the cursor changes the screen (what a second click on a row does)", m.hash() !== was); }
+
+  /* GLOBAL's chips: each says what a click takes, and taking it puts that chip on and its neighbours off */
+  const chipsOf = (m) => { const o = []; for (let i = 0, n = m.x.fm1_chips_n(); i < n; i++) o.push({ x: m.x.fm1_chip_x(i), y: m.x.fm1_chip_y(i), w: m.x.fm1_chip_w(i), on: m.x.fm1_chip_on(i) === 1, kind: m.x.fm1_chip_kind(i), id: m.x.fm1_chip_id(i), n: m.x.fm1_chip_n(i) }); return o; };
+  const clickChip = (m, c) => { if (c.kind === 1) for (let i = 0; i < c.n; i++) m.tap(c.id); else m.knob(c.id, c.n); m.run(150); };
+  const cards = [["the first card", 0, 9], ["the personal settings", 1, 13], ["NATURAL", 2, 3]];
+  for (const [what, card, count] of cards) {
+    const m = await goto(PICK.indexOf("GLOBAL"));
+    for (let i = 0; i < card; i++) { m.tap(B.ARP); m.run(200); }
+    let c = chipsOf(m);
+    ck(`GLOBAL, ${what}: ${count} option chips, each in its place on the screen`, c.length === count && c.every((q) => q.w > 0 && q.x + q.w <= 240 && q.y >= 24 && q.y + 16 <= 240), `${c.length} ${JSON.stringify(c)}`);
+    let ok = true;
+    for (let i = 0; i < count; i++) {
+      c = chipsOf(m);
+      if (card === 0 && i === 6) continue;      /* (link CTRL: the VIBE link takes the keys over, and needs one: not clicked here) */
+      const row = c.filter((q) => q.y === c[i].y), mine = row.findIndex((q) => q.x === c[i].x);
+      clickChip(m, c[i]);
+      const after = chipsOf(m).filter((q) => q.y === c[i].y);
+      if (!(after.length === row.length && after.every((q, j) => q.on === (j === mine)))) { ok = false; console.log("  ", what, "chip", i, JSON.stringify(c[i]), "->", JSON.stringify(after)); }
+    }
+    ck(`GLOBAL, ${what}: a click on each chip puts that option on and the others of its row off`, ok);
+  }
+  { const m = await goto(PICK.indexOf("FX")); ck("a page that is not GLOBAL has no chips to click", m.x.fm1_chips_n() === 0); }
+}
+
 /* the module is closed: nothing imported, only what the page calls exported */
 {
   const imp = WebAssembly.Module.imports(mod), exp = WebAssembly.Module.exports(mod).map((e) => e.name);
   ck("imports nothing", imp.length === 0);
-  ck("exports the page's calls", ["fm1_step", "fm1_fb", "fm1_key", "fm1_button", "fm1_knob", "fm1_leds_lo", "fm1_audio", "memory"].every((n) => exp.includes(n)));
+  ck("exports the page's calls", ["fm1_step", "fm1_fb", "fm1_key", "fm1_button", "fm1_knob", "fm1_leds_lo", "fm1_audio", "fm1_tap_kind", "fm1_rows_n", "fm1_chips_n", "memory"].every((n) => exp.includes(n)));
 }
 
 console.log(`web_test: ${passed} passed, ${failed} failed`);

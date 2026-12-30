@@ -242,7 +242,7 @@ def rms(v):
 for ring in (0, 12, 100, 150):
     Rn = DATA[ring]
     Pn = [p for p in Rn["parts"] if p["inc"]]
-    xn, _ = render(3, 8, 2, 0, f"on:{ring}:0", nat=1)
+    xn, _ = render(3, 8, 2, 0, f"on:{ring}:0", nat=2)
     f0 = Pn[0]["hz"]
     cand = [f0 + d for d in np.linspace(-0.4, 0.4, 17)]
     best = max(cand, key=lambda g: amp_at(xn, g, 0.15))
@@ -263,7 +263,7 @@ for ring in (0, 12, 100, 150):
     check(f"ring {ring}: some other partial swells and fades (swing of 3 dB or more)", swing >= 3.0, f"{swing:.1f} dB")
 
 ev48 = [f"on:7:{k * 1000 + 100}" for k in range(48)]
-xs, st = render(49, 8, 2, 0, *ev48, nat=1)
+xs, st = render(49, 8, 2, 0, *ev48, nat=2)
 xr, _ = render(2, 8, 2, 0, "on:7:100", nat=0)
 ref = rms(xr[int(0.1 * FS):int(0.6 * FS)])
 lv = np.array([20 * math.log10(rms(xs[int((k + 0.1) * FS):int((k + 0.6) * FS)]) / ref) for k in range(48)])
@@ -285,13 +285,13 @@ check("the first 24 ms never run away from the ring (tick within 1.7 x the bare 
 bad = 0
 worst = 0
 for i in range(len(DATA)):
-    xr, st = render(1, 8, 2, 0, f"on:{i}:0", nat=1)
+    xr, st = render(1, 8, 2, 0, f"on:{i}:0", nat=2)
     worst = max(worst, st["peak"])
     if st["peak"] >= 32000 or st["peak"] < 100:
         bad += 1
         print(f"    ring {i}: peak {st['peak']}")
 check("natural: all 200 rings sound alone and none clips", bad == 0, f"loudest peak {worst} of 32767")
-xe, st = render(2, 8, 2, 0, *[f"on:{n}:{20 * n}" for n in range(60)], nat=1)
+xe, st = render(2, 8, 2, 0, *[f"on:{n}:{20 * n}" for n in range(60)], nat=2)
 check("natural: sixty rings in 1.2 s still hold the budget", st["maxpartials"] <= RS_PBUDGET, f"{st['maxpartials']} partials at most")
 xa, _ = render(2, 8, 2, 0, "on:0:0", nat=0)
 xb2, _ = render(2, 8, 2, 0, "on:0:0", nat=0)
@@ -334,7 +334,7 @@ for ring in range(len(DATA)):
         for vi, (v, hd) in enumerate(VARS):
             slot[(vi, s_)] = len(slot)
             evs.append(f"on:{ring}:{(len(slot) + 1) * 1000 + 100}:{v}:65536:0:{hd}")
-    x, _ = render(len(slot) + 3, 8, 2, 0, *evs, nat=1)
+    x, _ = render(len(slot) + 3, 8, 2, 0, *evs, nat=2)
 
     def level(hz, vi):
         return np.mean([20 * math.log10(amp_at(x, hz, slot[(vi, s_)] + 2.2)) for s_ in range(NSTR)])
@@ -374,7 +374,7 @@ check("a darker strike is not a quieter one: the pitch partial is made up for wh
 lv_all = {100: [], 64: [], 30: []}
 for ring in range(len(DATA)):
     evs = [f"on:{ring}:{(j * 3 + k) * 1000 + 100}:{v}" for j, v in enumerate((127, 100, 64, 30)) for k in range(3)]
-    x, _ = render(14, 8, 2, 0, *evs, nat=1)
+    x, _ = render(14, 8, 2, 0, *evs, nat=2)
     lv = [np.mean([rms(x[int((j * 3 + k + 0.1) * FS):int((j * 3 + k + 0.6) * FS)]) for k in range(3)]) for j in range(4)]
     for j, v in ((1, 100), (2, 64), (3, 30)):
         lv_all[v].append(20 * math.log10(lv[j] / lv[0]) - 20 * math.log10(v / 127.0))
@@ -387,29 +387,119 @@ for v in (100, 64, 30):
 
 n12_, n40_ = int(0.012 * FS), int(0.040 * FS)
 rr = []
-for nat_ in (0, 1):
+for nat_ in (0, 2):
     xx, _ = render(1 + 24, 8, 2, 0, *[f"on:7:{k * 1000 + 100}:64" for k in range(24)], nat=nat_)
     rr.append(np.mean([rms(xx[int((k + 0.1) * FS):int((k + 0.1) * FS) + n12_]) / rms(xx[int((k + 0.1) * FS) + n12_:int((k + 0.1) * FS) + n40_]) for k in range(24)]))
 check("the clapper's tick still sits on a softer strike (the first 12 ms against the next 28, 3 to 60 % up on the bare ring)", 1.03 < rr[1] / rr[0] < 1.6, f"x {rr[1] / rr[0]:.2f}")
-xq, _ = render(18, 8, 2, 0, *[f"on:7:{j * 1000 + 100}:{127 if j % 2 == 0 else 64}" for j in range(16)], nat=1)
+xq, _ = render(18, 8, 2, 0, *[f"on:7:{j * 1000 + 100}:{127 if j % 2 == 0 else 64}" for j in range(16)], nat=2)
 l127 = np.mean([rms(xq[int((2 * k + 0.1) * FS):int((2 * k + 0.6) * FS)]) for k in range(8)])
 l64 = np.mean([rms(xq[int((2 * k + 1.1) * FS):int((2 * k + 1.6) * FS)]) for k in range(8)])
 check("a softer strike is also quieter (velocity 64 is 5.5 to 9 dB under 127)", -9 < 20 * math.log10(l64 / l127) < -5.5, f"{20 * math.log10(l64 / l127):+.1f} dB")
 bad = 0
 for i in range(len(DATA)):
-    xr, st = render(1, 8, 2, 0, f"on:{i}:0:90", nat=1)
+    xr, st = render(1, 8, 2, 0, f"on:{i}:0:90", nat=2)
     if st["peak"] < 60:
         bad += 1
 check("every ring still sounds at a velocity of 90 (none lost by the darkening)", bad == 0)
 worst = 0
 for i in range(len(DATA)):
-    xr, st = render(1, 8, 2, 0, f"on:{i}:0:64", nat=1)
+    xr, st = render(1, 8, 2, 0, f"on:{i}:0:64", nat=2)
     worst = max(worst, st["peak"])
 check("a soft strike does not clip either, with its loudness made up (velocity 64, all rings)", worst < 32000, f"loudest peak {worst} of 32767")
 xa, _ = render(2, 8, 2, 0, "on:0:0:64:65536:0:4", nat=0)
 xb2, _ = render(2, 8, 2, 0, "on:0:0:64:65536:0:4", nat=0)
 check("natural off: a key's own hardness works as it did (the same every time, and darker than none)", bool(np.array_equal(xa, xb2)) and
       not np.array_equal(xa, render(2, 8, 2, 0, "on:0:0:64", nat=0)[0]))
+
+print("three steps (3.10): off is the ring as measured, light is about half of full, full is as it was")
+# (1) the loudness chance and the tick: one ring, 48 hard strikes, at each step
+S3 = {}
+for nat_ in (0, 1, 2):
+    xs3, _ = render(49, 8, 2, 0, *[f"on:7:{k * 1000 + 100}:127" for k in range(48)], nat=nat_)
+    lv3 = np.array([20 * math.log10(rms(xs3[int((k + 0.1) * FS):int((k + 0.6) * FS)])) for k in range(48)])
+    tk3 = np.mean([rms(xs3[int((k + 0.1) * FS):int((k + 0.1) * FS) + n12]) for k in range(48)]) / np.mean([rms(xs3[int((k + 0.1) * FS) + n12:int((k + 0.1) * FS) + n40]) for k in range(48)])
+    S3[nat_] = (lv3, tk3)
+sd0, sd1, sd2 = S3[0][0].std(), S3[1][0].std(), S3[2][0].std()
+check("off: 48 strikes of one ring are alike (the level does not move)", sd0 < 0.01, f"sd {sd0:.3f} dB")
+check("light: no two strikes alike, but less than full (the level moves by 0.15 dB or more, and by less than full does)", 0.15 < sd1 < sd2, f"sd {sd1:.2f} against full's {sd2:.2f} dB")
+t0, t1, t2 = S3[0][1], S3[1][1], S3[2][1]
+check("the clapper's tick: none when off, a little at light, more at full (the first 12 ms against the next 28; light adds a sixth to three fifths of what full adds, its noise being half as loud)",
+      t0 < t1 < t2 and 0.15 < (t1 - t0) / (t2 - t0) < 0.6, f"x {t0:.3f}, {t1:.3f}, {t2:.3f}")
+# (2) the shimmer: how far a partial swells and fades, over four rings, at light and at full
+sw = {1: [], 2: []}
+for ring in (0, 12, 100, 150):
+    Pn = [p for p in DATA[ring]["parts"] if p["inc"]]
+    xb3, _ = render(3, 8, 2, 0, f"on:{ring}:0", nat=0)
+    for nat_ in (1, 2):
+        xn3, _ = render(3, 8, 2, 0, f"on:{ring}:0", nat=nat_)
+        best = 0.0
+        for k, p in enumerate(Pn[1:], 1):
+            if not isolated(Pn, k):
+                continue
+            tt = [t for t in np.arange(0.15, 3.5, 0.05) if p["amp"] / 32768.0 * math.exp(-t / p["tau"]) > 4e-4]
+            if len(tt) < 12:
+                continue
+            d = [20 * math.log10(amp_at(xn3, p["hz"], t) / amp_at(xb3, p["hz"], t)) for t in tt]
+            best = max(best, max(d) - min(d))
+        sw[nat_].append(best)
+sw1, sw2 = float(np.mean(sw[1])), float(np.mean(sw[2]))
+check("the shimmer at light is about half as deep as at full (between 0.3 and 0.8 of it)", 0.3 < sw1 / sw2 < 0.8, f"swing {sw1:.1f} dB against full's {sw2:.1f} dB")
+# (3) the darkening of a soft strike, at each step: the partials above the pitch against the pitch partial, velocity 64 against 127
+LS = {0: [], 1: [], 2: []}
+used3 = 0
+for ring in range(len(DATA)):
+    Pn = [p for p in DATA[ring]["parts"] if p["inc"]]
+    if len(Pn) < 3 or not isolated(Pn, 0):
+        continue
+    f0 = Pn[0]["inc"]
+    ups = [k for k in range(1, len(Pn)) if Pn[k]["inc"] * 16 > f0 * HT[1] and isolated(Pn, k) and Pn[k]["hz"] < 12000 and Pn[k]["amp"] / 32768 * math.exp(-0.2 / Pn[k]["tau"]) > 3e-3][:1]
+    if not ups:
+        continue
+    k = ups[0]
+    rk = sum(1 for t in HT if Pn[k]["inc"] * 16 > f0 * t)
+    for nat_ in (0, 1, 2):
+        evs = [f"on:{ring}:{50 + 20 * i}:127" for i in range(ring % 9)]
+        slot = {}
+        for s_ in range(NSTR):
+            for vi, v in enumerate((127, 64)):
+                slot[(vi, s_)] = len(slot)
+                evs.append(f"on:{ring}:{(len(slot) + 1) * 1000 + 100}:{v}")
+        x, _ = render(len(slot) + 3, 8, 2, 0, *evs, nat=nat_)
+
+        def lev(hz, vi):
+            return np.mean([20 * math.log10(amp_at(x, hz, slot[(vi, s_)] + 2.2)) for s_ in range(NSTR)])
+        rel = [lev(Pn[k]["hz"], vi) - lev(Pn[0]["hz"], vi) for vi in range(2)]
+        LS[nat_].append((rk, rel[1] - rel[0]))
+    used3 += 1
+    if used3 >= 24:
+        break
+m0, m1, m2 = (float(np.mean([r[1] for r in LS[n]])) for n in (0, 1, 2))
+p1 = float(np.mean([pred_db(r[0], 64, 2) for r in LS[1]]))
+p2 = float(np.mean([pred_db(r[0], 64, HARD0) for r in LS[2]]))
+print(f"    ({used3} rings)")
+check("off: a soft strike is not darker (the partials above the pitch keep their place, mean within 0.6 dB)", abs(m0) < 0.6, f"{m0:+.2f} dB")
+check("light: a soft strike is darker by what hardness 2 says (mean within 0.6 dB of the rule)", abs(m1 - p1) < 0.6, f"measured {m1:+.2f} dB, rule {p1:+.2f} dB")
+check("full: by what hardness 4 says (mean within 0.6 dB of the rule)", abs(m2 - p2) < 0.6, f"measured {m2:+.2f} dB, rule {p2:+.2f} dB")
+check("and the steps are in order: off, then light, then full, each darker than the one before", m0 > m1 + 0.8 and m1 > m2 + 0.8, f"{m0:+.1f}, {m1:+.1f}, {m2:+.1f} dB")
+# (4) the pitch is the given at light too, and every ring still sounds
+xl, _ = render(3, 8, 2, 0, "on:12:0", nat=1)
+f12 = [p for p in DATA[12]["parts"] if p["inc"]][0]["hz"]
+cand = [f12 + d for d in np.linspace(-0.4, 0.4, 17)]
+bestl = max(cand, key=lambda g: amp_at(xl, g, 0.15))
+check("light: the pitch partial sits at the ring's pitch to 0.1 Hz", abs(bestl - f12) < 0.1, f"{bestl - f12:+.3f} Hz")
+bad = 0
+worst = 0
+for i in range(len(DATA)):
+    for v in (127, 64):
+        xr, st = render(1, 8, 2, 0, f"on:{i}:0:{v}", nat=1)
+        worst = max(worst, st["peak"])
+        if st["peak"] >= 32000 or st["peak"] < 60:
+            bad += 1
+check("light: all 200 rings sound at 127 and at 64 and none clips", bad == 0, f"loudest peak {worst} of 32767")
+xa, _ = render(2, 8, 2, 0, "on:0:0", nat=0)
+xb3, _ = render(2, 8, 2, 0, "on:0:0", nat=0)
+xc3, _ = render(2, 8, 2, 0, "on:0:0", nat=1)
+check("off is still the ring exactly as measured (the same every time) and light is not it", bool(np.array_equal(xa, xb3)) and not np.array_equal(xa, xc3))
 
 print(f"\n{ok_n} passed, {len(fails)} failed")
 sys.exit(1 if fails else 0)

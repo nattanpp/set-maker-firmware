@@ -6,7 +6,7 @@ screen, 27 keys, 14 buttons and 7 knobs, their lights, and the sound. One ES mod
 ```html
 <div id="fm1"></div>
 <script type="module">
-  import { mountFM1 } from "https://cdn.jsdelivr.net/gh/nattanpp/set-maker-firmware@emulator/fm1emu-3.9.0.js";
+  import { mountFM1 } from "https://cdn.jsdelivr.net/gh/nattanpp/set-maker-firmware@emulator/fm1emu-3.11.0.js";
   const fm1 = await mountFM1(document.getElementById("fm1"), { theme: "auto" });
 </script>
 ```
@@ -19,17 +19,30 @@ The release workflow publishes `fm1-<version>.wasm` and `fm1emu-<version>.js` to
 | `sound` | `true`, `false`: sound on at the first touch (a page may not play before) | `true` |
 | `persist` | `true`, `false`: the FM-1's settings kept in this browser | `true` |
 | `keyboard` | `"active"` (when the panel has focus), `"always"`, `"off"`: the computer's keys play the FM-1's keys | `"active"` |
+| `layout` | `"auto"`, `"azerty"`, `"qwerty"`: the letters the strip's **Key letters** shows (the keys themselves go by their place on the keyboard; `"auto"` asks the browser, or goes by the page's language) | `"auto"` |
+| `fit` | `"width"` (as wide as its place allows, up to 1100 px) or `"screen"` (as large as the window allows, whole: the height of the window less `chrome`, wide as that and no wider than its place) | `"width"` |
+| `chrome` | pixels the page keeps for what is around the panel (its header, the strip under it), used by `fit: "screen"` | `64` |
+| `lang` | `"en"`, `"fr"`: the panel's own words (the strip, the labels, the key names: Fa3, Do4); the FM-1's screen is the firmware's and stays English | `"en"` |
 | `midi` | `true`, `false`: ask for a MIDI keyboard at once (otherwise when the MIDI switch is turned on) | `false` |
 | `controls` | `true`, `false`: the strip under the panel (sound, volume, key letters, MIDI, look, reset) | `true` |
 | `wasm` | a URL for the `.wasm` | the file beside the module |
 
 It returns an object with `el` (the panel's element), `version`, `ms` (the FM-1's own clock), `audio` (the audio context's state), `level` (the output level, 0 to 1),
 `press(name, ms)` (a button by its panel name: `"EDIT"`, `"HOME"`, `"ENV"` and so on), `key(n, down)` (key 0 is F3, key 7 is C4),
-`knob(name, n)` (`"K1"` to `"K4"`, `"SELECT"`, `"ALGORITHM"`, `"PRESETS"`; n clicks, negative for the other way), `midi(status, d1, d2)`, `screenshot()` (a PNG data URL of the
+`knob(name, n)` (`"K1"` to `"K4"`, `"SELECT"`, `"ALGORITHM"`, `"PRESETS"`; n clicks, negative for the other way), `tap(x, y, back)` (a click at a place of the 240 x 240 screen, as below),
+`rows()` and `chips()` (what a click can reach on the page that shows: the rows, with the one under the cursor, and GLOBAL's option chips), `setLang("en" | "fr")`, `midi(status, d1, d2)`, `screenshot()` (a PNG data URL of the
 screen), `setTheme`, `setVolume`, `setSound`, `reset()` (forget the saved settings and start again), `step(n)` (n milliseconds of the FM-1's clock, for tests) and `destroy()`.
 
-The computer's keys are two piano rows: `z s x d c f v b h n j m , l . ; /` from F3 and `q 2 w 3 e 4 r t 6 y 7 u i 9 o` from F4. The arrow keys
+The computer's keys go by their place on the keyboard (`KeyboardEvent.code`), so a French and an English keyboard play the same keys. The home row (`Q S D F G H J K L M` on a
+French keyboard, `A S D F G H J K L ;` on an English one) plays the ten white keys from F3; the row above it (`A Z E R T Y U I O P`, or `Q W E R T Y U I O P`) plays the black
+keys between them, with none where a piano has none (so `T`, `I` and the first key of that row play nothing). Shift: an octave higher. The arrow keys
 turn the focused knob, and so does the wheel while the pointer is over it.
+
+**Clicks on the screen.** Nothing is drawn for them: the firmware says, as it draws a page, where its rows are (`fm1_rows_n`, `fm1_row_y`, `fm1_row_h`, `fm1_row_cur`; only in this
+build) and the module turns a click into what the knobs would do. A click on a row the cursor is not on turns SELECT by the distance; a click on the row the cursor is on turns ALGORITHM
+one step up (Shift, or a right click: one down). That is every list page: EXHIBITION, TRACKS, LANES, VOICE, LFO, TOUCH, HANDS, ARPEGGIO, EFFECTS and MAKE on Ordering. On GLOBAL each option
+chip (`fm1_chips_n` and the others) knows the knob or the button that would choose it, and a click on one chooses it. On HELP the right of the screen turns to the next card and the left to the
+one before. Other pages take no clicks. The FM-1 itself has no touch screen: this is for the page only.
 
 **What it is and is not.** It runs the firmware's own main loop, so the pages, the pictures, the keys and the settings are the FM-1's. The panel
 is a drawing of what the FM-1 has, with schematic places for its controls; it is not a photograph of the unit. Timing is the app's, not the
@@ -44,7 +57,7 @@ file's CRC, the model) before it sends a byte. The browser asks for MIDI with Sy
 ```html
 <button id="go">Install Set-maker</button>
 <script type="module">
-  import { supported, connect, prepare } from "https://cdn.jsdelivr.net/gh/nattanpp/set-maker-firmware@emulator/fm1install-3.9.0.js";
+  import { supported, connect, prepare } from "https://cdn.jsdelivr.net/gh/nattanpp/set-maker-firmware@emulator/fm1install-3.11.0.js";
   if (!supported()) { /* say: open this page in Chrome or Edge on a computer */ }
   document.getElementById("go").onclick = async () => {
     try {

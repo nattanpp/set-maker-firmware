@@ -1007,6 +1007,60 @@ int main(int argc, char **argv)
         ui_help_scroll = 2; page(base, "help-symbols", PG_HELP);
         ui_help_scroll = 3; page(base, "help-about", PG_HELP);
         ui_help_scroll = 0;
+        {                                       /* (3.10) HELP opens on what each control of the page you came from does */
+            uint32_t id, k, r, n0 = bad, screens = 0, rows = 0, pg;
+            static const struct { uint32_t pg, way, gl2, id; } MAP[] = {
+                {PG_MAKE, 0, 0, HT_MAKE0}, {PG_MAKE, 1, 0, HT_MAKE1}, {PG_MAKE, 2, 0, HT_MAKE2}, {PG_MAKE, 3, 0, HT_MAKE3},
+                {PG_LABEL, 0, 0, HT_LABEL}, {PG_TONE, 0, 0, HT_TONE}, {PG_EXHIB, 0, 0, HT_EXHIB},
+                {PG_GLOBAL, 0, 0, HT_GLOBAL0}, {PG_GLOBAL, 0, 1, HT_GLOBAL1}, {PG_GLOBAL, 0, 2, HT_GLOBAL2},
+                {PG_MIX, 0, 0, HT_TRACKS}, {PG_LANES, 0, 0, HT_TRACKS}, {PG_FX, 0, 0, HT_FX}, {PG_MAP, 0, 0, HT_MAP}, {PG_KEYS, 0, 0, HT_KEYS},
+                {PG_VOICE, 0, 0, HT_VOICE}, {PG_LFO, 0, 0, HT_LFO}, {PG_TOUCH, 0, 0, HT_TOUCH}, {PG_SCULPT, 0, 0, HT_SCULPT},
+                {PG_HANDS, 0, 0, HT_HANDS}, {PG_ARP, 0, 0, HT_ARP}, {PG_STEPS, 0, 0, HT_STEPS}, {PG_SHAPE, 0, 0, HT_SHAPE}, {PG_KEEP, 0, 0, HT_KEEP}};
+            uint32_t seen[HT_N];
+            memset(seen, 0, sizeof seen);
+            for (k = 0; k < sizeof MAP / sizeof MAP[0]; k++) {      /* every page (and way, and GLOBAL card) is opened on its own words */
+                ui_page = MAP[k].pg; set.way = (uint8_t)MAP[k].way; ui_gl2 = (uint8_t)MAP[k].gl2;
+                if (ui_help_id() != MAP[k].id) { printf("FAIL help: page %u way %u card %u opens on words %u, not %u\n", MAP[k].pg, MAP[k].way, MAP[k].gl2, ui_help_id(), MAP[k].id); bad++; }
+                seen[MAP[k].id]++;
+            }
+            for (id = 0; id < HT_N; id++) if (!seen[id] && id != HT_HELP) { printf("FAIL help: no page opens on the words %u\n", id); bad++; }
+            set.way = WAY_CONTROL; ui_gl2 = 0;
+            for (id = 0; id < HT_N; id++) {
+                uint32_t ns;
+                ui_help_for = (uint8_t)(id + 1u);
+                ns = ui_help_ns();
+                if (ns < 1u || ns > 5u) { printf("FAIL help: the words %u have %u screens\n", id, ns); bad++; }
+                for (k = 0; k < ns; k++) {
+                    char nm[40];
+                    int32_t y = HT_BODY_Y;
+                    uint32_t sc = HT_PAGE_SCR[id] + k, j;
+                    for (r = HT_SCR_AT[sc]; r < HT_SCR_AT[sc + 1u]; r++) {      /* every line fits its place, and the screen its body */
+                        const char *lab = HT_TEXT + HT_ROW_AT[r], *l1 = ht_after(lab), *l2 = ht_after(l1);
+                        if (ty_w(lab, 1) > 36) { printf("FAIL help %u: the control %s is %d px wide\n", id, lab, ty_w(lab, 1)); bad++; }
+                        if (ty_w(l1, 1) > 188 || ty_w(l2, 1) > 188) { printf("FAIL help %u: a line of %s runs off the screen\n", id, lab); bad++; }
+                        if (!*l1) { printf("FAIL help %u: %s has no line\n", id, lab); bad++; }
+                        y += *l2 ? HT_ROW_H2 : HT_ROW_H1;
+                        rows++;
+                    }
+                    if (y > 200) { printf("FAIL help %u screen %u: the rows end at y %d, past 200\n", id, k, y); bad++; }
+                    for (j = 24u * 240u; j < 222u * 240u; j++) fb[j] = C_BG;
+                    ui_help_scroll = k;
+                    snprintf(nm, sizeof nm, "help-this-%u-%u", id, k);
+                    page(base, nm, PG_HELP);
+                    for (j = 201u * 240u; j < 222u * 240u; j++)
+                        if (fb[j] != C_BG) { printf("FAIL help %u screen %u: something is drawn below y 200 (x %u, y %u)\n", id, k, j % 240u, j / 240u); bad++; break; }
+                    screens++;
+                }
+                if (id == HT_MAKE0) { ui_help_scroll = ns; page(base, "help-panel-after", PG_HELP); }     /* the picture cards come after */
+                ui_page = PG_HELP; ui_help_scroll = 99; ui_draw_page();
+                if (ui_help_scroll != ns + HELP_CARDS - 1u) { printf("FAIL help %u: turned past the end it stays on card %u, not %u\n", id, ui_help_scroll, ns + HELP_CARDS - 1u); bad++; }
+            }
+            ui_help_for = 0; ui_help_scroll = 99; page(base, "help-end", PG_HELP);
+            if (ui_help_ns() != 0u || ui_help_scroll != HELP_CARDS - 1u) { printf("FAIL help: with no page the four cards stay four\n"); bad++; }
+            ui_help_scroll = 0;
+            (void)pg;
+            printf("help: %u pages of words, %u screens drawn, %u controls, %s\n", (unsigned)HT_N, screens, rows, bad == n0 ? "all fit" : "PROBLEMS");
+        }
         ui_msg = "PINNED"; ui_msg_until = fm1_ms + 1000; page(base, "map-note-pinned", PG_MAP); ui_msg = 0;
     }
     {                                           /* GLOBAL in every state its controls reach (K1 channel, K2 sync, K3 tempo, K4 click, SEL link) */
@@ -1088,6 +1142,11 @@ int main(int argc, char **argv)
             set.pool = 0; page(base, "global-pool-default", PG_GLOBAL);
             set.pool = (uint8_t)(2u | 3u << 2 | 2u << 4 | 1u << 6); page(base, "global-pool-custom", PG_GLOBAL);
             set.pool = (uint8_t)(1u | 1u << 2 | 1u << 4); page(base, "global-pool-calm-ink", PG_GLOBAL);
+            ui_gl2 = 2;                         /* the third card (3.10): NATURAL, as saved (0 full, 1 light, 2 off) */
+            set.made = (uint8_t)(set.made & 15u); page(base, "global-natural-full", PG_GLOBAL);
+            set.made = (uint8_t)(set.made & 15u | 1u << 4); page(base, "global-natural-light", PG_GLOBAL);
+            set.made = (uint8_t)(set.made & 15u | 2u << 4); page(base, "global-natural-off", PG_GLOBAL);
+            set.made = (uint8_t)(set.made & 15u);
             ui_gl2 = 0; set.pool = (uint8_t)sv;
         }
     }
