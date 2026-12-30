@@ -115,7 +115,7 @@ log = await run("press2", [[A.l + 10, low]]);
 ck("a plain press on a white key strikes it", log === `+${A.k} -${A.k}`, log);
 
 
-/* ---- 3.11: the computer's keys by their place (an AZERTY keyboard), a click on the screen, the fit, the French words */
+/* ---- 4.0: the computer's keys by their place (an AZERTY keyboard), a click on the screen, the fit, the French words */
 const keyEv = (type, code, key, mods = 0) => cdp("Input.dispatchKeyEvent", { type, code, key, modifiers: mods, windowsVirtualKeyCode: key.length === 1 ? key.toUpperCase().charCodeAt(0) : 0 });
 const typeKeys = async (list, mods = 0) => {
   await evalJs("window.__log.length = 0; true");

@@ -1007,7 +1007,7 @@ int main(int argc, char **argv)
         ui_help_scroll = 2; page(base, "help-symbols", PG_HELP);
         ui_help_scroll = 3; page(base, "help-about", PG_HELP);
         ui_help_scroll = 0;
-        {                                       /* (3.10) HELP opens on what each control of the page you came from does */
+        {                                       /* (4.0) HELP opens on what each control of the page you came from does */
             uint32_t id, k, r, n0 = bad, screens = 0, rows = 0, pg;
             static const struct { uint32_t pg, way, gl2, id; } MAP[] = {
                 {PG_MAKE, 0, 0, HT_MAKE0}, {PG_MAKE, 1, 0, HT_MAKE1}, {PG_MAKE, 2, 0, HT_MAKE2}, {PG_MAKE, 3, 0, HT_MAKE3},
@@ -1142,7 +1142,7 @@ int main(int argc, char **argv)
             set.pool = 0; page(base, "global-pool-default", PG_GLOBAL);
             set.pool = (uint8_t)(2u | 3u << 2 | 2u << 4 | 1u << 6); page(base, "global-pool-custom", PG_GLOBAL);
             set.pool = (uint8_t)(1u | 1u << 2 | 1u << 4); page(base, "global-pool-calm-ink", PG_GLOBAL);
-            ui_gl2 = 2;                         /* the third card (3.10): NATURAL, as saved (0 full, 1 light, 2 off) */
+            ui_gl2 = 2;                         /* the third card (4.0): NATURAL, as saved (0 full, 1 light, 2 off) */
             set.made = (uint8_t)(set.made & 15u); page(base, "global-natural-full", PG_GLOBAL);
             set.made = (uint8_t)(set.made & 15u | 1u << 4); page(base, "global-natural-light", PG_GLOBAL);
             set.made = (uint8_t)(set.made & 15u | 2u << 4); page(base, "global-natural-off", PG_GLOBAL);

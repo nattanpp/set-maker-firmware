@@ -35,7 +35,7 @@ static const uint16_t SET_SLEEP_S[SET_SLEEPS] = {0, 60, 120, 300, 600, 1800};   
 #define PL_NOTICE(p) ((uint32_t)(p) >> 6 & 1u)
 static const uint8_t PL_ORD[4] = {1, 0, 2, 3};
 static const uint8_t PL_WV[4] = {4, 2, 6, 8};                    /* how lively the water and the sand are by WAVES as stored (normal, calm, strong, wild), in quarters */
-/* (3.10) NATURAL, the natural strike's step for the whole instrument: off (the ring as measured), light or full. It is kept in the two spare
+/* (4.0) NATURAL, the natural strike's step for the whole instrument: off (the ring as measured), light or full. It is kept in the two spare
  * bits above the four of `made` (bits 4..5), so a saved set of an older version has 0 there and keeps what it had, and nothing saved before is lost.
  * Stored 0 is full (what 3.8 and 3.9 always did), 1 light, 2 off: the step as rs_nat has it (0 off, 1 light, 2 full) is 2 minus what is stored. */
 #define NAT_STORED(m) ((uint32_t)(m) >> 4 & 3u)
@@ -539,7 +539,7 @@ static void way_pick(uint32_t w)
     recompute();
 }
 
-/* (3.10) Everything back to basic, to begin a new selection at once (GLOBAL, FX held): the four ways' own settings, the way (Control), what is
+/* (4.0) Everything back to basic, to begin a new selection at once (GLOBAL, FX held): the four ways' own settings, the way (Control), what is
  * heard, the voice, TOUCH and SCULPT, HANDS, the arpeggio, the steps and the shape, the effects and the tracks. What stays is what was made or
  * is the instrument's own: the sets collected in the exhibition (and what each way had when it was collected), the keep slots, and the MIDI
  * channel, tempo, sync, click, link, software level, exhibition mode, start page, sleep, the personal settings and NATURAL. The caller

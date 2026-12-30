@@ -140,13 +140,13 @@ static void test_dynamics(void)
     CHECK(ts_speed_vel(0, 4) == 115u && ts_speed_vel(2000, 4) == 83u, "dynamics 4 narrows it: %u and %u", ts_speed_vel(0, 4), ts_speed_vel(2000, 4));
     CHECK(ts_speed_vel(0, 1) == 103u && ts_speed_vel(2000, 1) == 96u, "dynamics 1 barely: %u and %u", ts_speed_vel(0, 1), ts_speed_vel(2000, 1));
     for (g = 0; g <= 7u; g++) CHECK(ts_speed_vel(40, g) >= 100u && ts_speed_vel(800, g) <= 100u, "fast is never softer than 100 and slow never harder (dyn %u)", g);
-    rs_nat = 2;                                 /* 3.9, natural (3.10: full): the speed of the hand always counts a little (dynamics 3 at least) */
+    rs_nat = 2;                                 /* 3.9, natural (4.0: full): the speed of the hand always counts a little (dynamics 3 at least) */
     CHECK(ts_speed_vel(0, 0) == ts_speed_vel(0, TS_NAT_DYN) && ts_speed_vel(5000, 0) == ts_speed_vel(5000, TS_NAT_DYN), "natural: dynamics 0 is the floor, not none");
     CHECK(ts_speed_vel(0, 0) > 100u && ts_speed_vel(5000, 0) < 100u && ts_speed_vel(250, 0) == 100u, "natural: a roll is a little harder than 100, a pause a little softer, a quarter of a second 100");
     CHECK(ts_speed_vel(0, 0) == 111u && ts_speed_vel(5000, 0) == 88u, "natural: it ranges 88..111 (%u and %u)", ts_speed_vel(0, 0), ts_speed_vel(5000, 0));
     CHECK(ts_speed_vel(0, 7) == 127u && ts_speed_vel(2000, 7) == 70u, "natural: a key's own dynamics above the floor still reaches the full range");
     for (g = 0; g <= 1500u; g += 5u) CHECK(ts_speed_vel(g, 0) >= 88u && ts_speed_vel(g, 0) <= 111u, "natural: it stays within 88..111 (gap %u)", g);
-    rs_nat = 1;                                 /* 3.10, light: the floor is dynamics 2, between none and full's 3 */
+    rs_nat = 1;                                 /* 4.0, light: the floor is dynamics 2, between none and full's 3 */
     CHECK(ts_speed_vel(0, 0) == ts_speed_vel(0, 2) && ts_speed_vel(5000, 0) == ts_speed_vel(5000, 2), "light: dynamics 0 is the floor of 2");
     CHECK(ts_speed_vel(0, 0) == 107u && ts_speed_vel(5000, 0) == 92u, "light: it ranges 92..107 (%u and %u)", ts_speed_vel(0, 0), ts_speed_vel(5000, 0));
     CHECK(ts_speed_vel(0, 0) < 111u && ts_speed_vel(0, 0) > 100u && ts_speed_vel(5000, 0) > 88u && ts_speed_vel(5000, 0) < 100u, "light: between off (100) and full (88..111)");

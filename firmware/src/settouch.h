@@ -122,7 +122,7 @@ static void ts_block(const ts_t *t, int32_t lfo)
 static const uint16_t TS_GAP[8] = {30, 60, 100, 160, 250, 400, 650, 1000};
 static const uint8_t TS_VEL[8] = {127, 122, 115, 108, 100, 90, 80, 70};
 #define TS_NAT_DYN 3u                           /* 3.9: with natural strikes on (full), the dynamics every key gets at least */
-static const uint8_t TS_NAT_DYN_BY[3] = {0, 2, TS_NAT_DYN};     /* 3.10: by rs_nat: off, light, full */
+static const uint8_t TS_NAT_DYN_BY[3] = {0, 2, TS_NAT_DYN};     /* 4.0: by rs_nat: off, light, full */
 static uint32_t ts_speed_vel(uint32_t gap_ms, uint32_t dyn)
 {
     int32_t v7, i;

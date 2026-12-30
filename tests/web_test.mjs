@@ -290,7 +290,7 @@ async function boot(store) {
   m.x.fm1_key(7, 1); m.run(120); m.x.fm1_key(7, 0); m.run(300);
   ck("a key struck after the clear brings its bowl again", m.x.fm1_bowls() === 1, String(m.x.fm1_bowls()));
 }
-/* 3.10: NATURAL (GLOBAL's third card: K1 off, light, full), saved; and held ARP puts it back to full */
+/* 4.0: NATURAL (GLOBAL's third card: K1 off, light, full), saved; and held ARP puts it back to full */
 {
   const m = await boot();
   m.run(2300); m.tap(B.GLO); m.run(200); m.tap(B.ARP); m.run(100); m.tap(B.ARP); m.run(200);
@@ -310,7 +310,7 @@ async function boot(store) {
   m2.hold(B.ARP, 900); m2.run(2600);                  /* (the note SETTINGS RESET is up for 1.8 s) */
   ck("ARP held on that card puts NATURAL back to full", m2.hash() === full);
 }
-/* 3.10: FX held on GLOBAL's first card puts everything back to basic: the way, the effects (the page you pick for a new selection) */
+/* 4.0: FX held on GLOBAL's first card puts everything back to basic: the way, the effects (the page you pick for a new selection) */
 {
   const m = await boot();
   m.run(2300);
@@ -331,7 +331,7 @@ async function boot(store) {
   m.tap(B.FX); m.run(300);
   ck("and the effects are off again, as new", m.hash() === fx0);
 }
-/* 3.10: HELP opens on the controls of the page you came from, then the four cards; held LFO again goes back */
+/* 4.0: HELP opens on the controls of the page you came from, then the four cards; held LFO again goes back */
 {
   const m = await boot();
   m.run(2300);
@@ -376,7 +376,7 @@ async function boot(store) {
   ck("LOOK sand recolours the whole screen: header, page and status line", at(0, 100) !== white && at(0, 1) === at(0, 100) && at(0, 236) === at(0, 100), at(0, 1) + " " + at(0, 100) + " " + at(0, 236));
   m.tap(B.ARP); m.run(200);
   const card3 = m.hash();
-  ck("ARP again: the third card (NATURAL, 3.10), in the new look", card3 !== custom && card3 !== card1);
+  ck("ARP again: the third card (NATURAL, 4.0), in the new look", card3 !== custom && card3 !== card1);
   m.knob(E.K1, -1); m.run(100);
   ck("K1 on it turns NATURAL (the picture changes)", m.hash() !== card3);
   m.knob(E.K1, 1); m.run(100);
@@ -639,7 +639,7 @@ async function boot(store) {
   ck("KEEP: REC with a stopped take plays it and takes more (its light and PLAY's are on), and no set is collected", (() => { let n = 0; for (let i = 0; i < 8; i++) { n += led(B.REC) + led(B.PLAY); m.run(100); } return n === 16; })());
 }
 
-/* 3.11: a click on the screen. The firmware says where the rows of its page are, and where GLOBAL's option chips are, and what a click
+/* 4.0: a click on the screen. The firmware says where the rows of its page are, and where GLOBAL's option chips are, and what a click
  * on a chip would take; the page (web/fm1emu.js) turns a click into SELECT and ALGORITHM turns, or the chip's knob or button. */
 {
   const PICK = ["MAKE", "MAP", "KEYS", "LABEL", "TONE", "EXHIBIT", "TRACKS", "LANES", "VOICE", "LFO", "TOUCH", "SCULPT", "HANDS", "ARP", "STEPS", "SHAPE", "FX", "GLOBAL", "HELP", "KEEP"];

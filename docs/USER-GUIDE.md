@@ -1,6 +1,6 @@
 # SET-MAKER for the FM-1: the user guide
 
-Firmware version 3.11.0. Made by `tools/gen_userguide.py`; the page sections are built from the same tables as `docs/FM1-BUTTONS.md`.
+Firmware version 4.0.0. Made by `tools/gen_userguide.py`; the page sections are built from the same tables as `docs/FM1-BUTTONS.md`.
 
 Set-maker is firmware for the M-VAVE FM-1 synthesizer. Its keys play bell rings: 200 of them, 60 measured on the Lurie Carillon and 140 synthetic. You make a set by keeping some of those rings and leaving the rest out, one of four ways. The FM-1 plays what you kept, shows what you left out, and lets you hear both. The site, [set-maker.eu](https://www.set-maker.eu/), is the demo. This firmware is the instrument.
 
@@ -43,7 +43,7 @@ Installing replaces the firmware that is on the FM-1, so save what you want to k
 
 ### Install in a browser (nothing to set up)
 
-1. Download `fm1-install-3.11.0.html` from the release and open it in Chrome or Edge on your computer.
+1. Download `fm1-install-4.0.0.html` from the release and open it in Chrome or Edge on your computer.
 2. Switch the FM-1 on and connect it with the USB data cable.
 3. Press **Find my FM-1**. The browser asks once for permission to use MIDI. Allow it.
 4. Press **Install**. Keep the tab open and in front until the page says it is done. The page holds the package, and checks it before it sends anything.
@@ -52,13 +52,13 @@ If the page says the FM-1 did not come back, switch it off and on again.
 
 ### Install from a terminal (Mac or Linux)
 
-Download `dinghy-3.11.0.fwsc` from the same release, get the project's source (clone the repository or take the release's source archive), and run:
+Download `dinghy-4.0.0.fwsc` from the same release, get the project's source (clone the repository or take the release's source archive), and run:
 
 ```sh
-sh tools/fm1_install.sh dinghy-3.11.0.fwsc
+sh tools/fm1_install.sh dinghy-4.0.0.fwsc
 ```
 
-The first time, it makes its own small Python environment and asks before it writes anything. `sh tools/fm1_install.sh --info` tells you what runs on the connected FM-1. On Windows, or to do it by hand: `pip3 install mido python-rtmidi`, then `python3 tools/fm1_install.py dinghy-3.11.0.fwsc`.
+The first time, it makes its own small Python environment and asks before it writes anything. `sh tools/fm1_install.sh --info` tells you what runs on the connected FM-1. On Windows, or to do it by hand: `pip3 install mido python-rtmidi`, then `python3 tools/fm1_install.py dinghy-4.0.0.fwsc`.
 
 ### The first minute
 
@@ -72,7 +72,7 @@ At power-on the screen shows the start-up page for 1.8 seconds (a bell, SET-MAKE
 
 ### Updating
 
-Install the new version the same way, over the old one. Settings are kept in the FM-1's memory. A version that changes what is saved starts from the defaults once, and says so in its changelog; version 3.11.0 keeps the saved format of 3.6.
+Install the new version the same way, over the old one. Settings are kept in the FM-1's memory. A version that changes what is saved starts from the defaults once, and says so in its changelog; version 4.0.0 keeps the saved format of 3.6.
 
 ## The idea
 
@@ -642,7 +642,7 @@ Lights: ARP lit while this card shows.
 | Control | What it does |
 | --- | --- |
 | ARP | Tap: back to the first card. Held for 0.7 s on this card: the reset of all five personal settings, NATURAL back to full. |
-| K1 | NATURAL: how alive each strike sounds, for the whole instrument: off, light or full (the default). Off is the ring exactly as measured, sample for sample: the same every time, nothing added, a key's hardness, life and dynamics at 0 mean none. Light is about half of full: less chance in loudness, decay and tuning, a shimmer and a tick half as strong, a soft strike a little darker (hardness 2, against 4), the speed of your hand worth dynamics 2 (against 3). Full adds chance, a slow shimmer of every partial, a soft tick as the strike lands, a soft strike darker and, by the speed of your hand, a key softer or harder. At no step is a ring's pitch moved. It is saved with the other settings; a set saved before 3.10 is full, as it was. |
+| K1 | NATURAL: how alive each strike sounds, for the whole instrument: off, light or full (the default). Off is the ring exactly as measured, sample for sample: the same every time, nothing added, a key's hardness, life and dynamics at 0 mean none. Light is about half of full: less chance in loudness, decay and tuning, a shimmer and a tick half as strong, a soft strike a little darker (hardness 2, against 4), the speed of your hand worth dynamics 2 (against 3). Full adds chance, a slow shimmer of every partial, a soft tick as the strike lands, a soft strike darker and, by the speed of your hand, a key softer or harder. At no step is a ring's pitch moved. It is saved with the other settings; a set saved before 4.0 is full, as it was. |
 
 Lights: ARP lit while this card shows.
 

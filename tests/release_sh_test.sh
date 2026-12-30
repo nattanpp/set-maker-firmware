@@ -57,6 +57,8 @@ unpublish() { rm -rf "$work/srv/releases" "$work/srv/cdn/"*.js; }
 run() { d=$1; shift; ( cd "$work/$d" && "$@" ); }
 
 sh "$root/tools/release.sh" >/dev/null 2>&1; [ $? = 2 ]; ok $? "no version: usage, exit 2"
+sh "$root/tools/release.sh" 3.10.0 >/dev/null 2>&1; [ $? = 2 ]; ok $? "a version with a two digit part (3.10.0) is refused: the build takes one digit for each part"
+sh "$root/tools/release.sh" 4.0 >/dev/null 2>&1; [ $? = 2 ]; ok $? "a version of two parts is refused"
 mk r0
 out=$(run r0 sh tools/release.sh 1.2.3 --what 2>&1); st=$?
 [ "$st" = 2 ] && echo "$out" | grep -q "unknown option"; ok $? "an option it does not know: exit 2"

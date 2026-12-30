@@ -4,9 +4,35 @@ Every release. Dinghy's own packages and their build attestations are on the
 [releases page](https://github.com/zvenson/dinghy/releases); the Firmware Hub installs them
 ([thefirmwarehub.com](https://thefirmwarehub.com)). Identity: FM-1_99Y (SMK-37 Pro_99Y) for release 0.Y.
 
-## 3.11.0 (SET-MAKER, THE PANEL IN THE BROWSER: your keyboard's own rows, a click on the screen, the whole window, French)
+## 4.0.0 (SET-MAKER, THREE STEPS and THE PANEL IN THE BROWSER: a Natural setting, a hold that begins a new selection, help on the device, and in the browser the computer's own keys, a click on the screen, the whole window, French)
 
-This release changes the browser panel (`web/fm1emu.js`) and what the web build of the firmware tells it. The firmware's behaviour on the chip is the same as 3.10.0's (the new code is compiled only with `-DDINGHY_WEB`; the chip's build has none of it).
+Two sets of changes, one version. Versions 3.10.0 and 3.11.0 were written and tested but never released: the build takes one digit for each part of a version number, so the one after 3.9.0 is 4.0.0 and what they held is here, the instrument first and then the browser panel.
+
+### The instrument
+
+**NATURAL: off, light or full** (GLOBAL's third card, K1). 3.8 and 3.9 made every strike alive (chance in loudness, decay and tuning, a shimmer, a tick, a darker soft strike, the speed of the hand), all or nothing. `rs_nat` is now a level.
+**Off** is the ring exactly as measured, sample for sample: hardness, life and dynamics at 0 are none, as they were with the switch off. **Full**, the default, is what 3.9 did. **Light** is about half of full: the floors of
+hardness, life and dynamics are 2 (full: 4, 3, 3), the chance that moves the whole strike's loudness is half, and the shimmer's depth and the tick's amplitude are halved. Nothing moves a ring's pitch at any level. **Measured** (`tests/ringsynth_check.py`, 78 checks, 11 new):
+off, 48 strikes of one ring are alike (the level's spread 0.008 dB); at light the spread is 0.38 dB against full's 0.62 dB; the shimmer's swing is 3.6 dB at light and 7.0 dB at full; the tick is none when off, a little at light and more at full; a soft strike is darker by
+1.6 dB at light (the rule for hardness 2 says 1.59), by 3.6 dB at full (3.59) and by none when off; at light the pitch partial sits at the ring's pitch to 0.1 Hz (+0.000 Hz); all 200 rings sound at velocity 127 and at 64 at light and none clips (loudest peak 11,610 of 32,767). The speed of
+the hand is worth dynamics 2 at light (a key plays 92 to 107, full 88 to 111; `tests/touch_test.c`, 1,224 checks). The choice is saved in two spare bits of `set.made` (bits 4 and 5), stored so that a blob from before this version reads full, as it always did: nothing in the saved layout moved.
+ARP held on the second or the third card of GLOBAL puts all five personal settings back (NATURAL full). On TOUCH a row at 0 reads AUTO at light and full, and OFF when NATURAL is off.
+
+**Back to basic.** FX held for 0.7 s on GLOBAL's first card (the card's title says FX HELD: BASIC) puts everything back to what a new FM-1 has, at once, to begin a new selection: the four ways' own settings and the way (Control), what is heard, the voice, TOUCH and SCULPT, HANDS, the
+arpeggio, the steps and the shape, the effects and the tracks. It stops the sound and the clock, and says BACK TO BASIC. It keeps what you made and the instrument's own: the sets collected in the exhibition, the keep slots, and the MIDI channel, tempo, sync, click, link, level, exhibition mode,
+start page, sleep, the personal settings and NATURAL. Nothing asks and nothing undoes it, and nothing collected is touched. A tap of FX there still opens the FX page. `tests/setapp_test.c` checks it (11 of its 203 checks are about this): what goes back equals a new instrument's, and what is kept is unchanged.
+
+**Help on the device.** LFO held (or the page picker) opens HELP on what each control of the page you came from does: each knob and button on a plate and, in a line or two, what it does there (24 pages of words, 195 controls, 28 screens: a page with many controls takes two or three).
+SELECT or ALGORITHM turn through them and then the four picture cards. `tools/helptext.py` holds the words; `tools/gen_helptext.py` makes `firmware/gen/helptext_data.h` (one block of characters and tables of offsets, no pointers, so the words stay in flash) and `--check` fails when a line cannot
+be drawn or does not fit, when a screen is taller than its room, or when a page's controls are not the ones its button card lists. `tests/setui_test.c` draws every one of the 370 screens in the three looks (the help screens never draw below their room or over the header, and
+every page, every way and every GLOBAL card opens on its own words). HELP now wipes the page when a card turns, so the cards no longer leave each other's pixels behind. GLOBAL has three cards (ARP turns to the next and, after the last, back); the button cards and the user guide say all three, and the web emulator's test (148 checks before the browser panel's 37 more, 185 in all) covers NATURAL, the hold and HELP.
+
+**RAM:** one byte of state (`ui_help_for`), which is 4 bytes in the host compile that checks the rules (data 99,320 bytes as in 3.9.0, bss 89,672 against 89,668); the help words are about 10 KB of constant data. GitHub's build report gives the chip's own figures (at 3.8.0 it reported 1,416 bytes
+of RAM free). The natural levels add a few table reads to a strike. **Not checked:** the sound of light and off by ear (the constants are chosen by measurement and are meant to be tuned), how the help's tiny type reads on the real screen, a real FM-1, the chip's build and time.
+
+### The browser panel
+
+This release changes the browser panel (`web/fm1emu.js`) and what the web build of the firmware tells it. The firmware's behaviour on the chip is not changed by it (the new code is compiled only with `-DDINGHY_WEB`; the chip's build has none of it).
 
 **The computer's keys go by their place on the keyboard** (`KeyboardEvent.code`), not by the letter they print, so a French keyboard (AZERTY) and an English one play the same keys. The home row (`Q S D F G H J K L M` on a French keyboard, `A S D F G H J K L ;` on an English one) plays the ten white keys from F3; the row above it
 (`A Z E R T Y U I O P`, or `Q W E R T Y U I O P`) plays the black keys between them, none where a piano has none. Shift holds an octave higher; what would pass the top key plays nothing. The old two rows (`z s x d ...` and the digits for the black keys) are gone: on a French keyboard they were in the wrong places, and the digits need Shift. The strip's **Key letters** shows the letters the
@@ -22,28 +48,6 @@ on HELP the right of the screen turns to the next card and the left to the one b
 
 **Checked** (`tests/web_test.mjs`, 185 checks, 37 new: every list page's rows in order with one under the cursor, SELECT from any row to any other, the pages with no rows, HELP, and every option chip of GLOBAL's three cards put on by the knob or button it names; `tests/emu_keys_test.mjs`, 39 checks in a real Chrome, 30 new: the French and English rows,
 Shift, the places that play nothing, the letters on the keys, clicks and Shift and right clicks on rows, the tab bar, `tap()`, GLOBAL's chips, HELP's two halves, the fit at three window sizes, the French words and back). **RAM:** none on the chip. **Not checked:** a Mac or Windows keyboard other than the two named (the keys go by `code`, which is the same on both), a touch screen, Safari and Firefox (Chrome on a computer only, as before).
-
-## 3.10.0 (SET-MAKER, THREE STEPS: a Natural setting, a hold that begins a new selection, and help on the device)
-
-**NATURAL: off, light or full** (GLOBAL's third card, K1). 3.8 and 3.9 made every strike alive (chance in loudness, decay and tuning, a shimmer, a tick, a darker soft strike, the speed of the hand), all or nothing. `rs_nat` is now a level.
-**Off** is the ring exactly as measured, sample for sample: hardness, life and dynamics at 0 are none, as they were with the switch off. **Full**, the default, is what 3.9 did. **Light** is about half of full: the floors of
-hardness, life and dynamics are 2 (full: 4, 3, 3), the chance that moves the whole strike's loudness is half, and the shimmer's depth and the tick's amplitude are halved. Nothing moves a ring's pitch at any level. **Measured** (`tests/ringsynth_check.py`, 78 checks, 11 new):
-off, 48 strikes of one ring are alike (the level's spread 0.008 dB); at light the spread is 0.38 dB against full's 0.62 dB; the shimmer's swing is 3.6 dB at light and 7.0 dB at full; the tick is none when off, a little at light and more at full; a soft strike is darker by
-1.6 dB at light (the rule for hardness 2 says 1.59), by 3.6 dB at full (3.59) and by none when off; at light the pitch partial sits at the ring's pitch to 0.1 Hz (+0.000 Hz); all 200 rings sound at velocity 127 and at 64 at light and none clips (loudest peak 11,610 of 32,767). The speed of
-the hand is worth dynamics 2 at light (a key plays 92 to 107, full 88 to 111; `tests/touch_test.c`, 1,224 checks). The choice is saved in two spare bits of `set.made` (bits 4 and 5), stored so that a blob from before 3.10 reads full, as it always did: nothing in the saved layout moved.
-ARP held on the second or the third card of GLOBAL puts all five personal settings back (NATURAL full). On TOUCH a row at 0 reads AUTO at light and full, and OFF when NATURAL is off.
-
-**Back to basic.** FX held for 0.7 s on GLOBAL's first card (the card's title says FX HELD: BASIC) puts everything back to what a new FM-1 has, at once, to begin a new selection: the four ways' own settings and the way (Control), what is heard, the voice, TOUCH and SCULPT, HANDS, the
-arpeggio, the steps and the shape, the effects and the tracks. It stops the sound and the clock, and says BACK TO BASIC. It keeps what you made and the instrument's own: the sets collected in the exhibition, the keep slots, and the MIDI channel, tempo, sync, click, link, level, exhibition mode,
-start page, sleep, the personal settings and NATURAL. Nothing asks and nothing undoes it, and nothing collected is touched. A tap of FX there still opens the FX page. `tests/setapp_test.c` checks it (11 of its 203 checks are about this): what goes back equals a new instrument's, and what is kept is unchanged.
-
-**Help on the device.** LFO held (or the page picker) opens HELP on what each control of the page you came from does: each knob and button on a plate and, in a line or two, what it does there (24 pages of words, 195 controls, 28 screens: a page with many controls takes two or three).
-SELECT or ALGORITHM turn through them and then the four picture cards. `tools/helptext.py` holds the words; `tools/gen_helptext.py` makes `firmware/gen/helptext_data.h` (one block of characters and tables of offsets, no pointers, so the words stay in flash) and `--check` fails when a line cannot
-be drawn or does not fit, when a screen is taller than its room, or when a page's controls are not the ones its button card lists. `tests/setui_test.c` draws every one of the 370 screens in the three looks (the help screens never draw below their room or over the header, and
-every page, every way and every GLOBAL card opens on its own words). HELP now wipes the page when a card turns, so the cards no longer leave each other's pixels behind. GLOBAL has three cards (ARP turns to the next and, after the last, back); the button cards and the user guide say all three, and the web emulator's test (148 checks) covers NATURAL, the hold and HELP.
-
-**RAM:** one byte of state (`ui_help_for`), which is 4 bytes in the host compile that checks the rules (data 99,320 bytes as in 3.9.0, bss 89,672 against 89,668); the help words are about 10 KB of constant data. GitHub's build report gives the chip's own figures (at 3.8.0 it reported 1,416 bytes
-of RAM free). The natural levels add a few table reads to a strike. **Not checked:** the sound of light and off by ear (the constants are chosen by measurement and are meant to be tuned), how the help's tiny type reads on the real screen, a real FM-1, the chip's build and time.
 
 ## 3.9.0 (SET-MAKER, MALLET: a harder strike is a brighter bell)
 

@@ -525,7 +525,7 @@ int main(void)
         set = keep;
     }
 
-    printf("NATURAL, the natural strike's step, kept in the spare bits of made (3.10)\n");
+    printf("NATURAL, the natural strike's step, kept in the spare bits of made (4.0)\n");
     {
         set_t sv = set;
         set_defaults();
@@ -560,7 +560,7 @@ int main(void)
         rs_nat = 0;
     }
 
-    printf("everything back to basic, to begin a new selection (3.10)\n");
+    printf("everything back to basic, to begin a new selection (4.0)\n");
     {
         set_t sv = set, mine, def;
         set_defaults();

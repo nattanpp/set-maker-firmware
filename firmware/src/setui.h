@@ -396,7 +396,7 @@ static void ui_picker(uint32_t sel)
 }
 /* ---- the start-up screen and the standby screen (3.0.1). The start-up shows the bell, the name and the version for 1.8 s, or until a
  * touch, with a bar of eight segments that fills; the standby is the screen put out (and, on the FM-1, its backlight: dinghy.c). */
-#define SM_VERSION "3.11.0"
+#define SM_VERSION "4.0.0"
 #define SPLASH_MS 1800u
 #define C_NIGHT RGB(0, 0, 0)
 static void ui_splash_bell(uint32_t ms);        /* (setmotion.h: the bell, and the rings that go out from it) */
@@ -1824,7 +1824,7 @@ static const char *ui_sleep_name(uint32_t c)
     return N[c % SET_SLEEPS];
 }
 
-static uint8_t ui_gl2;                          /* GLOBAL's card: 0 the first, 1 the personal settings (3.7), 2 NATURAL (3.10); ARP turns to the next */
+static uint8_t ui_gl2;                          /* GLOBAL's card: 0 the first, 1 the personal settings (3.7), 2 NATURAL (4.0); ARP turns to the next */
 /* the second card: four choices for the whole instrument, each turned by a knob (K1 STAY, K2 WAVES, K3 LOOK, K4 NOTICE), saved with the settings */
 static void ui_gpool(void)
 {
@@ -1851,7 +1851,7 @@ static void ui_gpool(void)
     ui_hint(GL_HOLD, GL_SWEEP, GL_BLOOM, GL_TIME, GL_N, GL_N);
 }
 
-/* the third card (3.10): NATURAL, how alive each strike sounds, for the whole instrument: off, light or full (K1), with what each one does */
+/* the third card (4.0): NATURAL, how alive each strike sounds, for the whole instrument: off, light or full (K1), with what each one does */
 static void ui_gnat(void)
 {
     static const char *const W[3] = {"OFF", "LIGHT", "FULL"}, *const SAYS[3] = {"the ring exactly as measured", "a little chance and shimmer", "chance, shimmer, a soft tick"};
@@ -1884,7 +1884,7 @@ static void ui_global(void)
     if (ui_gl2) { ui_gpool(); return; }
     ui_title(GL_GLOBAL, "Global");
     tr_dots(3, 0);
-    ty_text(tr_x - ty_w("FX HELD: BASIC", 1), 4, "FX HELD: BASIC", C_OFF, 1);     /* (3.10: everything back to basic, to begin a new selection) */
+    ty_text(tr_x - ty_w("FX HELD: BASIC", 1), 4, "FX HELD: BASIC", C_OFF, 1);     /* (4.0: everything back to basic, to begin a new selection) */
     ui_title_end();
     st_begin(44, 20);                           /* MIDI: the channel, or all sixteen */
     gl_draw(GL_MIDI, 4, 2, C_ACT);
@@ -1940,7 +1940,7 @@ static void ui_global(void)
     ui_hint(GL_MIDI, GL_SYNC, GL_TEMPO, GL_CLICK, GL_LINK, GL_DEMO);
 }
 
-/* ---- HELP: first what each control does on the page you came from (3.10; the words are firmware/gen/helptext_data.h, made by
+/* ---- HELP: first what each control does on the page you came from (4.0; the words are firmware/gen/helptext_data.h, made by
  * tools/gen_helptext.py: no pointers, so they stay in flash), then four cards, as pictures (ALGORITHM turns them): the panel, what is hidden,
  * the symbols, the build */
 #include "helptext_data.h"

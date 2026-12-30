@@ -163,7 +163,7 @@ static void set_load(void)
     set.rhythm.mode = RH_OFF;                   /* (a rhythm never starts at power on) */
     rr_apply();
     level_apply();
-    nat_apply();                                /* (3.10: the natural strike's step, as saved) */
+    nat_apply();                                /* (4.0: the natural strike's step, as saved) */
 }
 
 /* ---- notes (main loop). A key plays the member of the list its bank puts under it; the ring struck is remembered, so a
@@ -691,7 +691,7 @@ static void app_main(void)
             else { ui_ar_back = ui_page; ui_page = PG_ARP; }
             clear = redraw = 1;
         }
-        if (co.ev & CH_LFO_LONG) {                  /* held: the help cards, first this page's controls (3.10) */
+        if (co.ev & CH_LFO_LONG) {                  /* held: the help cards, first this page's controls (4.0) */
             if (ui_page != PG_HELP) ui_help_for = (uint8_t)(ui_help_id() + 1u);
             ui_page = ui_page == PG_HELP ? PG_MAKE : PG_HELP; ui_help_scroll = 0; clear = redraw = 1;
         }
@@ -716,16 +716,16 @@ static void app_main(void)
         if (ui_page == PG_GLOBAL) {             /* GLOBAL: the template's page */
             int32_t c;
             uint32_t g = 0;
-            if (ar_short) { ui_gl2 = (uint8_t)((ui_gl2 + 1u) % 3u); clear = redraw = 1; }     /* ARP: the second card, the personal settings (3.7), the third, NATURAL (3.10), and back */
+            if (ar_short) { ui_gl2 = (uint8_t)((ui_gl2 + 1u) % 3u); clear = redraw = 1; }     /* ARP: the second card, the personal settings (3.7), the third, NATURAL (4.0), and back */
             if (b & (1u << BTN_PLAY)) clock_toggle();
-            if (fx_long && !ui_gl2) {                                                         /* FX held: everything back to basic, a new selection at once (3.10) */
+            if (fx_long && !ui_gl2) {                                                         /* FX held: everything back to basic, a new selection at once (4.0) */
                 if (pb_on || trk_on) (void)play_stop();
                 app_basic();
                 recompute(); bank_clamp(); fx_publish(&set.fx); vc_publish(&set.voice); trk_apply(); rr_apply();
                 chg |= 5u; clear = redraw = 1;
                 notice("BACK TO BASIC");
             }
-            if (ui_gl2 == 2u) {                                                               /* the third card (3.10): K1 NATURAL, off, light or full; nothing else acts while it shows */
+            if (ui_gl2 == 2u) {                                                               /* the third card (4.0): K1 NATURAL, off, light or full; nothing else acts while it shows */
                 if ((e = link_enc_take(ENC_KNOB1)) != 0) g |= nat_turn(e);
                 (void)link_enc_take(ENC_KNOB2); (void)link_enc_take(ENC_KNOB3); (void)link_enc_take(ENC_KNOB4);
                 (void)link_enc_take(ENC_ALGORITHM);

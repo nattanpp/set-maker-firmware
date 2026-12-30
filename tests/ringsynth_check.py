@@ -411,7 +411,7 @@ xb2, _ = render(2, 8, 2, 0, "on:0:0:64:65536:0:4", nat=0)
 check("natural off: a key's own hardness works as it did (the same every time, and darker than none)", bool(np.array_equal(xa, xb2)) and
       not np.array_equal(xa, render(2, 8, 2, 0, "on:0:0:64", nat=0)[0]))
 
-print("three steps (3.10): off is the ring as measured, light is about half of full, full is as it was")
+print("three steps (4.0): off is the ring as measured, light is about half of full, full is as it was")
 # (1) the loudness chance and the tick: one ring, 48 hard strikes, at each step
 S3 = {}
 for nat_ in (0, 1, 2):

@@ -40,7 +40,7 @@
  *   tick     the clapper: 12 ms of soft, dull noise as the strike lands, as loud as the ring's partials make it.
  * rs_nat 0 is the ring exactly as measured, sample for sample (the tests that measure the table set it).
  *
- * 3.10, three steps (GLOBAL, the third card: NATURAL). rs_nat is 0 off, 1 light or 2 full. Light is the middle: the floors the strike
+ * 4.0, three steps (GLOBAL, the third card: NATURAL). rs_nat is 0 off, 1 light or 2 full. Light is the middle: the floors the strike
  * gets (life, hardness, the speed of the hand: settouch.h) are about half of full's, the whole strike varies by up to 4 % (full 8 %),
  * and the shimmer and the tick are half as loud. Everything that follows (the darkening, the energy kept) scales with those floors.
  *
@@ -72,11 +72,11 @@
 #define RS_NYQ_INIT 1803886264u                 /* 0.42 x 2^32: a partial above this is not played */
 #define RS_A_FLOOR 131072u                      /* Q30: under this (-78 dB) a partial counts as gone */
 #ifndef RS_NAT_DEFAULT
-#define RS_NAT_DEFAULT 2u                       /* 3.8: the strikes are natural (3.10: 0 exactly as measured, 1 light, 2 full) */
+#define RS_NAT_DEFAULT 2u                       /* 3.8: the strikes are natural (4.0: 0 exactly as measured, 1 light, 2 full) */
 #endif
 #define RS_NAT_LIFE 3u                          /* the life every strike gets at least (full) */
 #define RS_NAT_HARD 4u                          /* 3.9: the hardness every strike gets at least (full) */
-static const uint8_t RS_NAT_LIFE_BY[3] = {0, 2, RS_NAT_LIFE};          /* 3.10: by rs_nat: off, light, full */
+static const uint8_t RS_NAT_LIFE_BY[3] = {0, 2, RS_NAT_LIFE};          /* 4.0: by rs_nat: off, light, full */
 static const uint8_t RS_NAT_HARD_BY[3] = {0, 2, RS_NAT_HARD};
 static const uint8_t RS_NAT_JIT_BY[3] = {0, 10, 20};                   /* the whole strike's loudness chance (x rs_rand: up to 4 %, 8 %) */
 #define RS_NAT_GMAX 1024u                       /* 3.9: the most (Q8, x4) the strike's loudness is made up by what a soft strike held back */
@@ -130,7 +130,7 @@ static volatile uint32_t rs_mask_tgt[RS_NP] = {65536u, 65536u, 65536u, 65536u, 6
 static uint32_t rs_mask_cur[RS_NP] = {65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u, 65536u};          /* where they are now */
 static volatile uint8_t rs_lv[RS_NP];           /* how loud each partial slot sounds now, over all voices (0..255), for the screen */
 static uint32_t rs_rng = 0x9E3779B9u;           /* the life's chance */
-static uint32_t rs_nat = RS_NAT_DEFAULT;        /* natural strikes: 0 off (the ring exactly as measured), 1 light, 2 full (3.10) */
+static uint32_t rs_nat = RS_NAT_DEFAULT;        /* natural strikes: 0 off (the ring exactly as measured), 1 light, 2 full (4.0) */
 static uint32_t rs_nl(void) { return rs_nat > 2u ? 2u : rs_nat; }
 static uint32_t rs_tk_s = 0x2545F491u;          /* the tick's noise */
 static int32_t rs_tk_lp;                        /* and its low-pass (a tick's colour: dull) */
