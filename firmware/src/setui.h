@@ -396,7 +396,7 @@ static void ui_picker(uint32_t sel)
 }
 /* ---- the start-up screen and the standby screen (3.0.1). The start-up shows the bell, the name and the version for 1.8 s, or until a
  * touch, with a bar of eight segments that fills; the standby is the screen put out (and, on the FM-1, its backlight: dinghy.c). */
-#define SM_VERSION "4.0.0"
+#define SM_VERSION "4.1.0"
 #define SPLASH_MS 1800u
 #define C_NIGHT RGB(0, 0, 0)
 static void ui_splash_bell(uint32_t ms);        /* (setmotion.h: the bell, and the rings that go out from it) */
@@ -1858,7 +1858,7 @@ static void ui_gnat(void)
     uint32_t i, cur = NAT_LEVEL();
     ui_title(GL_GLOBAL, "Global");
     tr_dots(3, 2);
-    ty_text(tr_x - ty_w("ARP HELD: RESET", 1), 4, "ARP HELD: RESET", C_OFF, 1);
+    ty_text(tr_x - ty_w("FX HELD: ORIGINAL BELLS", 1), 4, "FX HELD: ORIGINAL BELLS", C_OFF, 1);
     ui_title_end();
     st_begin(44, 38);
     ty_text(4, 6, "NATURAL", C_MID, 1);

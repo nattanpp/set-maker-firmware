@@ -594,6 +594,41 @@ int main(void)
         set = sv;
     }
 
+    printf("the bells back to their original sound (4.1)\n");
+    {
+        set_t sv = set, mine, def;
+        set_defaults();
+        def = set;
+        set_defaults();
+        memset(&set.fx, 1, sizeof set.fx); memset(&set.touch, 3, sizeof set.touch);
+        set.voice.mode = 2; set.voice.ring_i = 77; set.voice.oct = 5;
+        set.voice.att = 5; set.voice.sus = 6; set.voice.rel = 4; set.voice.ftype = 2; set.voice.cut = 9; set.voice.res = 6;
+        set.voice.rate[0] = 3; set.voice.depth[0] = 5; set.voice.shape[0] = 2; set.voice.dest[0] = 3; set.voice.rate[1] = 9; set.voice.depth[1] = 7; set.voice.shape[1] = 4; set.voice.dest[1] = 4;
+        set.heard = 3; set.dscale = 4; set.damp = 1;
+        set.way = WAY_GATHERING; set.bank = 2; memset(&set.hands, 1, sizeof set.hands); memset(&set.rhythm, 2, sizeof set.rhythm); memset(&set.cur, 5, sizeof set.cur);
+        set.trk_keys = 1; set.trk_rate = 2; set.trk_mute = 0x13;
+        set.made = 0x0Du | 0u << 4; set.tempo = 90; set.ch = 5; set.level = 3; set.pool = 0x55;
+        nat_apply();
+        CK("(it starts as full)", NAT_LEVEL() == 2u && rs_nat == 2u);
+        mine = set;
+        app_original_bells();
+        CK("NATURAL is off, in the setting and in the engine", NAT_LEVEL() == 0u && rs_nat == 0u);
+        CK("what is heard, the decay and the damping are as new", set.heard == def.heard && set.dscale == def.dscale && set.damp == 0);
+        CK("the effects, TOUCH and SCULPT are as new", memcmp(&set.fx, &def.fx, sizeof set.fx) == 0 && memcmp(&set.touch, &def.touch, sizeof set.touch) == 0);
+        CK("the envelope, the filter and both LFOs are as new",
+           set.voice.att == def.voice.att && set.voice.sus == def.voice.sus && set.voice.rel == def.voice.rel && set.voice.ftype == def.voice.ftype && set.voice.cut == def.voice.cut && set.voice.res == def.voice.res
+           && memcmp(set.voice.rate, def.voice.rate, 2) == 0 && memcmp(set.voice.depth, def.voice.depth, 2) == 0 && memcmp(set.voice.shape, def.voice.shape, 2) == 0 && memcmp(set.voice.dest, def.voice.dest, 2) == 0);
+        CK("the free mode, its ring and its octave stay", set.voice.mode == 2u && set.voice.ring_i == 77u && set.voice.oct == 5u);
+        CK("the sets and the way stay", set.way == WAY_GATHERING && set.bank == 2u && memcmp(&set.cur, &mine.cur, sizeof set.cur) == 0 && (set.made & 15u) == (mine.made & 15u));
+        CK("HANDS, the arpeggio and the steps, and the tracks stay", memcmp(&set.hands, &mine.hands, sizeof set.hands) == 0 && memcmp(&set.rhythm, &mine.rhythm, sizeof set.rhythm) == 0 && set.trk_keys == 1u && set.trk_rate == 2u && set.trk_mute == 0x13u);
+        CK("the instrument's own settings stay", set.tempo == 90u && set.ch == 5u && set.level == 3u && set.pool == 0x55u);
+        CK("it is saved: the NATURAL bits read off", NAT_STORED(set.made) == 2u);
+        app_original_bells();
+        CK("again: nothing changes", NAT_LEVEL() == 0u && memcmp(&set.fx, &def.fx, sizeof set.fx) == 0 && set.voice.ring_i == 77u);
+        set = sv;
+        rs_nat = 0;
+    }
+
     printf("\n%u passed, %u failed\n", passes, fails);
     return fails ? 1 : 0;
 }

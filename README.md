@@ -26,6 +26,7 @@ Firmware for the M-VAVE FM-1 that carries the whole of [Set-maker](https://www.s
 - **Hands (2.9).** Keys that stay down (hold), a key that sounds the rings next to it in the set (a chord: each exactly as measured) or, in the free mode, semitones above it, and a glide in the free mode. KNOB 3 is the brightness now, never the volume; the software level is on GLOBAL.
 - **Rhythm (3.0).** The set plays itself on the clock. ARP is an arpeggio over the keys you hold (up, down, up and down, as played, random; a quarter to a thirty-second; one to four ranges; gate; swing; hold). STEPS is a sixteen-step sequencer (rests, accents, a place up the set's list for each step, a dice, and a write mode where the keys you strike write the steps). In the set mode a note is a ring of the set, exactly as measured; only the free mode moves pitch. The whole keyboard now plays: a key past the set's end plays the set again from its start (HANDS, KEYS; SET brings back the old behaviour), and every KNOB 3 turn says BRIGHTNESS on the screen.
 - **Shape (3.3).** A third rhythm page, after STEPS (hold the ARP button once more). It does not add notes, it shapes the steps: a Euclidean rhythm (hits spread evenly over the pattern, with a spin), a chance for each step (always, 3 in 4, half, 1 in 4), rolls (a step that strikes 2, 3 or 4 times, the later strikes softer) and an accent that falls every 2nd to 9th step and so drifts against the pattern. Settings saved before 3.3 are read as they were.
+- **Natural bells, a way back, help on the device and the panel in the browser (3.8 to 4.1).** No two strikes alike: each strike gets a little chance, a slow shimmer of every partial and a soft, dull tick, and a soft strike is a darker one. GLOBAL's third card turns that off, light or full, and holding FX there puts the bells back to their original sound (the ring exactly as measured). Holding FX on GLOBAL's first card puts everything back to basic, to begin a new selection; holding LFO opens HELP, on what each control of the page you are on does. In the browser the panel plays from the computer's keys, answers a click on the screen, fills the window and speaks English or French.
 - **Tide and personal settings (3.7).** One key strikes one bell (the chord on HANDS, or the keys-on-all-tracks switch on TRACKS, strike more). The bowls in the pool are bigger and leave when their ring is silent, not on a timer; ENV on the bowl picture (chip STOP) clears every bell. The water follows the pitch: a low ring pushes it slowly in broad crests, a high one quickly in small ones. The other pictures react to every ring struck, and a frame-time guard takes steps away from the water when frames run slow. GLOBAL has a second card (ARP flips it) of personal settings for the whole instrument, saved with the others: STAY (how long a ring stays shown), WAVES (how lively the water and the sand are), LOOK (teal, ink or sand colours on every screen) and NOTICE (how long a note stays on the hint line). Hold ARP on that card and all four go back as they came. `docs/USER-GUIDE.md` is the user guide for the whole firmware, one document, and `docs/FM1-BUTTONS.md` has every page with its screen.
 - **The pool (3.6).** The bowl picture on EDIT is now one pool of water, still at rest, and it is the picture: every ring that sounds puts its bowl in it and pushes the water, so the ripples of all the rings cross and meet. A bowl grows into the pool when its ring is struck, stands beside the others in the order they were struck, and shrinks out when its ring has died away, so only the rings that sound are there (eight at most; more are drawn smaller to fit). The bowl in section, the round bowl beside it and the row of small bowls are gone. The exhibition plays on it too: the bowls of the rings a piece strikes, the title on the one struck last.
 - **Water (3.5).** The bowl and the decay picture on EDIT move only when a ring is struck. The bowl picture's water is a simulated surface (a ripple tank), perfectly still at rest, that ripples for as long as the ring rings and then goes still again (3.6 made it the whole picture). On the decay picture a cursor runs along the time axis at real time when the ring is struck, the part it has passed dimmed and a bright head on each partial's row. It freed 46 KB of the pool and made the web build 85 KB smaller.
@@ -41,7 +42,7 @@ The screens speak in 112 small symbols with almost no words. [docs/FM1-BUTTONS.m
 
 ## Status
 
-Version 4.0.0. GitHub builds it with JieLi's compiler, runs the checks below and publishes the package with a build attestation. It has been tested on a computer, not yet on an FM-1: the main loop, the USB set-code path, how the filter, the LFOs, the touch, the drawbars, the chords, the glide and the rhythm sound and load the chip, and how the symbols read on the panel are unchecked. [SETMAKER.md](SETMAKER.md) lists what has and has not been checked.
+Version 4.1.0. GitHub builds it with JieLi's compiler, runs the checks below and publishes the package with a build attestation. It has been tested on a computer, not yet on an FM-1: the main loop, the USB set-code path, how the filter, the LFOs, the touch, the drawbars, the chords, the glide and the rhythm sound and load the chip, and how the symbols read on the panel are unchecked. [SETMAKER.md](SETMAKER.md) lists what has and has not been checked.
 
 Tests (all run by the release workflow): the set logic against the site's own (368 sets, none differ), the ring voice, the app's logic, tracks, effects, sand, chords, the voice (the envelope, the filter and the LFOs), touch and sculpt (the strike, the bloom, the drawbars), hands (hold, chords, glide), rhythm (the arpeggio and the steps, tick by tick against the real voices), the beat (148,270 checks), the set code (C under sanitizers, and its TypeScript twin), exhibition mode, 337 screens (and again in two more looks), the installers (the protocol against a simulated FM-1 and the page itself, the shell installer, the release script), the app's main loop in WebAssembly (130 checks: start-up, every EDIT view, the motion, the cuts and the bowl, the start page, the sleep and the exhibition's bowls, standby, sound, saved settings), the symbols, the chip rules and the pictures against the site's.
 
@@ -49,27 +50,27 @@ Tests (all run by the release workflow): the set logic against the site's own (3
 
 Installing firmware replaces what is on the FM-1, so save what you want to keep first. The way back is always there: the [FM-1 Firmware Hub](https://thefirmwarehub.com) offers **Back to official V15**, or hold **OCT-** while switching on for the USB rescue (no sound, only the updater). Installing is at your own risk.
 
-1. **In a browser, nothing to set up.** Download `fm1-install-4.0.0.html` from the [latest release](https://github.com/nattanpp/set-maker-firmware/releases/latest) and open it in Chrome or Edge on a computer (Safari and phones cannot). Switch the FM-1 on, connect it with a USB data cable, press **Find my FM-1**, then **Install**, and keep the tab open and in front until it says it is done. The page holds the package, checks it before it sends anything, and asks MIDI permission for the FM-1 once.
-2. **Or from a Mac or Linux terminal, one command.** Download `dinghy-4.0.0.fwsc` from the same release, clone this repository (or take the release's source archive), and run (the first time it makes its own small Python environment; it asks before it writes anything):
+1. **In a browser, nothing to set up.** Download `fm1-install-4.1.0.html` from the [latest release](https://github.com/nattanpp/set-maker-firmware/releases/latest) and open it in Chrome or Edge on a computer (Safari and phones cannot). Switch the FM-1 on, connect it with a USB data cable, press **Find my FM-1**, then **Install**, and keep the tab open and in front until it says it is done. The page holds the package, checks it before it sends anything, and asks MIDI permission for the FM-1 once.
+2. **Or from a Mac or Linux terminal, one command.** Download `dinghy-4.1.0.fwsc` from the same release, clone this repository (or take the release's source archive), and run (the first time it makes its own small Python environment; it asks before it writes anything):
 
 ```sh
-sh tools/fm1_install.sh dinghy-4.0.0.fwsc
+sh tools/fm1_install.sh dinghy-4.1.0.fwsc
 sh tools/fm1_install.sh --info               # what runs on the connected FM-1
 ```
 
-   (On Windows, or if you like to do it by hand: `pip3 install mido python-rtmidi`, then `python3 tools/fm1_install.py dinghy-4.0.0.fwsc`.)
+   (On Windows, or if you like to do it by hand: `pip3 install mido python-rtmidi`, then `python3 tools/fm1_install.py dinghy-4.1.0.fwsc`.)
 
 3. The first screen is the Control way with 12 rings kept. Play a key, press ARP and play it again: it is now a ring the set left out.
 
 ## One command from a finished version to the FM-1
 
 ```sh
-sh tools/release.sh 4.0.0
+sh tools/release.sh 4.1.0
 ```
 
 It checks that you are on main with nothing uncommitted, that CHANGELOG.md has the entry and `SM_VERSION` is the version, asks once, pushes main and the tag, waits for the release workflow's package (about three minutes), checks its SHA-256 against `SHA256SUMS`, prints the RAM that is free from `BUILD-REPORT.txt`, looks for the emulator and installer files on the CDN, and installs the package on the FM-1. `--no-install` stops after the download; `--yes` does not ask.
 
-For a web page of your own, the release publishes `fm1install-4.0.0.js` (an ES module with no dependency) to the branch `emulator`; `web/README.md` shows how to use it.
+For a web page of your own, the release publishes `fm1install-4.1.0.js` (an ES module with no dependency) to the branch `emulator`; `web/README.md` shows how to use it.
 
 ## Build and test
 

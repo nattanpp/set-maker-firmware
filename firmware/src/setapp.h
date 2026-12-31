@@ -562,4 +562,26 @@ static void app_basic(void)
     set.trk_keys = 0; set.trk_rate = 1;
 }
 
+/* (4.1) The bells back to their original sound (GLOBAL's third card, FX held): the ring exactly as measured, struck as it was. NATURAL goes off
+ * (no chance, no shimmer, no tick, no darkening: a hard strike and a soft one are the same bell, only louder or softer), and everything that
+ * shapes a ring after it is struck goes back to nothing: what is heard (all the partials), the decay and the damping, the envelope, the filter
+ * and the LFOs of VOICE and LFO, TOUCH and SCULPT, and the effects. What stays is how the instrument is played and what was made: the mode and the
+ * ring of the free mode and its octave, the sets and the way, HANDS, the arpeggio, the steps and the shape, the tracks, and the instrument's own
+ * settings. The caller publishes it (the effects, the voice) and says it. */
+static void app_original_bells(void)
+{
+    vc_t d;
+    vc_defaults(&d);
+    (void)nat_turn(-2);
+    set.heard = RS_NP; set.dscale = 2; set.damp = 0;
+    fx_defaults(&set.fx);
+    ts_defaults(&set.touch);
+    set.voice.att = d.att; set.voice.sus = d.sus; set.voice.rel = d.rel;
+    set.voice.ftype = d.ftype; set.voice.cut = d.cut; set.voice.res = d.res;
+    {
+        uint32_t i;
+        for (i = 0; i < 2u; i++) { set.voice.rate[i] = d.rate[i]; set.voice.depth[i] = d.depth[i]; set.voice.shape[i] = d.shape[i]; set.voice.dest[i] = d.dest[i]; }
+    }
+}
+
 #endif

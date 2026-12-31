@@ -1,6 +1,6 @@
 # SET-MAKER for the FM-1: the user guide
 
-Firmware version 4.0.0. Made by `tools/gen_userguide.py`; the page sections are built from the same tables as `docs/FM1-BUTTONS.md`.
+Firmware version 4.1.0. Made by `tools/gen_userguide.py`; the page sections are built from the same tables as `docs/FM1-BUTTONS.md`.
 
 Set-maker is firmware for the M-VAVE FM-1 synthesizer. Its keys play bell rings: 200 of them, 60 measured on the Lurie Carillon and 140 synthetic. You make a set by keeping some of those rings and leaving the rest out, one of four ways. The FM-1 plays what you kept, shows what you left out, and lets you hear both. The site, [set-maker.eu](https://www.set-maker.eu/), is the demo. This firmware is the instrument.
 
@@ -43,7 +43,7 @@ Installing replaces the firmware that is on the FM-1, so save what you want to k
 
 ### Install in a browser (nothing to set up)
 
-1. Download `fm1-install-4.0.0.html` from the release and open it in Chrome or Edge on your computer.
+1. Download `fm1-install-4.1.0.html` from the release and open it in Chrome or Edge on your computer.
 2. Switch the FM-1 on and connect it with the USB data cable.
 3. Press **Find my FM-1**. The browser asks once for permission to use MIDI. Allow it.
 4. Press **Install**. Keep the tab open and in front until the page says it is done. The page holds the package, and checks it before it sends anything.
@@ -52,13 +52,13 @@ If the page says the FM-1 did not come back, switch it off and on again.
 
 ### Install from a terminal (Mac or Linux)
 
-Download `dinghy-4.0.0.fwsc` from the same release, get the project's source (clone the repository or take the release's source archive), and run:
+Download `dinghy-4.1.0.fwsc` from the same release, get the project's source (clone the repository or take the release's source archive), and run:
 
 ```sh
-sh tools/fm1_install.sh dinghy-4.0.0.fwsc
+sh tools/fm1_install.sh dinghy-4.1.0.fwsc
 ```
 
-The first time, it makes its own small Python environment and asks before it writes anything. `sh tools/fm1_install.sh --info` tells you what runs on the connected FM-1. On Windows, or to do it by hand: `pip3 install mido python-rtmidi`, then `python3 tools/fm1_install.py dinghy-4.0.0.fwsc`.
+The first time, it makes its own small Python environment and asks before it writes anything. `sh tools/fm1_install.sh --info` tells you what runs on the connected FM-1. On Windows, or to do it by hand: `pip3 install mido python-rtmidi`, then `python3 tools/fm1_install.py dinghy-4.1.0.fwsc`.
 
 ### The first minute
 
@@ -72,7 +72,7 @@ At power-on the screen shows the start-up page for 1.8 seconds (a bell, SET-MAKE
 
 ### Updating
 
-Install the new version the same way, over the old one. Settings are kept in the FM-1's memory. A version that changes what is saved starts from the defaults once, and says so in its changelog; version 4.0.0 keeps the saved format of 3.6.
+Install the new version the same way, over the old one. Settings are kept in the FM-1's memory. A version that changes what is saved starts from the defaults once, and says so in its changelog; version 4.1.0 keeps the saved format of 3.6.
 
 ## The idea
 
@@ -89,7 +89,7 @@ Everything on the screen is worked out from the set you made: the counts, the sp
 
 **One key, one bell, and no two strikes alike.** A key strikes one ring (more only when you ask: HANDS chord, or the TRACKS switch "keys on all tracks"; the status bar then shows x2 to x9). The rings are played so that a key sounds as the note it is: in a measured bell a partial that is not an octave of the pitch can outweigh the pitch partial by 25 dB, and then the key rings as another note, as if two bells were struck; here none may outweigh it by more than about 3 dB. And no strike repeats exactly: each varies a little in loudness, in the level and decay of every partial and in the tuning of every partial but the pitch; every partial swells and fades slowly, at its own rate, as the two close tones of a real bell's partial beat; and the strike lands with a short, dull tick. None of it moves a ring's pitch.
 
-**Harder is brighter.** A bell struck softly is darker as well as quieter: the partials above its pitch fall away faster than the low ones. Every strike now does this (the TOUCH page's hardness does not go under 4: a row at 0 reads AUTO and does the same). The partials above the ring's own pitch are held back, the more the higher they sit and the softer the strike: against the pitch partial, by about 1.4 dB at a velocity of 100, 4 dB at 64 and 8 dB at 30 for a partial two to three steps of half an octave up, and never by more than 12 dB. The pitch partial and anything below it are not held back, so the key still sounds as its note. A hard strike (127) is the ring as measured. A darker strike is not made quieter: what is held back is made up, so a ring is as loud as its velocity says, as before (at a velocity of 100 every ring is within 1.6 dB of what it was), and only its colour moves. The FM-1's own keys feel no velocity, so the speed of your hand gives it (TOUCH, dynamics: at 0 it still counts a little, as 3, from about 88 for a key after a pause to 111 in a roll); a keyboard with velocity, MIDI, the loops you keep and the accent of a rhythm bring their own.
+**Harder is brighter.** A bell struck softly is darker as well as quieter: the partials above its pitch fall away faster than the low ones. Every strike now does this (the TOUCH page's hardness does not go under 4: a row at 0 reads AUTO and does the same). The partials above the ring's own pitch are held back, the more the higher they sit and the softer the strike: against the pitch partial, by about 0.6 dB at a velocity of 100, 1.8 dB at 64 and 3 dB at 30 on average for the partials above the pitch, and never by more than 12 dB (4.1 halved the darkening: it was twice that, and bells lost their ring). The pitch partial and anything below it are not held back, so the key still sounds as its note. A hard strike (127) is the ring as measured. A darker strike is not made quieter: what is held back is made up, so a ring is as loud as its velocity says, as before (at a velocity of 100 every ring is within 1.6 dB of what it was), and only its colour moves. The FM-1's own keys feel no velocity, so the speed of your hand gives it (TOUCH, dynamics: at 0 it still counts a little, as 3, from about 88 for a key after a pause to 111 in a roll); a keyboard with velocity, MIDI, the loops you keep and the accent of a rhythm bring their own.
 
 The one exception to the pitch rule is the free mode, which you switch on yourself on VOICE: the 27 keys become the semitones of one ring. The other is the Correction cut, which is that way's whole point.
 
@@ -578,7 +578,7 @@ Lights: REC lit while a take or an overdub is recorded (blinking while it waits 
 
 ### Effects and settings
 
-FX has four effects. GLOBAL has three cards: the first is the FM-1's settings (MIDI, sync, tempo, exhibition mode, the screen's sleep), the second is yours (how long rings stay, how lively the water is, the look, how long messages stay), the third is NATURAL (how alive each strike sounds: off, light or full). Hold FX on the first card and everything goes back to basic, to begin a new selection. HELP is the panel's own help, on the device: it opens on what each knob and button does on the page you came from.
+FX has four effects. GLOBAL has three cards: the first is the FM-1's settings (MIDI, sync, tempo, exhibition mode, the screen's sleep), the second is yours (how long rings stay, how lively the water is, the look, how long messages stay), the third is NATURAL (how alive each strike sounds: off, light or full). Hold FX on the first card and everything goes back to basic, to begin a new selection; hold FX on the third card and the bells go back to their original sound. HELP is the panel's own help, on the device: it opens on what each knob and button does on the page you came from.
 
 #### EFFECTS
 
@@ -642,6 +642,7 @@ Lights: ARP lit while this card shows.
 | Control | What it does |
 | --- | --- |
 | ARP | Tap: back to the first card. Held for 0.7 s on this card: the reset of all five personal settings, NATURAL back to full. |
+| FX | Held 0.7 s on this card (the card's title says FX HELD: ORIGINAL BELLS): the bells back to their original sound, at once: NATURAL goes off (the ring exactly as measured) and everything that shapes a ring after it is struck goes back to nothing: what is heard, the decay and the damping, the envelope, the filter and the LFOs, TOUCH and SCULPT, and the effects. It keeps how you play and what you made: the free mode's ring and octave, the sets and the way, HANDS, the arpeggio, the steps and the shape, the tracks and the instrument's own settings. A notice says ORIGINAL BELLS. Nothing asks and nothing undoes it. |
 | K1 | NATURAL: how alive each strike sounds, for the whole instrument: off, light or full (the default). Off is the ring exactly as measured, sample for sample: the same every time, nothing added, a key's hardness, life and dynamics at 0 mean none. Light is about half of full: less chance in loudness, decay and tuning, a shimmer and a tick half as strong, a soft strike a little darker (hardness 2, against 4), the speed of your hand worth dynamics 2 (against 3). Full adds chance, a slow shimmer of every partial, a soft tick as the strike lands, a soft strike darker and, by the speed of your hand, a key softer or harder. At no step is a ring's pitch moved. It is saved with the other settings; a set saved before 4.0 is full, as it was. |
 
 Lights: ARP lit while this card shows.
@@ -713,6 +714,10 @@ Hold **FX** for 0.7 s on any page. Each page's card above says what that resets.
 ### Start a new selection from scratch
 
 On GLOBAL's first card, hold **FX** for 0.7 s (the card's title says FX HELD: BASIC). Everything goes back to basic at once, instantly: the four ways' own settings and the way (Control), what is heard, the voice, TOUCH and SCULPT, HANDS, the arpeggio, the steps and the shape, the effects and the tracks. A notice says BACK TO BASIC. It keeps what you made and the instrument's own: the sets you collected in the exhibition and the keep slots, and the MIDI channel, tempo, sync, click, link, level, exhibition mode, start page, sleep, your personal settings and NATURAL. There is no question and no undo, but nothing collected is touched. A tap of FX still opens the FX page.
+
+### Get the original bell sound back
+
+On GLOBAL's third card, hold **FX** for 0.7 s (the card's title says FX HELD: ORIGINAL BELLS). The bells go back to the sound they were measured at, at once: NATURAL goes off, and everything that shapes a ring after it is struck goes back to nothing: what is heard, the decay and the damping, the envelope, the filter and the LFOs (VOICE and LFO), TOUCH and SCULPT, and the effects. A notice says ORIGINAL BELLS. It keeps how you play and what you made: the free mode's ring and octave, the sets and the way, HANDS, the arpeggio, the steps and the shape, the tracks, and the instrument's own settings. There is no question and no undo. The other hold, FX on the first card, is bigger: it starts a whole new selection.
 
 ### Ask the device what a knob does
 

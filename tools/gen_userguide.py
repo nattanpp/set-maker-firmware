@@ -43,7 +43,7 @@ INTRO = {
     "Effects and settings": "FX has four effects. GLOBAL has three cards: the first is the FM-1's settings (MIDI, sync, tempo, exhibition mode, "
                             "the screen's sleep), the second is yours (how long rings stay, how lively the water is, the look, how long messages stay), "
                             "the third is NATURAL (how alive each strike sounds: off, light or full). Hold FX on the first card and everything goes back to basic, "
-                            "to begin a new selection. HELP is the panel's own help, on the device: it opens on what each knob and button does on the page you came from.",
+                            "to begin a new selection; hold FX on the third card and the bells go back to their original sound. HELP is the panel's own help, on the device: it opens on what each knob and button does on the page you came from.",
 }
 
 # a few lines for the glossary, in the words the pages use
@@ -181,7 +181,7 @@ def body():
       "None of it moves a ring's pitch.\n")
     w("**Harder is brighter.** A bell struck softly is darker as well as quieter: the partials above its pitch fall away faster than the low ones. Every strike now does this "
       "(the TOUCH page's hardness does not go under 4: a row at 0 reads AUTO and does the same). The partials above the ring's own pitch are held back, the more the higher they sit and the softer the strike: "
-      "against the pitch partial, by about 1.4 dB at a velocity of 100, 4 dB at 64 and 8 dB at 30 for a partial two to three steps of half an octave up, and never by more than 12 dB. "
+      "against the pitch partial, by about 0.6 dB at a velocity of 100, 1.8 dB at 64 and 3 dB at 30 on average for the partials above the pitch, and never by more than 12 dB (4.1 halved the darkening: it was twice that, and bells lost their ring). "
       "The pitch partial and anything below it are not held back, so the key still sounds as its note. A hard strike (127) is the ring as measured. "
       "A darker strike is not made quieter: what is held back is made up, so a ring is as loud as its velocity says, as before (at a velocity of 100 every ring is within 1.6 dB of what it was), and only its colour moves. "
       "The FM-1's own keys feel no velocity, so the speed of your hand gives it (TOUCH, dynamics: at 0 it still counts a little, "
@@ -283,6 +283,9 @@ def body():
     w("### Start a new selection from scratch\n")
     w("On GLOBAL's first card, hold **FX** for 0.7 s (the card's title says FX HELD: BASIC). Everything goes back to basic at once, instantly: the four ways' own settings and the way (Control), what is heard, the voice, TOUCH and SCULPT, HANDS, the arpeggio, the steps and the shape, the effects and the tracks. "
       "A notice says BACK TO BASIC. It keeps what you made and the instrument's own: the sets you collected in the exhibition and the keep slots, and the MIDI channel, tempo, sync, click, link, level, exhibition mode, start page, sleep, your personal settings and NATURAL. There is no question and no undo, but nothing collected is touched. A tap of FX still opens the FX page.\n")
+    w("### Get the original bell sound back\n")
+    w("On GLOBAL's third card, hold **FX** for 0.7 s (the card's title says FX HELD: ORIGINAL BELLS). The bells go back to the sound they were measured at, at once: NATURAL goes off, and everything that shapes a ring after it is struck goes back to nothing: what is heard, the decay and the damping, the envelope, the filter and the LFOs (VOICE and LFO), TOUCH and SCULPT, and the effects. "
+      "A notice says ORIGINAL BELLS. It keeps how you play and what you made: the free mode's ring and octave, the sets and the way, HANDS, the arpeggio, the steps and the shape, the tracks, and the instrument's own settings. There is no question and no undo. The other hold, FX on the first card, is bigger: it starts a whole new selection.\n")
     w("### Ask the device what a knob does\n")
     w("Hold **LFO** for 0.7 s. HELP opens on the controls of the page you came from: each knob and button on a plate, and in a line or two what it does there (one screen, or two or three on a page with many). SELECT or ALGORITHM turn to the next screen, then the four picture cards: the panel, what is hidden, the symbols, about. Hold LFO again to go back to MAKE.\n")
 

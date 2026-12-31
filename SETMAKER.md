@@ -423,6 +423,8 @@ unchanged.
   from before 4.0 reads full as it always did and nothing in the saved layout moved (`NAT_LEVEL()`, `nat_apply()`, `nat_turn()`; `set_check` clears a stored 3). ARP held on the second or the third card puts all five personal settings back (NATURAL full). On TOUCH a row at 0 reads AUTO at light and full and OFF when NATURAL is off.
 - *Back to basic (4.0),* FX held on GLOBAL's first card (`app_basic()`; the title says "FX HELD: BASIC"): the four ways' own settings and the way (Control), what is heard, the voice, TOUCH and SCULPT, HANDS, the arpeggio, the steps and the shape, the effects and the tracks go back to a new instrument's, at once, with the sound and the clock stopped, and a notice says BACK TO BASIC.
   It keeps the sets collected in the exhibition (`made` and the slots), the keep slots and the instrument's own: MIDI channel, tempo, sync, click, link, level, exhibition mode, start page, sleep, the personal settings and NATURAL. Nothing asks and nothing undoes it.
+- *Original bells (4.1),* FX held on GLOBAL's third card (`app_original_bells()`; the title says "FX HELD: ORIGINAL BELLS"): NATURAL off (`nat_turn(-2)`), what is heard, the decay and the damping, the envelope, the filter and the LFOs of VOICE, TOUCH and SCULPT, and the effects go back to a new instrument's, and a notice says ORIGINAL BELLS: the ring exactly as measured.
+  It keeps what is played and made: the free mode's ring and octave (and the mode), the sets, the way, HANDS, the arpeggio, the steps, the shape, the tracks and the instrument's own settings. Nothing asks and nothing undoes it.
 - *HELP (4.0)* opens on what each control of the page you came from does (LFO held, or the page picker): `tools/helptext.py` has, for 24 pages (a way, a GLOBAL card and the tracks each count), every control on a plate and in one or two lines what it does, in the few characters the
   tiny type has; `tools/gen_helptext.py` makes `firmware/gen/helptext_data.h` (one block of characters and tables of offsets, no pointers, so it stays in flash) and with `--check` fails when a line cannot be drawn or does not fit, when a screen is taller than its room, or when the controls of a page are
   not the ones its button card lists. A page with many controls takes two or three screens; SELECT or ALGORITHM turns through them and then the four picture cards (`ui_help_for`, `ui_help_id()`, `ui_help_this()`). Turning a card now wipes the page first, so the cards no longer leave each other's pixels behind.
@@ -680,10 +682,10 @@ release, use the GitHub CLI while signed in: `gh release download v2.5 --pattern
    driver, no terminal); the page has the package inside, and it checks it before it sends anything. **From a Mac or Linux terminal, one command** that makes its own
    Python environment the first time and asks before it writes:
    ```
-   sh tools/fm1_install.sh dinghy-4.0.0.fwsc
+   sh tools/fm1_install.sh dinghy-4.1.0.fwsc
    ```
-   `sh tools/fm1_install.sh --info` says what runs on the connected FM-1. (The older way, `pip3 install mido python-rtmidi` and `python3 tools/fm1_install.py dinghy-4.0.0.fwsc`,
-   is what the script does for you.) **From the source, in one command:** `sh tools/release.sh 4.0.0` checks, pushes, waits for GitHub's build, checks the package's hash and installs it.
+   `sh tools/fm1_install.sh --info` says what runs on the connected FM-1. (The older way, `pip3 install mido python-rtmidi` and `python3 tools/fm1_install.py dinghy-4.1.0.fwsc`,
+   is what the script does for you.) **From the source, in one command:** `sh tools/release.sh 4.1.0` checks, pushes, waits for GitHub's build, checks the package's hash and installs it.
 3. Look at the first screen: Control, 12 rings kept, with the spread of the set in cents. Play the first key, then press
    `ARP` and play it again: it should be a left-out ring, one of 188. Press PLAY, then HOME and PRESETS through the four ways, then SAVE for the label.
 4. At the right of the bottom row is a bar of eight segments: how much of each 5.8 ms audio block the sound takes, about 12%

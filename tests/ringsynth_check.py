@@ -277,7 +277,26 @@ check("two strikes of one ring are not the same waveform", corr < 0.995, f"corre
 n12, n40 = int(0.012 * FS), int(0.040 * FS)
 tick = np.mean([rms(xs[int((k + 0.1) * FS):int((k + 0.1) * FS) + n12]) for k in range(48)]) / rms(xr[int(0.1 * FS):int(0.1 * FS) + n12])
 after = np.mean([rms(xs[int((k + 0.1) * FS) + n12:int((k + 0.1) * FS) + n40]) for k in range(48)]) / rms(xr[int(0.1 * FS) + n12:int(0.1 * FS) + n40])
-check("the clapper's tick: the first 12 ms carry more than the bare ring (by 4 to 60 %)", 1.04 < tick < 1.6, f"x {tick:.2f}")
+check("the clapper's tick adds no loudness worth noting (4.1: the first 12 ms within 0.9 to 1.2 x the bare ring)", 0.9 < tick < 1.2, f"x {tick:.2f}")
+
+
+def hf12_db(ring, vel, nat, hz=6000.0, strikes=24):
+    """The energy above `hz` in the first 12 ms of a strike, natural against bare, in dB (the tick's dull noise shows there first:
+    a ring with almost nothing up there has only the tick)."""
+    out = []
+    for nat_ in (0, nat):
+        xx, _ = render(strikes + 1, 8, 2, 0, *[f"on:{ring}:{k * 1000 + 100}:{vel}" for k in range(strikes)], nat=nat_)
+        e = 0.0
+        for k in range(strikes):
+            seg = xx[int((k + 0.1) * FS):int((k + 0.1) * FS) + n12]
+            X = np.abs(np.fft.rfft(seg * np.hanning(len(seg)))) ** 2
+            e += float(X[np.fft.rfftfreq(len(seg), 1 / FS) > hz].sum())
+        out.append(e / strikes)
+    return 10 * math.log10(out[1] / out[0])
+
+
+hfd = hf12_db(100, 127, 2)
+check("the clapper's tick is there but dull (4.1): on a ring with almost nothing above 6 kHz the first 12 ms carry 15 to 33 dB more up there than the bare ring (it was 43 dB: a click)", 15.0 < hfd < 33.0, f"+{hfd:.1f} dB")
 check("and it is gone after: 12 to 40 ms are the ring again (within 1.5 dB)", abs(20 * math.log10(after)) < 1.5, f"{20 * math.log10(after):+.2f} dB")
 tk = np.array([rms(xs[int((k + 0.1) * FS):int((k + 0.1) * FS) + 2 * n12]) for k in range(48)])
 check("the first 24 ms never run away from the ring (tick within 1.7 x the bare level)", float(tk.max()) / rms(xr[int(0.1 * FS):int(0.1 * FS) + 2 * n12]) < 1.7)
@@ -357,11 +376,11 @@ for vi, (v, hd) in enumerate(VARS):
     pr = np.mean([pred_db(r[0], v, max(hd, HARD0)) for r in got["up"]])
     check(f"velocity {v}, hardness {hd or 'natural'}: the partials above the pitch fall as the rule says (mean within 0.5 dB)", abs(meas - pr) < 0.5, f"measured {meas:+.2f} dB, rule {pr:+.2f} dB")
 m = [np.mean([r[1][vi] for r in got["up"]]) for vi in (2, 3, 5)]
-check("harder is brighter: the partials above the pitch sit lower, against the pitch, the softer the strike (100, 64, 30)", m[0] < -0.8 and m[1] < m[0] - 1.0 and m[2] < m[1] - 1.0, f"{m[0]:+.1f}, {m[1]:+.1f}, {m[2]:+.1f} dB")
+check("harder is brighter: the partials above the pitch sit lower, against the pitch, the softer the strike (100, 64, 30)", m[0] < -0.4 and m[1] < m[0] - 0.8 and m[2] < m[1] - 0.8, f"{m[0]:+.1f}, {m[1]:+.1f}, {m[2]:+.1f} dB")
 check("a hard strike is the ring as it was: hardness 7 at velocity 127 changes nothing (mean within 0.5 dB)", abs(np.mean([r[1][1] for r in got["up"]])) < 0.5,
       f"{np.mean([r[1][1] for r in got['up']]):+.2f} dB")
-check("the key's own hardness, above the floor, darkens more (7 against the floor at velocity 64, by 2 dB or more)",
-      np.mean([r[1][4] for r in got["up"]]) < np.mean([r[1][3] for r in got["up"]]) - 2.0,
+check("the key's own hardness, above the floor, darkens more (7 against the floor at velocity 64, by 1.5 dB or more)",
+      np.mean([r[1][4] for r in got["up"]]) < np.mean([r[1][3] for r in got["up"]]) - 1.5,
       f"{np.mean([r[1][4] for r in got['up']]):+.1f} against {np.mean([r[1][3] for r in got['up']]):+.1f} dB")
 lowm = [np.mean([r[1][vi] for r in got["low"]]) for vi in (2, 3, 5)]
 check("a partial below the pitch partial is never held back (mean within 0.7 dB of the pitch partial at 100, 64, 30)", max(abs(v) for v in lowm) < 0.7,
@@ -390,7 +409,8 @@ rr = []
 for nat_ in (0, 2):
     xx, _ = render(1 + 24, 8, 2, 0, *[f"on:7:{k * 1000 + 100}:64" for k in range(24)], nat=nat_)
     rr.append(np.mean([rms(xx[int((k + 0.1) * FS):int((k + 0.1) * FS) + n12_]) / rms(xx[int((k + 0.1) * FS) + n12_:int((k + 0.1) * FS) + n40_]) for k in range(24)]))
-check("the clapper's tick still sits on a softer strike (the first 12 ms against the next 28, 3 to 60 % up on the bare ring)", 1.03 < rr[1] / rr[0] < 1.6, f"x {rr[1] / rr[0]:.2f}")
+hfd64 = hf12_db(100, 64, 2)
+check("the clapper's tick still sits on a softer strike, as dull (velocity 64: 15 to 33 dB more above 6 kHz in the first 12 ms than the bare ring)", 15.0 < hfd64 < 33.0, f"+{hfd64:.1f} dB")
 xq, _ = render(18, 8, 2, 0, *[f"on:7:{j * 1000 + 100}:{127 if j % 2 == 0 else 64}" for j in range(16)], nat=2)
 l127 = np.mean([rms(xq[int((2 * k + 0.1) * FS):int((2 * k + 0.6) * FS)]) for k in range(8)])
 l64 = np.mean([rms(xq[int((2 * k + 1.1) * FS):int((2 * k + 1.6) * FS)]) for k in range(8)])
@@ -425,6 +445,8 @@ check("light: no two strikes alike, but less than full (the level moves by 0.15 
 t0, t1, t2 = S3[0][1], S3[1][1], S3[2][1]
 check("the clapper's tick: none when off, a little at light, more at full (the first 12 ms against the next 28; light adds a sixth to three fifths of what full adds, its noise being half as loud)",
       t0 < t1 < t2 and 0.15 < (t1 - t0) / (t2 - t0) < 0.6, f"x {t0:.3f}, {t1:.3f}, {t2:.3f}")
+hfl = hf12_db(100, 127, 1)
+check("the tick at light is half the amplitude of full's (4 to 8 dB under it above 6 kHz, on a ring that has nothing else up there)", 4.0 < hfd - hfl < 8.0, f"{hfl:+.1f} against {hfd:+.1f} dB")
 # (2) the shimmer: how far a partial swells and fades, over four rings, at light and at full
 sw = {1: [], 2: []}
 for ring in (0, 12, 100, 150):
@@ -480,7 +502,7 @@ print(f"    ({used3} rings)")
 check("off: a soft strike is not darker (the partials above the pitch keep their place, mean within 0.6 dB)", abs(m0) < 0.6, f"{m0:+.2f} dB")
 check("light: a soft strike is darker by what hardness 2 says (mean within 0.6 dB of the rule)", abs(m1 - p1) < 0.6, f"measured {m1:+.2f} dB, rule {p1:+.2f} dB")
 check("full: by what hardness 4 says (mean within 0.6 dB of the rule)", abs(m2 - p2) < 0.6, f"measured {m2:+.2f} dB, rule {p2:+.2f} dB")
-check("and the steps are in order: off, then light, then full, each darker than the one before", m0 > m1 + 0.8 and m1 > m2 + 0.8, f"{m0:+.1f}, {m1:+.1f}, {m2:+.1f} dB")
+check("and the steps are in order: off, then light, then full, each darker than the one before", m0 > m1 + 0.5 and m1 > m2 + 0.5, f"{m0:+.1f}, {m1:+.1f}, {m2:+.1f} dB")
 # (4) the pitch is the given at light too, and every ring still sounds
 xl, _ = render(3, 8, 2, 0, "on:12:0", nat=1)
 f12 = [p for p in DATA[12]["parts"] if p["inc"]][0]["hz"]

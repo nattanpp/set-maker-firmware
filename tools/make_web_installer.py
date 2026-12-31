@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Make the browser installers of a release from its package (.fwsc).
 
-  python3 tools/make_web_installer.py --package build/dinghy-4.0.0.fwsc --version 4.0.0 --out build/web-install
+  python3 tools/make_web_installer.py --package build/dinghy-4.1.0.fwsc --version 4.1.0 --out build/web-install
   [--base https://cdn.jsdelivr.net/gh/nattanpp/set-maker-firmware@emulator] [--source URL]
 
 Writes two files into --out:
@@ -44,7 +44,7 @@ def main():
     ap.add_argument("--source", default=SOURCE)
     a = ap.parse_args()
     if not re.fullmatch(r"\d+\.\d+(\.\d+)?", a.version):
-        die(f"version {a.version!r} is not like 4.0.0")
+        die(f"version {a.version!r} is not like 4.1.0")
     raw = open(a.package, "rb").read()
     product, _ = I.load_package(a.package, False)           # raises on a damaged package, or one without the loader
     name = os.path.basename(a.package)

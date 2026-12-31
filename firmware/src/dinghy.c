@@ -729,6 +729,12 @@ static void app_main(void)
                 if ((e = link_enc_take(ENC_KNOB1)) != 0) g |= nat_turn(e);
                 (void)link_enc_take(ENC_KNOB2); (void)link_enc_take(ENC_KNOB3); (void)link_enc_take(ENC_KNOB4);
                 (void)link_enc_take(ENC_ALGORITHM);
+                if (fx_long) {                                                                /* FX held: the bells back to their original sound (4.1) */
+                    app_original_bells();
+                    fx_publish(&set.fx); vc_publish(&set.voice);
+                    chg |= 4u; g = 1;
+                    notice("ORIGINAL BELLS");
+                }
                 if (g) { dirty = 1; t_change = fm1_ms; redraw = 1; }
             } else if (ui_gl2) {                                                              /* K1 STAY, K2 WAVES, K3 LOOK, K4 NOTICE; nothing else acts while it shows */
                 if ((e = link_enc_take(ENC_KNOB1)) != 0) g |= pl_turn(0u, e);

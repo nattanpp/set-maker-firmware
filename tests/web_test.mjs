@@ -331,6 +331,26 @@ async function boot(store) {
   m.tap(B.FX); m.run(300);
   ck("and the effects are off again, as new", m.hash() === fx0);
 }
+/* 4.1: FX held on GLOBAL's third card puts the bells back to their original sound: NATURAL off, the effects as new */
+{
+  const m = await boot();
+  m.run(2300);
+  m.tap(B.FX); m.run(300); const fx0 = m.hash(); m.tap(B.FX); m.run(300);
+  m.tap(B.FX); m.run(300); m.knob(E.K2, 3); m.run(300);
+  ck("a drive is set: the FX page is another picture", m.hash() !== fx0);
+  m.tap(B.FX); m.run(300);
+  m.tap(B.GLO); m.run(200); m.tap(B.ARP); m.run(100); m.tap(B.ARP); m.run(200);
+  const full = m.hash();
+  m.hold(B.FX, 900); m.run(300);
+  ck("FX held on the third card: a notice (the picture changes)", m.hash() !== full);
+  m.run(2600);
+  const after = m.hash();
+  const r = await boot();
+  r.run(2300); r.tap(B.GLO); r.run(200); r.tap(B.ARP); r.run(100); r.tap(B.ARP); r.run(200); r.knob(E.K1, -2); r.run(100);
+  ck("and NATURAL reads off, the same card as turning K1 to off", after === r.hash());
+  m.tap(B.FX); m.run(300);
+  ck("and the effects are off again, as new", m.hash() === fx0);
+}
 /* 4.0: HELP opens on the controls of the page you came from, then the four cards; held LFO again goes back */
 {
   const m = await boot();

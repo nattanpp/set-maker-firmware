@@ -37,7 +37,7 @@
  *   shimmer  every partial swells and fades slowly, as the two close tones of a real bell's partial beat: its own rate (0.35 to
  *            3.6 Hz, drawn from the ring's id so a bell keeps its character), depth (a tenth to two fifths; the pitch partial a
  *            quarter of that) and, each strike, its own starting phase. A gain per block from the blocks since the strike: no state;
- *   tick     the clapper: 12 ms of soft, dull noise as the strike lands, as loud as the ring's partials make it.
+ *   tick     the clapper: 12 ms of soft, dull noise as the strike lands, a quarter as loud as the ring's partials make it (4.1: it was as loud, and a click on a bell with little above its pitch).
  * rs_nat 0 is the ring exactly as measured, sample for sample (the tests that measure the table set it).
  *
  * 4.0, three steps (GLOBAL, the third card: NATURAL). rs_nat is 0 off, 1 light or 2 full. Light is the middle: the floors the strike
@@ -81,7 +81,7 @@ static const uint8_t RS_NAT_HARD_BY[3] = {0, 2, RS_NAT_HARD};
 static const uint8_t RS_NAT_JIT_BY[3] = {0, 10, 20};                   /* the whole strike's loudness chance (x rs_rand: up to 4 %, 8 %) */
 #define RS_NAT_GMAX 1024u                       /* 3.9: the most (Q8, x4) the strike's loudness is made up by what a soft strike held back */
 #define RS_NAT_RMAX 24576u                      /* 3.9: the most (Q15, 0.75: 12 dB) a partial is held back */
-#define RS_NAT_HK 20u                           /* 3.9: how hard a partial is held back (Q15) for each step of height, each step of velocity under 127, each step of hardness */
+#define RS_NAT_HK 10u                           /* 3.9: how hard a partial is held back (Q15) for each step of height, each step of velocity under 127, each step of hardness */
 /* 3.9: a partial's height above the ring's pitch partial, as the number of these its frequency ratio (x16) is over: 1.13, 1.63, 2.38,
  * 3.38, 4.8, 6.8, 9.6 (0 for a partial at or below the pitch partial, up to 7) */
 static const uint32_t RS_HT[7] = {18u, 26u, 38u, 54u, 77u, 109u, 154u};
@@ -224,7 +224,7 @@ static void rs_init_voice(rs_voice *v, const rs_ev *e)
             if (!v->a[p]) continue;
             for (q = 0; q < 7u; q++)
                 if ((uint64_t)v->step[p] * 16u > s0 * RS_HT[q]) rk++;
-            red = (127u - vel) * rk * hn * RS_NAT_HK;   /* at vel 64, hardness 4: 2 steps up 0.31 (-3.2 dB), 4 steps up 0.62 (-8.3 dB) */
+            red = (127u - vel) * rk * hn * RS_NAT_HK;   /* at vel 64, hardness 4: 2 steps up 0.15 (-1.4 dB), 4 steps up 0.31 (-3.2 dB) */
             if (red > RS_NAT_RMAX) red = RS_NAT_RMAX;
             v->a[p] = (uint32_t)(((uint64_t)v->a[p] * (32768u - red)) >> 15);
         }
@@ -409,16 +409,17 @@ static void rs_shimmer(const rs_voice *v, uint32_t p, uint32_t *g0, uint32_t *g1
 }
 
 /* natural: the clapper's tick, added for the first two blocks of a voice (about 12 ms): noise through a one-pole low pass, fading out
- * in a straight line, as loud as the sum of the voice's partials (the noise is dull and small: about a third of the ring's own level) */
+ * in a straight line, a quarter (light: an eighth) as loud as the sum of the voice's partials, the low pass an eighth of the way each sample
+ * (4.1: the tick was louder and brighter, and on a bell with little above its pitch it was a click on top of the strike) */
 static void rs_tick(const rs_voice *v, int32_t *mix, uint32_t n)
 {
     uint32_t p, i, tot = 0, amp, top = v->hold ? 256u : 512u;
     int32_t y;
     for (p = 0; p < RS_NP; p++) tot += v->a[p] >> 15;
-    amp = rs_nat == 1u ? tot >> 1 : tot;        /* (light: half as loud) */
+    amp = rs_nat == 1u ? tot >> 3 : tot >> 2;   /* (a quarter of the ring's own level at full, an eighth at light) */
     for (i = 0; i < n; i++) {
         rs_tk_s ^= rs_tk_s << 13; rs_tk_s ^= rs_tk_s >> 17; rs_tk_s ^= rs_tk_s << 5;
-        rs_tk_lp += (((int32_t)rs_tk_s >> 16) - rs_tk_lp) >> 2;
+        rs_tk_lp += (((int32_t)rs_tk_s >> 16) - rs_tk_lp) >> 3;
         y = (rs_tk_lp * (int32_t)amp) >> 15;
         mix[i] += (y * (int32_t)(top - i)) >> 9;
     }
